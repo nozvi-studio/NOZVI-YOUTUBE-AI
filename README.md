@@ -1,20 +1,19 @@
 # NOZVI-YOUTUBE-AI
 
-> **© 2026 Nozvi. All rights reserved. — Phần mềm độc quyền (Proprietary).**
-> Nghiêm cấm sao chép, phân phối hoặc sử dụng khi chưa có sự cho phép bằng văn bản của Công ty Nozvi.
-> Copying, distribution or use without Nozvi's prior written permission is prohibited.
+> **© 2026 Nozvi. All rights reserved. Proprietary and confidential.**
+> Copying, distribution or use without Nozvi's prior written permission is strictly prohibited.
 
-Công cụ dịch thuật do Nozvi phát triển và cung cấp cho khách hàng.
+A translation tool developed by Nozvi and provided to its customers.
 
-## Giấy phép / License
+## License
 
-Kho mã này **không phải mã nguồn mở**. Xem [LICENSE](LICENSE) và [NOTICE](NOTICE).
+This repository is **not open source**. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
-Khách hàng và đối tác chỉ được sử dụng phần mềm theo hợp đồng cấp phép riêng với Nozvi.
+Customers and partners may use the software only under a separate license agreement with Nozvi.
 
-## Header bản quyền cho file mã nguồn
+## Source file copyright header
 
-Mọi file mã nguồn do Nozvi viết cần có header ở đầu file (đổi ký hiệu comment theo ngôn ngữ):
+Every source file written by Nozvi must start with this header (adjust the comment syntax to the language):
 
 ```
 // Copyright (c) 2026 Nozvi. All rights reserved.
