@@ -1,0 +1,23 @@
+NOZVI-YOUTUBE-AI
+Copyright (c) 2026 Nozvi. All rights reserved.
+
+Phần mềm độc quyền của Công ty Nozvi. Nghiêm cấm mọi hành vi sao chép, phân
+phối hoặc sử dụng khi chưa có sự cho phép bằng văn bản của Nozvi.
+Xem tệp LICENSE.
+
+Proprietary software of Nozvi. Copying, distribution or use without Nozvi's
+prior written permission is strictly prohibited. See the LICENSE file.
+
+------------------------------------------------------------------------------
+Thành phần bên thứ ba / Third-party components
+------------------------------------------------------------------------------
+Phần mềm này có thể sử dụng thư viện mã nguồn mở của bên thứ ba. Các thư viện
+đó thuộc về chủ sở hữu tương ứng và tuân theo giấy phép riêng của họ; giấy
+phép Nozvi không áp dụng cho các thành phần này.
+
+This software may include third-party open-source libraries. They belong to
+their respective owners and remain under their own licenses; the Nozvi
+license does not apply to them.
+
+(Liệt kê thư viện và giấy phép tại đây khi chuyển code vào /
+ List libraries and their licenses here once the code is moved in.)

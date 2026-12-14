@@ -1,0 +1,105 @@
+NOZVI PROPRIETARY LICENSE
+SPDX-License-Identifier: LicenseRef-Nozvi-Proprietary
+
+Copyright (c) 2026 Nozvi. All rights reserved.
+
+==============================================================================
+TIẾNG VIỆT
+==============================================================================
+
+1. QUYỀN SỞ HỮU
+   Toàn bộ mã nguồn, mã đối tượng, tài liệu, mô hình, dữ liệu, cấu hình, giao
+   diện và mọi tài liệu khác trong kho mã này (gọi chung là "Phần mềm") là tài
+   sản trí tuệ thuộc quyền sở hữu độc quyền của Công ty Nozvi ("Nozvi"), được
+   bảo hộ theo Luật Sở hữu trí tuệ Việt Nam và các điều ước quốc tế về quyền
+   tác giả mà Việt Nam là thành viên (bao gồm Công ước Berne).
+
+2. KHÔNG CẤP QUYỀN
+   Không có bất kỳ quyền nào đối với Phần mềm được cấp cho bất kỳ ai, dù rõ
+   ràng hay ngụ ý, trừ khi có hợp đồng hoặc văn bản cấp phép riêng được ký bởi
+   người đại diện có thẩm quyền của Nozvi.
+
+3. HÀNH VI BỊ NGHIÊM CẤM
+   Khi chưa có sự cho phép trước bằng văn bản của Nozvi, nghiêm cấm:
+   a) Sao chép, nhân bản toàn bộ hoặc một phần Phần mềm dưới bất kỳ hình thức
+      nào;
+   b) Chỉnh sửa, dịch, chuyển thể hoặc tạo tác phẩm phái sinh từ Phần mềm;
+   c) Phân phối, công bố, bán, cho thuê, cho mượn, cấp phép lại hoặc chuyển
+      giao Phần mềm cho bên thứ ba;
+   d) Dịch ngược (decompile), dịch ngược mã máy (disassemble), giải mã hoặc
+      tìm cách lấy mã nguồn của Phần mềm;
+   e) Gỡ bỏ, che giấu hoặc thay đổi bất kỳ thông báo bản quyền, nhãn hiệu
+      hoặc thông báo sở hữu nào trong Phần mềm;
+   f) Sử dụng Phần mềm hoặc bất kỳ phần nào của nó để huấn luyện, tinh chỉnh
+      hay đánh giá mô hình trí tuệ nhân tạo, hoặc để xây dựng sản phẩm cạnh
+      tranh.
+
+4. BẢO MẬT
+   Phần mềm chứa bí mật kinh doanh và thông tin bảo mật của Nozvi. Người được
+   phép truy cập (nhân viên, cộng tác viên, đối tác, khách hàng) có nghĩa vụ
+   giữ bí mật và chỉ sử dụng trong phạm vi được Nozvi cho phép.
+
+5. KHÁCH HÀNG VÀ ĐỐI TÁC
+   Việc khách hàng hoặc đối tác sử dụng Phần mềm chỉ được thực hiện theo hợp
+   đồng / thỏa thuận cấp phép sử dụng riêng với Nozvi. Trường hợp có mâu thuẫn,
+   hợp đồng đó được ưu tiên áp dụng. Việc giao Phần mềm cho khách hàng không
+   làm chuyển giao quyền sở hữu.
+
+6. CHẾ TÀI
+   Mọi hành vi vi phạm sẽ bị xử lý theo quy định của pháp luật về dân sự, hành
+   chính và/hoặc hình sự, và Nozvi có quyền yêu cầu bồi thường toàn bộ thiệt
+   hại phát sinh.
+
+7. KHÔNG BẢO ĐẢM
+   Phần mềm được cung cấp "NGUYÊN TRẠNG", không kèm bất kỳ bảo đảm nào, trừ
+   khi hợp đồng bằng văn bản với Nozvi quy định khác.
+
+==============================================================================
+ENGLISH
+==============================================================================
+
+1. OWNERSHIP
+   All source code, object code, documentation, models, data, configuration,
+   user interfaces and any other material in this repository (collectively,
+   the "Software") are the exclusive intellectual property of Nozvi
+   ("Nozvi"), protected by the Intellectual Property Law of Vietnam and by
+   international copyright treaties, including the Berne Convention.
+
+2. NO LICENSE GRANTED
+   No right or license of any kind, express or implied, is granted to anyone,
+   except under a separate written agreement signed by an authorized
+   representative of Nozvi.
+
+3. PROHIBITED ACTIONS
+   Without Nozvi's prior written permission, you may not:
+   a) copy or reproduce the Software, in whole or in part, in any form;
+   b) modify, translate, adapt or create derivative works of the Software;
+   c) distribute, publish, sell, rent, lend, sublicense or otherwise transfer
+      the Software to any third party;
+   d) decompile, disassemble, reverse engineer or attempt to derive the
+      source code of the Software;
+   e) remove, obscure or alter any copyright, trademark or proprietary
+      notice in the Software;
+   f) use the Software, or any part of it, to train, fine-tune or evaluate
+      artificial intelligence models, or to build a competing product.
+
+4. CONFIDENTIALITY
+   The Software contains trade secrets and confidential information of
+   Nozvi. Anyone granted access (employees, contractors, partners,
+   customers) must keep it confidential and use it only as Nozvi permits.
+
+5. CUSTOMERS AND PARTNERS
+   Use of the Software by customers or partners is permitted only under a
+   separate license agreement with Nozvi, which prevails in case of conflict.
+   Delivery of the Software to a customer does not transfer ownership.
+
+6. ENFORCEMENT
+   Any violation will be pursued under applicable civil, administrative
+   and/or criminal law, and Nozvi reserves the right to claim full damages.
+
+7. NO WARRANTY
+   The Software is provided "AS IS", without warranty of any kind, unless a
+   written agreement with Nozvi states otherwise.
+
+==============================================================================
+Liên hệ cấp phép / Licensing contact: Nozvi

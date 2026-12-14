@@ -1,0 +1,7 @@
+# Local tooling
+.token-ledger/
+
+# Secrets
+.env
+.env.*
+!.env.example
