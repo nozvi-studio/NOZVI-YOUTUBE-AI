@@ -94,7 +94,7 @@ export function RenderPreviewModal({
       void loadStreamUrl(controller.signal, true);
       return;
     }
-    setErrorMessage("Không thể phát tệp video thành phẩm.");
+    setErrorMessage("Không thể phát video thành phẩm.");
   }, [loadStreamUrl, marketId, taskId]);
 
   return (
