@@ -50,8 +50,8 @@ Các bảng dưới đây mô tả tài nguyên theo mã trên nhánh `refactor/
 | Bước nhỏ | Xử lý | Tài nguyên |
 | --- | --- | --- |
 | Chuẩn bị từng thị trường | Đọc SRT gốc, lấy cấu hình Markets, chọn Glossary phù hợp và tính ngân sách ký tự theo thời lượng từng câu. | CPU, ổ đĩa, PostgreSQL/Supabase cho Markets và Glossary. |
-| Chia lô và kiểm tra cache | Tra cache theo thị trường và cấu hình dịch. Lô đã có dữ liệu hợp lệ được dùng lại. | CPU nhẹ, ổ đĩa. |
-| Dịch và xử lý câu thiếu/quá dài | Gửi lô chưa có cache đến provider trong chuỗi cấu hình. Có thể gọi thêm để điền câu thiếu hoặc rút gọn câu quá dài. | Mạng, API Anthropic Claude, OpenAI hoặc Google Gemini. CPU nhẹ để chuẩn bị và kiểm tra phản hồi. |
+| Chia lô và kiểm tra cache | Tra cache theo thị trường và cấu hình dịch. Lô đã có dữ liệu hợp lệ và đúng ngôn ngữ đích được dùng lại. | CPU nhẹ, ổ đĩa. |
+| Dịch và xử lý câu thiếu/quá dài | Gửi lô chưa có cache đến provider trong chuỗi cấu hình. Lời nhắc và mọi câu yêu cầu đều ghi rõ ngôn ngữ đích của thị trường. Có thể gọi thêm để điền câu thiếu hoặc rút gọn câu quá dài. Mỗi lô được kiểm tra chữ viết: ngôn ngữ có chữ riêng (Hàn, Nhật, Thái, Nga, Hindi, Ả Rập) phải có chữ đó ở quá nửa số câu, ngôn ngữ chữ Latin khác không được có chữ cái riêng của tiếng Việt. Lô sai được dịch lại một lần, vẫn sai thì dừng và báo lỗi, không lưu. | Mạng, API Anthropic Claude, OpenAI hoặc Google Gemini. CPU nhẹ để chuẩn bị và kiểm tra phản hồi. |
 | Lưu SRT dịch | Ghép kết quả theo thứ tự câu, ghi `<video>.<MARKET>.srt`, lưu tiến độ và thống kê sử dụng rồi đưa sang TTS nếu đã chọn. | CPU nhẹ, ổ đĩa, DB. |
 
 [Điều phối bản dịch](../backend/app/modules/translation/srt_translator.py) · [Dịch theo lô](../backend/app/modules/translation/translation_engine.py)

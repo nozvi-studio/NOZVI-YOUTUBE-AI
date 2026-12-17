@@ -41,6 +41,8 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
 | Dịch theo chuỗi nhà cung cấp có dự phòng | Một dịch vụ lỗi không làm hỏng cả video | `feat-phase1-backend` |
+| Ghi rõ ngôn ngữ đích trong mọi câu gửi mô hình và kiểm tra chữ viết của từng lô | Lời nhắc viết bằng tiếng Việt, mô hình đôi khi trả cả lô bằng tiếng Việt. Lô sai lọt thẳng tới lồng tiếng và video | `fix/translation-target-language` |
+| Lô sai ngôn ngữ chỉ dịch lại một lần rồi báo lỗi | Tránh tốn tiền lặp vô hạn. Các lô đúng đã vào cache nên chạy lại rẻ | `fix/translation-target-language` |
 | Cache từng lô dịch và từng câu đọc | Chạy lại không tốn tiền lần nữa | `feat-omnivoice-tts-cloning` |
 | Chỉ hai vai đọc nam và nữ, câu chưa rõ thì để người duyệt | Đơn giản khi cấu hình giọng cho mỗi thị trường | `feat-two-voice-narration` |
 | Gỡ Edge TTS, mặc định OmniVoice | Edge TTS hay bị giới hạn lượt và ngắt kết nối. Dữ liệu cũ ghi `edge_tts` được hiểu là `omnivoice` | `feat-phase3-backend` |

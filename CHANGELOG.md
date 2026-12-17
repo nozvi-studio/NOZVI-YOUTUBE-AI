@@ -18,6 +18,18 @@ Mẫu:
 
 ---
 
+## fix/translation-target-language
+- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-17
+- **Mục tiêu:** bản dịch luôn đúng ngôn ngữ của thị trường. TT122421 (KR) có 8 lô tiếng Việt và 1 lô chưa dịch lọt vào video.
+- **Đã xong:**
+  - Lời nhắc hệ thống luôn kết thúc bằng dòng ngôn ngữ đích, kể cả khi mẫu tùy chỉnh bỏ `{lang}`.
+  - Câu yêu cầu dịch, điền câu thiếu và rút gọn đều ghi "sang <ngôn ngữ của thị trường>".
+  - Kiểm tra chữ viết từng lô (`translation_language.py`). Lô sai dịch lại một lần, vẫn sai thì báo lỗi và không lưu. Lô sai đã nằm trong cache cũng được dịch lại.
+  - Chạy thử trên `TT122421.KR.srt`: bắt đúng 9 lô sai, không báo nhầm lô tiếng Hàn nào.
+- **Còn lại:** dịch lại TT122421 (KR) sau khi merge.
+- **Phạm vi:** 4 file backend (1 file mới), 1 file test mới, 4 tài liệu. Không đổi API, giao diện hay DB.
+- **Kiểm tra:** `backend/tests/modules/translation`, test tích hợp dịch, markets, narration, TTS QC: 92 đạt. `lint-imports` đạt. Chưa chạy toàn bộ test.
+
 ## fix/mask-follows-ocr-band
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-17
 - **Mục tiêu:** khung che chữ gốc khi render nằm đúng vùng phụ đề của từng video, không lộ nửa trên của chữ.
