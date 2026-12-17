@@ -57,14 +57,14 @@ export function getSrtSourceEngineBadge(
     case "hardsub_ocr":
       return {
         label: "Đọc chữ trên hình",
-        className: BADGE_ACCENT,
+        className: BADGE_NEUTRAL,
         title: "Phụ đề được tạo bằng cách đọc chữ cứng trên khung hình",
         isFallback: false,
       };
     case "hybrid_ocr":
       return {
         label: "Chữ trên hình + giọng nói",
-        className: BADGE_ACCENT,
+        className: BADGE_NEUTRAL,
         title:
           "Phụ đề kết hợp chữ cứng trên khung hình và nhận dạng giọng nói cho đoạn không có chữ",
         isFallback: false,
@@ -213,13 +213,16 @@ export function getUnifiedRenderStatusBadge(
     return { label: "Lỗi render", className: BADGE_ROSE };
   }
   if (narrState === "ready") {
-    return { label: "Sẵn sàng render", className: BADGE_ACCENT };
+    return { label: "Sẵn sàng render", className: BADGE_AMBER };
   }
-  if (narrState === "running" || narrState === "queued") {
-    return { label: "Đang tạo giọng", className: BADGE_AMBER };
+  if (narrState === "running") {
+    return { label: "Đang tạo giọng", className: BADGE_ACCENT };
+  }
+  if (narrState === "queued") {
+    return { label: "Chờ tạo giọng", className: BADGE_AMBER };
   }
   if (narrState === "preparing") {
-    return { label: "Đang phân tích", className: BADGE_AMBER };
+    return { label: "Đang phân tích", className: BADGE_ACCENT };
   }
   return { label: "Chưa có giọng đọc", className: BADGE_NEUTRAL };
 }

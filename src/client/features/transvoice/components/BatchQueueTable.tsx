@@ -488,11 +488,6 @@ export function BatchQueueTable({
                         <td className="py-3 px-3 align-middle">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className={BADGE_AMBER}>Chuẩn bị gửi</span>
-                            {item.ocrBand && (
-                              <span className={BADGE_EMERALD}>
-                                Đã khoanh OCR
-                              </span>
-                            )}
                             {item.source === "upload" &&
                               onUpdateStagedOcrBand && (
                                 <button
@@ -620,19 +615,27 @@ export function BatchQueueTable({
                         <div className="space-y-1.5">
                           {isCompleted ? (
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className={BADGE_EMERALD}>Đã có SRT</span>
                               {(() => {
                                 const engineBadge = getSrtSourceEngineBadge(
                                   task.srtSourceEngine
                                 );
-                                if (!engineBadge) return null;
                                 return (
-                                  <span
-                                    className={engineBadge.className}
-                                    title={engineBadge.title}
-                                  >
-                                    {engineBadge.label}
-                                  </span>
+                                  <>
+                                    <span
+                                      className={BADGE_EMERALD}
+                                      title={engineBadge?.title}
+                                    >
+                                      Đã có SRT
+                                    </span>
+                                    {engineBadge?.isFallback && (
+                                      <span
+                                        className={engineBadge.className}
+                                        title={engineBadge.title}
+                                      >
+                                        {engineBadge.label}
+                                      </span>
+                                    )}
+                                  </>
                                 );
                               })()}
                               {task.srtQuality && (
@@ -647,7 +650,7 @@ export function BatchQueueTable({
                                   }
                                   title={`Điểm chất lượng phụ đề: ${task.srtQuality.score}/100 (${task.srtQuality.lowCount} câu điểm thấp)`}
                                 >
-                                  SRT {task.srtQuality.score}
+                                  {task.srtQuality.score}/100
                                   {task.srtQuality.lowCount > 0
                                     ? ` · ${task.srtQuality.lowCount} thấp`
                                     : ""}
@@ -659,34 +662,11 @@ export function BatchQueueTable({
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <StageStatusBadge
                                   status={task.status}
-                                  label={getTaskStatusLabel(task.status)}
+                                  label={getTaskStatusLabel(
+                                    task.status,
+                                    task.srtSourceEngine || task.asrProvider
+                                  )}
                                 />
-                                {(() => {
-                                  const configuredBadge = getSrtSourceEngineBadge(
-                                    (task.srtSourceEngine || task.asrProvider) as
-                                      | "faster_whisper"
-                                      | "groq"
-                                      | "hardsub_ocr"
-                                      | "hybrid_ocr"
-                                      | "ocr_fallback_asr"
-                                      | null
-                                      | undefined
-                                  );
-                                  if (!configuredBadge) return null;
-                                  return (
-                                    <span
-                                      className={configuredBadge.className}
-                                      title={configuredBadge.title}
-                                    >
-                                      {configuredBadge.label}
-                                    </span>
-                                  );
-                                })()}
-                                {Boolean(task.ocrConfig?.bands?.length) && (
-                                  <span className={BADGE_EMERALD}>
-                                    Đã khoanh OCR
-                                  </span>
-                                )}
                                 {onOpenOcrConfig &&
                                   (task.status === "queued" ||
                                     task.status === "failed" ||

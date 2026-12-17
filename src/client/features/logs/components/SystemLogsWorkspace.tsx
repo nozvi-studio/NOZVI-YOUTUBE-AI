@@ -31,19 +31,19 @@ const JOB_STATUS_TABS: Array<{ id: "all" | JobRunStatus; label: string }> = [
 const JOB_STATUS_BADGE: Record<JobRunStatus, { label: string; cls: string }> = {
   running: {
     label: "Đang xử lý",
-    cls: "bg-sky-50 text-sky-800 border-sky-200",
+    cls: "bg-selected text-accent border-indigo-200",
   },
   completed: {
     label: "Hoàn thành",
-    cls: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    cls: "bg-emerald-50 text-emerald-700 border-emerald-200",
   },
   failed: {
     label: "Lỗi",
-    cls: "bg-red-50 text-red-800 border-red-200",
+    cls: "bg-rose-50 text-rose-700 border-rose-200",
   },
   cancelled: {
     label: "Đã hủy",
-    cls: "bg-slate-100 text-slate-700 border-slate-200",
+    cls: "bg-canvas text-secondary border-subtle",
   },
 };
 
