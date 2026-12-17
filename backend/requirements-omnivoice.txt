@@ -1,0 +1,8 @@
+# Optional dependencies for running OmniVoice on a GPU server (RunPod, Colab, or CUDA VPS)
+# Install PyTorch matching your CUDA version first, for example:
+#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128
+omnivoice
+soundfile>=0.12,<1
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+python-multipart>=0.0.9,<1

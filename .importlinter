@@ -1,0 +1,19 @@
+[importlinter]
+root_package = backend.app
+include_external_packages = False
+
+[importlinter:contract:layers]
+name = Backend layers (entrypoints -> modules -> shared -> schemas -> models -> core)
+type = layers
+layers =
+    backend.app.main
+    backend.app.api | backend.app.worker
+    backend.app.modules
+    backend.app.shared
+    backend.app.schemas
+    backend.app.models
+    backend.app.core
+ignore_imports =
+    # Known violations at refactor baseline (2026-12-14). Remove each line once fixed.
+    backend.app.core.security -> backend.app.models.profile
+    backend.app.schemas.market -> backend.app.modules.speakers.climax_voice

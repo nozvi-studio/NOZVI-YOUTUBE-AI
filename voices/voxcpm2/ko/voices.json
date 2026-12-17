@@ -1,0 +1,18 @@
+{
+ "engine": "voxcpm2",
+ "lang": "ko",
+ "voices": {},
+ "imported": "2026-10-09",
+ "min_cer": 0.2,
+ "retired": [
+  "F1",
+  "F2",
+  "F3",
+  "F4",
+  "F4B",
+  "M1",
+  "M2",
+  "M4",
+  "M5"
+ ]
+}

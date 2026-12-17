@@ -1,3 +1,42 @@
+.superpowers/
+.agent/
+.agents/
+docs/*
+!docs/nozvi-pipeline.md
+node_modules/
+__pycache__/
+*.py[cod]
+.env
+.venv/
+venv/
+dist/
+data/
+/models/
+AGENTS.md
+agents.md
+test-results/
+playwright-report/
+tools/ffmpeg/*.exe
+tools/ffmpeg/ffmpeg
+tools/ffmpeg/ffprobe
+tools/ffmpeg/*.zip
+tools/ffmpeg/*.dll
+
+# Isolated runtime + bootstrap output (setup/bootstrap.ps1)
+.runtime/
+setup/bootstrap-manifest.json
+
+# Bundled font binaries (fetched via setup/bootstrap.ps1 or scripts/fetch_fonts.py)
+backend/assets/fonts/*.ttf
+backend/assets/fonts/*.otf
+
+# import-linter / grimp caches
+.import_linter_cache/
+.grimp_cache/
+
+# Claude Code local state (agent worktrees)
+.claude/
+
 # Local tooling
 .token-ledger/
 

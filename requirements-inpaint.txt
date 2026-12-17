@@ -1,0 +1,12 @@
+# Optional isolated virtualenv for scripts/inpaint_server.py (hardsub AI inpainting sidecar).
+# Install in a separate venv (e.g. .venv-gpu-inpaint) to keep the main worker free of PyTorch.
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.7.0
+python-multipart>=0.0.9
+numpy>=1.26.0
+opencv-python-headless>=4.9.0
+# GPU engines: install PyTorch matching your CUDA version, then clone ProPainter
+# (https://github.com/sczhou/ProPainter) and set INPAINT_PROPAINTER_DIR to the repo folder,
+# or provide an STTN command through INPAINT_STTN_CMD.
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128

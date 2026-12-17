@@ -1,0 +1,562 @@
+"""Step 2 SRT translation orchestration (per task/market run) and public entry point.
+
+Implementation lives in sibling modules; names other modules use are re-exported here.
+"""
+
+import asyncio
+from datetime import datetime, timezone
+import hashlib
+import json
+import logging
+import os
+from pathlib import Path
+import shutil
+import time
+from uuid import UUID
+
+from sqlalchemy import select
+from backend.app.models.narration import Narration
+from backend.app.modules.speakers import speaker_review
+
+from backend.app.core.config import settings
+from backend.app.core import local_db
+from backend.app.core.database import AsyncSessionLocal
+from backend.app.models.market import Market
+from backend.app.models.transvoice import DubTask
+from backend.app.modules.pipeline import batch_state
+from backend.app.modules.translation import glossary_service
+from backend.app.modules.pipeline import job_tracker
+from backend.app.modules.markets import market_service
+from backend.app.shared import media_processor
+from backend.app.shared.srt_utils import (
+    parse_srt_cues,
+    render_srt_cues,
+)
+from backend.app.modules.pipeline.transvoice_logs import safe_record_event_log
+from backend.app.modules.translation.translation_prompt import (
+    estimate_claude_cost_usd,
+    render_market_translation_prompt,
+)
+from backend.app.modules.translation.translation_state import (
+    TranslationPausedError,
+    _ACTIVE_TRANSLATION_KEYS,
+    _PAUSED_TRANSLATION_KEYS,
+    _derive_aggregate_translation_state,
+    _retry_db_write,
+    _update_task_market_translation,
+    is_translation_active,
+    recover_orphaned_translations,
+    request_pause_translation,
+)
+from backend.app.modules.translation.claude_client import (
+    SrtTranslationError,
+    build_translation_chain,
+    translation_chain_signature,
+)
+from backend.app.modules.translation.translation_engine import (
+    TRANSLATION_BATCH_SIZE,
+    condense_single_cue_text,
+    translate_srt_cues_with_claude,
+)
+from backend.app.modules.translation.translation_cue_context import (
+    SLOT_MAX_SPILLOVER_SEC,
+    compute_cue_slot_sec,
+    load_speaker_roles_for_srt,
+)
+from backend.app.modules.translation.translated_srt_files import (
+    resolve_translated_srt_for_market,
+    resolve_translated_srt_path,
+)
+from backend.app.modules.translation.translation_batch_cache import (
+    translation_cache_dir,
+)
+from backend.app.modules.translation.srt_compare import (
+    build_task_srt_compare,
+)
+
+# Public names used by other modules (re-exported from the sibling modules above).
+__all__ = [
+    "SrtTranslationError",
+    "TranslationPausedError",
+    "_derive_aggregate_translation_state",
+    "build_task_srt_compare",
+    "build_translation_chain",
+    "compute_cue_slot_sec",
+    "condense_single_cue_text",
+    "is_translation_active",
+    "load_speaker_roles_for_srt",
+    "recover_orphaned_translations",
+    "request_pause_translation",
+    "resolve_translated_srt_for_market",
+    "run_task_translation",
+    "run_task_translations_for_markets",
+    "translate_srt_cues_with_claude",
+]
+
+logger = logging.getLogger(__name__)
+
+
+async def run_task_translation(
+    task_id: UUID,
+    *,
+    actor_user_id: UUID | None = None,
+    market_id: UUID | None = None,
+) -> None:
+    """Background execution of Step 2 SRT translation via Claude for one target market."""
+    resolved_market_id = market_id
+    if resolved_market_id is None:
+        async with local_db.LocalAsyncSessionLocal() as db:
+            task = (
+                await db.execute(select(DubTask).where(DubTask.id == task_id))
+            ).scalar_one_or_none()
+            if task is None:
+                return
+            if task.target_market_id is not None:
+                resolved_market_id = task.target_market_id
+            elif task.target_market_ids:
+                resolved_market_id = UUID(str(task.target_market_ids[0]))
+    if resolved_market_id is None:
+        async with local_db.LocalAsyncSessionLocal() as db:
+            task = (
+                await db.execute(select(DubTask).where(DubTask.id == task_id))
+            ).scalar_one_or_none()
+            if task is not None:
+                task.translate_status = "failed"
+                task.translate_error_message = (
+                    "Vui lòng chọn thị trường mục tiêu trước khi dịch."
+                )
+                task.updated_at = datetime.now(timezone.utc)
+                await batch_state.emit_task_update(db, task)
+                await db.commit()
+        return
+
+    run_key = (task_id, resolved_market_id)
+    if run_key in _ACTIVE_TRANSLATION_KEYS:
+        return
+    _ACTIVE_TRANSLATION_KEYS.add(run_key)
+    try:
+        await _execute_task_translation(
+            task_id,
+            market_id=resolved_market_id,
+            actor_user_id=actor_user_id,
+        )
+    finally:
+        _ACTIVE_TRANSLATION_KEYS.discard(run_key)
+        _PAUSED_TRANSLATION_KEYS.discard(run_key)
+
+
+async def run_task_translations_for_markets(
+    task_id: UUID,
+    market_ids: list[UUID],
+    *,
+    actor_user_id: UUID | None = None,
+) -> None:
+    """Execute Step 2 SRT translation concurrently across multiple selected markets."""
+    unique_ids: list[UUID] = []
+    seen: set[UUID] = set()
+    for mid in market_ids:
+        if mid not in seen:
+            seen.add(mid)
+            unique_ids.append(mid)
+    if not unique_ids:
+        return
+    await asyncio.gather(
+        *(
+            run_task_translation(
+                task_id,
+                actor_user_id=actor_user_id,
+                market_id=mid,
+            )
+            for mid in unique_ids
+        )
+    )
+
+
+async def _execute_task_translation(
+    task_id: UUID,
+    *,
+    market_id: UUID,
+    actor_user_id: UUID | None = None,
+) -> None:
+    """Internal implementation of Step 2 SRT translation for a specific (task_id, market_id)."""
+    run_key = (task_id, market_id)
+    async with local_db.LocalAsyncSessionLocal() as ldb:
+        task = (
+            await ldb.execute(select(DubTask).where(DubTask.id == task_id))
+        ).scalar_one_or_none()
+        if task is None:
+            return
+        task_user_id = task.user_id
+        task_file_name = task.file_name
+        task_folder = task.resolved_output_folder_id or task.target_output_folder_id
+        task_status = task.status
+        task_source_type = task.source_type
+        task_duration_sec = task.duration
+        task_pipeline_steps = list(task.pipeline_steps or [])
+    async with AsyncSessionLocal() as cloud_db:
+        market = (
+            await cloud_db.execute(select(Market).where(Market.id == market_id))
+        ).scalar_one_or_none()
+        global_cfg = await market_service.get_global_config(cloud_db)
+        global_cfg_row = await market_service._get_or_create_global_config(cloud_db)
+        provider_configs = market_service.resolve_translation_provider_configs(global_cfg_row)
+    chain_signature = translation_chain_signature(provider_configs)
+    primary_model = next(
+        (p.model for p in provider_configs if p.usable),
+        settings.CLAUDE_TRANSLATION_MODEL,
+    )
+
+    if task_status != "completed":
+        await _update_task_market_translation(
+            task_id,
+            market_id,
+            status="failed",
+            error_message="Video chưa hoàn tất Bước 1 (tách SRT) nên chưa thể dịch.",
+        )
+        return
+
+    if market is None:
+        await _update_task_market_translation(
+            task_id,
+            market_id,
+            status="failed",
+            error_message="Không tìm thấy thị trường mục tiêu đã chọn.",
+        )
+        return
+
+    data_dir = Path(settings.MEDIA_DATA_DIR).resolve()
+    original_srt_path = media_processor.resolve_srt_file_path(
+        data_dir,
+        task_file_name,
+        folder_name=task_folder,
+    )
+    if not original_srt_path.is_file():
+        original_srt_path = media_processor.resolve_srt_file_path(
+            data_dir, task_file_name
+        )
+    if not original_srt_path.is_file():
+        await _update_task_market_translation(
+            task_id,
+            market_id,
+            status="failed",
+            error_message="Không tìm thấy file phụ đề SRT gốc trong thư mục dữ liệu.",
+        )
+        return
+
+    translate_started = time.monotonic()
+    try:
+        await _update_task_market_translation(
+            task_id,
+            market_id,
+            status="translating",
+            progress_pct=5,
+            clear_error=True,
+        )
+        async with AsyncSessionLocal() as log_db:
+            await safe_record_event_log(
+                log_db,
+                level="info",
+                event_type="task_translate_started",
+                message=f"Bắt đầu dịch SRT sang {market.target_language} ({market.code}) bằng {primary_model}.",
+                actor_id=actor_user_id or task_user_id,
+                task_id=task_id,
+                metadata={
+                    "marketCode": market.code,
+                    "targetLanguage": market.target_language,
+                    "model": primary_model,
+                    "providerChain": chain_signature,
+                },
+            )
+            await log_db.commit()
+
+        original_text = original_srt_path.read_text(encoding="utf-8")
+        cues = parse_srt_cues(original_text)
+        if not cues:
+            raise SrtTranslationError("File SRT gốc không có dòng phụ đề hợp lệ.")
+
+        system_prompt = render_market_translation_prompt(
+            global_cfg.translation_prompt_template,
+            target_language=market.target_language,
+            chars_per_second=market.chars_per_second,
+            lang_notes=market.lang_notes,
+        )
+        glossary_count = 0
+        try:
+            async with AsyncSessionLocal() as glossary_db:
+                glossary_block, glossary_count = await glossary_service.build_glossary_prompt_block(
+                    glossary_db,
+                    owner_id=market.user_id,
+                    market_id=market.id,
+                    source_text="\n".join(cue.text for cue in cues),
+                )
+            if glossary_block:
+                system_prompt = f"{system_prompt}\n{glossary_block}"
+        except Exception as glossary_err:
+            logger.warning(
+                "Glossary lookup skipped for task %s market %s: %s",
+                task_id,
+                market.code,
+                glossary_err,
+            )
+        if glossary_count:
+            logger.info(
+                "Injected %d glossary terms into Step 2 prompt (task=%s market=%s)",
+                glossary_count,
+                task_id,
+                market.code,
+            )
+
+        async def _report_progress(pct: int) -> None:
+            try:
+                await _update_task_market_translation(
+                    task_id,
+                    market_id,
+                    status="translating",
+                    progress_pct=pct,
+                )
+            except Exception as progress_err:
+                logger.warning(
+                    "Best-effort translation progress DB update skipped for task %s market %s (pct=%d): %s",
+                    task_id,
+                    market_id,
+                    pct,
+                    progress_err,
+                )
+
+        speaker_roles = load_speaker_roles_for_srt(data_dir, task_id, original_text)
+        speaker_sig = (
+            hashlib.sha256(
+                json.dumps(sorted(speaker_roles.items()), ensure_ascii=False).encode("utf-8")
+            ).hexdigest()[:12]
+            if speaker_roles
+            else "nospeaker"
+        )
+        if speaker_roles:
+            logger.info(
+                "Loaded %d speaker gender tags for Step 2 translation (task=%s market=%s)",
+                len(speaker_roles),
+                task_id,
+                market.code,
+            )
+
+        cache_hash = hashlib.sha256(
+            f"{original_text}\0{system_prompt}\0{chain_signature}\0{TRANSLATION_BATCH_SIZE}\0slot:{SLOT_MAX_SPILLOVER_SEC}\0{speaker_sig}".encode(
+                "utf-8"
+            )
+        ).hexdigest()[:24]
+        batch_cache_root = translation_cache_dir(
+            data_dir, task_id, market.id, cache_hash
+        )
+
+        _PAUSED_TRANSLATION_KEYS.discard(run_key)
+        result = await translate_srt_cues_with_claude(
+            cues,
+            system_prompt=system_prompt,
+            chars_per_second=market.chars_per_second,
+            api_key=settings.ANTHROPIC_API_KEY,
+            model_name=settings.CLAUDE_TRANSLATION_MODEL,
+            input_cost_per_mtok=settings.CLAUDE_INPUT_COST_PER_MTOK,
+            output_cost_per_mtok=settings.CLAUDE_OUTPUT_COST_PER_MTOK,
+            on_progress=_report_progress,
+            cache_dir=batch_cache_root,
+            should_pause=lambda: run_key in _PAUSED_TRANSLATION_KEYS,
+            speaker_roles=speaker_roles or None,
+            provider_chain=build_translation_chain(provider_configs),
+        )
+
+        translated_srt_text = render_srt_cues(result.cues)
+        target_path = resolve_translated_srt_path(
+            data_dir,
+            task_file_name,
+            market.code,
+            folder_name=original_srt_path.parent.name,
+        )
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = target_path.with_suffix(".srt.tmp")
+        tmp_path.write_text(translated_srt_text, encoding="utf-8")
+        os.replace(tmp_path, target_path)
+        shutil.rmtree(batch_cache_root.parent, ignore_errors=True)
+
+        rel_path = target_path.resolve().relative_to(data_dir).as_posix()
+
+        async def _commit_finish_records() -> list[str]:
+            async with local_db.LocalAsyncSessionLocal() as local_finish_db:
+                fresh_task = (
+                    await local_finish_db.execute(select(DubTask).where(DubTask.id == task_id))
+                ).scalar_one_or_none()
+                active_steps = list(fresh_task.pipeline_steps or []) if fresh_task else []
+                active_markets = list(fresh_task.target_market_ids or []) if fresh_task else []
+                market_still_selected = (
+                    str(market.id) in active_markets
+                    or (not active_markets and fresh_task and fresh_task.target_market_id == market.id)
+                )
+                if "tts" in active_steps and market_still_selected:
+                    existing_narration = await local_finish_db.get(Narration, (task_id, market.id))
+                    if existing_narration is None:
+                        local_finish_db.add(
+                            Narration(
+                                task_id=task_id,
+                                market_id=market.id,
+                                volume=speaker_review.volume_id(create=True),
+                                state="preparing",
+                                version=1,
+                                draft={},
+                            )
+                        )
+                        next_ver = 1
+                    elif existing_narration.state not in ("preparing", "queued", "running"):
+                        existing_narration.state = "preparing"
+                        existing_narration.message = None
+                        existing_narration.version += 1
+                        next_ver = existing_narration.version
+                    else:
+                        next_ver = existing_narration.version
+                    try:
+                        await batch_state.emit_narration_update(
+                            local_finish_db,
+                            user_id=task_user_id,
+                            task_id=task_id,
+                            market_id=market.id,
+                            state="preparing",
+                            version=next_ver,
+                            message=None,
+                        )
+                    except Exception:
+                        pass
+                await local_finish_db.commit()
+
+            async with AsyncSessionLocal() as cloud_finish_db:
+                for usage in result.provider_usage:
+                    if (
+                        usage.input_tokens <= 0
+                        and usage.cache_write_tokens <= 0
+                        and usage.cache_read_tokens <= 0
+                        and usage.output_tokens <= 0
+                    ):
+                        continue
+                    await market_service.record_api_usage(
+                        cloud_finish_db,
+                        user_id=actor_user_id or task_user_id,
+                        service_type="translation",
+                        provider=usage.provider,
+                        model_name=usage.model,
+                        cost_usd=usage.cost_usd,
+                        input_tokens=usage.input_tokens,
+                        cache_write_tokens=usage.cache_write_tokens,
+                        cache_read_tokens=usage.cache_read_tokens,
+                        output_tokens=usage.output_tokens,
+                        market_id=market.id,
+                        task_id=task_id,
+                    )
+                await safe_record_event_log(
+                    cloud_finish_db,
+                    level="success",
+                    event_type="task_translate_completed",
+                    message=f"Đã dịch xong {len(result.cues)} câu thoại sang {market.target_language} ({market.code}, chi phí ${result.cost_usd:.4f}).",
+                    actor_id=actor_user_id or task_user_id,
+                    task_id=task_id,
+                    metadata={
+                        "marketCode": market.code,
+                        "cueCount": len(result.cues),
+                        "inputTokens": result.input_tokens,
+                        "outputTokens": result.output_tokens,
+                        "costUsd": result.cost_usd,
+                        "model": result.model_name,
+                        "providers": [u.provider for u in result.provider_usage],
+                        "glossaryTerms": glossary_count,
+                    },
+                )
+                await cloud_finish_db.commit()
+            return active_steps
+
+        active_steps_after = await _retry_db_write("translation finish records", _commit_finish_records)
+
+        await _retry_db_write(
+            "translation completed status",
+            lambda: _update_task_market_translation(
+                task_id,
+                market_id,
+                status="completed",
+                progress_pct=100,
+                translated_srt_path=rel_path,
+                clear_error=True,
+            ),
+        )
+        next_stage = "tts" if "tts" in active_steps_after else "completed"
+        await job_tracker.record_job_run_milestone(
+            task_id=task_id,
+            user_id=actor_user_id or task_user_id,
+            video_name=task_file_name,
+            folder_name=task_folder,
+            duration_sec=task_duration_sec,
+            pipeline_steps=active_steps_after or task_pipeline_steps,
+            market_codes=[market.code],
+            current_stage=next_stage,
+            status="running" if next_stage != "completed" else "completed",
+            progress_pct=60 if next_stage != "completed" else 100,
+            delta_cost_usd=float(result.cost_usd or 0.0),
+            clear_error=True,
+            stage_timings_update={
+                f"translate_s:{market.code}": round(time.monotonic() - translate_started, 2)
+            },
+        )
+    except TranslationPausedError as pause_err:
+        _PAUSED_TRANSLATION_KEYS.discard(run_key)
+        await _retry_db_write(
+            "translation paused status",
+            lambda: _update_task_market_translation(
+                task_id,
+                market_id,
+                status="idle",
+                error_message=str(pause_err),
+            ),
+        )
+    except Exception as err:
+        logger.exception("Step 2 translation failed for task %s market %s", task_id, market_id)
+        try:
+            await _retry_db_write(
+                "translation failed status",
+                lambda: _update_task_market_translation(
+                    task_id,
+                    market_id,
+                    status="failed",
+                    error_message=str(err)[:500],
+                ),
+            )
+        except Exception as status_err:
+            logger.warning(
+                "Could not persist translation failed status for task %s market %s: %s",
+                task_id,
+                market_id,
+                status_err,
+            )
+        try:
+            async with AsyncSessionLocal() as err_db:
+                await safe_record_event_log(
+                    err_db,
+                    level="error",
+                    event_type="task_translate_failed",
+                    message=f"Dịch phụ đề ({market.code}) thất bại: {str(err)[:300]}",
+                    actor_id=actor_user_id or task_user_id,
+                    task_id=task_id,
+                )
+                await err_db.commit()
+        except Exception as log_err:
+            logger.warning(
+                "Could not record translation failed event log for task %s market %s: %s",
+                task_id,
+                market_id,
+                log_err,
+            )
+        await job_tracker.record_job_run_milestone(
+            task_id=task_id,
+            user_id=actor_user_id or task_user_id,
+            video_name=task_file_name,
+            folder_name=task_folder,
+            duration_sec=task_duration_sec,
+            pipeline_steps=task_pipeline_steps,
+            market_codes=[market.code],
+            current_stage="translate",
+            status="failed",
+            error_message=str(err)[:500],
+        )

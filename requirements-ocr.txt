@@ -1,0 +1,6 @@
+# Optional Hardsub OCR extraction dependencies (0 PyTorch, pure ONNX Runtime).
+# Uses the existing `onnxruntime` (or `onnxruntime-directml` / `onnxruntime-gpu`) package.
+rapidocr-onnxruntime>=1.4.0
+# Optional: Chinese word dictionary for the zh_bigram plausibility check (pure Python).
+# Without it the check falls back to GB2312/Big5 character commonness + in-episode bigrams.
+jieba>=0.42.1

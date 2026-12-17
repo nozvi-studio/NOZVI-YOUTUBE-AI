@@ -1,0 +1,14 @@
+"""Default Hardsub OCR tuning values (used when neither tuning nor settings override)."""
+
+from __future__ import annotations
+
+
+DEFAULT_OCR_FPS = 2.5
+DEFAULT_ROI_BOTTOM_PCT = 0.24
+DEFAULT_ROI_MARGIN_BOTTOM_PCT = 0.02
+DEFAULT_ROI_MAX_WIDTH = 720
+DEFAULT_DIFF_THRESHOLD = 4.5
+DEFAULT_MIN_CONFIDENCE = 0.65
+DEFAULT_MIN_CUE_MS = 350
+DEFAULT_MAX_STATIC_MS = 16000
+DEFAULT_SIMILARITY_THRESHOLD = 0.72

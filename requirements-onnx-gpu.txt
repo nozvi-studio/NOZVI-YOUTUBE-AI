@@ -1,0 +1,7 @@
+# NVIDIA GPU for hardsub OCR and background-audio separation (replaces `onnxruntime`).
+# Pinned: 1.26.0 runs on CUDA 12.x, like the cu128 PyTorch wheels used here. 1.28.0 and
+# later need CUDA 13 and silently fall back to the CPU (checked 2026-12-16).
+# Uninstall `onnxruntime` first, both packages write to the same folder:
+#   pip uninstall -y onnxruntime onnxruntime-gpu
+#   pip install --no-deps -r requirements-onnx-gpu.txt
+onnxruntime-gpu==1.26.0

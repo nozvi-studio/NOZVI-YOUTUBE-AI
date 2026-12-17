@@ -1,0 +1,178 @@
+"""Render & subtitle overlay config: defaults, normalization, per-video overrides, dialogue gain."""
+
+from __future__ import annotations
+
+
+# Default mix weights: dubbed voice at full level, vocal-removed instrumental at 75%
+DEFAULT_VOICE_VOLUME = 1.0
+DEFAULT_BG_VOLUME = 0.75
+
+
+DEFAULT_SUBTITLE_CONFIG: dict[str, object] = {
+    "enabled": True,
+    "maskMode": "blur",
+    "marginBottomPct": 6.0,
+    "maskHeightPct": 14.0,
+    "blurStrength": 14,
+    "fontSize": 0,
+    "videoSpeed": 1.0,
+    "aspectPreset": "original",
+    "aspectFit": "pad",
+    "separationMode": "fast_2stem",
+    "voiceGain": 1.0,
+    "musicGain": 0.75,
+    "sfxGain": 0.85,
+    "inpaintFallback": "blur",
+    "originalDialogueGainDb": None,
+    "deepClean": False,
+}
+
+ASPECT_PRESET_DIMENSIONS: dict[str, tuple[int, int]] = {
+    "9:16": (1080, 1920),
+    "3:4": (1080, 1440),
+}
+
+
+def resolve_output_dimensions(
+    video_width: int,
+    video_height: int,
+    aspect_preset: str = "original",
+) -> tuple[int, int]:
+    """Return final (width, height) after applying aspectPreset."""
+    if aspect_preset in ASPECT_PRESET_DIMENSIONS:
+        return ASPECT_PRESET_DIMENSIONS[aspect_preset]
+    return max(64, int(video_width)), max(64, int(video_height))
+
+
+def normalize_subtitle_config(raw: dict | None) -> dict[str, object]:
+    """Return a validated camelCase render & subtitle overlay config with safe defaults."""
+    src = raw if isinstance(raw, dict) else {}
+    enabled = bool(src.get("enabled", True))
+    mode_raw = str(src.get("maskMode", src.get("mask_mode", "blur")) or "blur").strip().lower()
+    mask_mode = mode_raw if mode_raw in ("blur", "box", "none", "inpaint") else "blur"
+    fallback_raw = str(src.get("inpaintFallback", src.get("inpaint_fallback", "blur")) or "blur").strip().lower()
+    inpaint_fallback = fallback_raw if fallback_raw in ("blur", "box") else "blur"
+    fit_raw = str(src.get("aspectFit", src.get("aspect_fit", "pad")) or "pad").strip().lower()
+    aspect_fit = fit_raw if fit_raw in ("pad", "crop", "blur_bg") else "pad"
+    dialogue_raw = src.get("originalDialogueGainDb", src.get("original_dialogue_gain_db"))
+    original_dialogue_gain_db: float | None
+    try:
+        original_dialogue_gain_db = (
+            None
+            if dialogue_raw is None or isinstance(dialogue_raw, bool)
+            else round(max(-40.0, min(0.0, float(dialogue_raw))), 1)
+        )
+    except (TypeError, ValueError):
+        original_dialogue_gain_db = None
+    deep_clean = bool(src.get("deepClean", src.get("deep_clean", False)))
+    try:
+        margin_bottom = float(src.get("marginBottomPct", src.get("margin_bottom_pct", 6.0)))
+    except (TypeError, ValueError):
+        margin_bottom = 6.0
+    try:
+        mask_height = float(src.get("maskHeightPct", src.get("mask_height_pct", 14.0)))
+    except (TypeError, ValueError):
+        mask_height = 14.0
+    try:
+        blur_strength = int(src.get("blurStrength", src.get("blur_strength", 14)))
+    except (TypeError, ValueError):
+        blur_strength = 14
+    try:
+        font_size = int(src.get("fontSize", src.get("font_size", 0)))
+    except (TypeError, ValueError):
+        font_size = 0
+    font_name_raw = src.get("fontName", src.get("font_name"))
+    font_name = (
+        str(font_name_raw).strip()[:80]
+        if isinstance(font_name_raw, str) and str(font_name_raw).strip()
+        else None
+    )
+    try:
+        video_speed = float(src.get("videoSpeed", src.get("video_speed", 1.0)))
+    except (TypeError, ValueError):
+        video_speed = 1.0
+    aspect_raw = str(src.get("aspectPreset", src.get("aspect_preset", "original")) or "original").strip()
+    aspect_preset = aspect_raw if aspect_raw in ("original", "9:16", "3:4") else "original"
+    sep_raw = str(src.get("separationMode", src.get("separation_mode", "fast_2stem")) or "fast_2stem").strip().lower()
+    separation_mode = sep_raw if sep_raw in ("fast_2stem", "cinematic_3stem") else "fast_2stem"
+    try:
+        voice_gain = float(src.get("voiceGain", src.get("voice_gain", DEFAULT_VOICE_VOLUME)))
+    except (TypeError, ValueError):
+        voice_gain = DEFAULT_VOICE_VOLUME
+    try:
+        music_gain = float(src.get("musicGain", src.get("music_gain", DEFAULT_BG_VOLUME)))
+    except (TypeError, ValueError):
+        music_gain = DEFAULT_BG_VOLUME
+    try:
+        sfx_gain = float(src.get("sfxGain", src.get("sfx_gain", 0.85)))
+    except (TypeError, ValueError):
+        sfx_gain = 0.85
+    return {
+        "enabled": enabled,
+        "maskMode": mask_mode,
+        "marginBottomPct": max(0.0, min(40.0, margin_bottom)),
+        "maskHeightPct": max(4.0, min(35.0, mask_height)),
+        "blurStrength": max(2, min(30, blur_strength)),
+        "fontSize": max(0, min(120, font_size)),
+        "fontName": font_name,
+        "videoSpeed": round(max(0.95, min(1.10, video_speed)), 3),
+        "aspectPreset": aspect_preset,
+        "aspectFit": aspect_fit,
+        "separationMode": separation_mode,
+        "voiceGain": round(max(0.0, min(2.0, voice_gain)), 2),
+        "musicGain": round(max(0.0, min(2.0, music_gain)), 2),
+        "sfxGain": round(max(0.0, min(2.0, sfx_gain)), 2),
+        "inpaintFallback": inpaint_fallback,
+        "originalDialogueGainDb": original_dialogue_gain_db,
+        "deepClean": deep_clean,
+    }
+
+
+ASPECT_FIT_MODES: tuple[str, ...] = ("pad", "crop", "blur_bg")
+MASK_MODES: tuple[str, ...] = ("blur", "box", "none", "inpaint")
+INPAINT_FALLBACK_MODES: tuple[str, ...] = ("blur", "box")
+ORIGINAL_DIALOGUE_MIN_DB = -40.0
+ORIGINAL_DIALOGUE_MAX_DB = 0.0
+
+
+# Per-video render overrides stored on DubTask.render_overrides (take priority over the
+# global/batch render config for both full render and the quick preview).
+TASK_RENDER_OVERRIDE_KEYS: tuple[str, ...] = ("aspectPreset", "aspectFit", "maskMode")
+
+
+def normalize_task_render_overrides(raw: dict | None) -> dict[str, str]:
+    """Keep only valid per-video override keys; unknown keys and invalid values are dropped."""
+    src = raw if isinstance(raw, dict) else {}
+    out: dict[str, str] = {}
+    aspect = src.get("aspectPreset", src.get("aspect_preset"))
+    if isinstance(aspect, str) and aspect.strip() in ("original", "9:16", "3:4"):
+        out["aspectPreset"] = aspect.strip()
+    fit = src.get("aspectFit", src.get("aspect_fit"))
+    if isinstance(fit, str) and fit.strip().lower() in ASPECT_FIT_MODES:
+        out["aspectFit"] = fit.strip().lower()
+    mask = src.get("maskMode", src.get("mask_mode"))
+    if isinstance(mask, str) and mask.strip().lower() in ("blur", "box", "none", "inpaint"):
+        out["maskMode"] = mask.strip().lower()
+    return out
+
+
+def apply_task_render_overrides(
+    subtitle_config: dict | None,
+    overrides: dict | None,
+) -> dict[str, object]:
+    """Merge per-video overrides over a render config and normalize the result."""
+    base = dict(subtitle_config) if isinstance(subtitle_config, dict) else {}
+    base.update(normalize_task_render_overrides(overrides))
+    return normalize_subtitle_config(base)
+
+
+def dialogue_gain_linear(gain_db: object) -> float | None:
+    """Linear gain for `originalDialogueGainDb`; None means the original dialogue is muted."""
+    if gain_db is None:
+        return None
+    try:
+        value = float(gain_db)
+    except (TypeError, ValueError):
+        return None
+    value = max(ORIGINAL_DIALOGUE_MIN_DB, min(ORIGINAL_DIALOGUE_MAX_DB, value))
+    return round(10.0 ** (value / 20.0), 4)

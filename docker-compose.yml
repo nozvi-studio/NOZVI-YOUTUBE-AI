@@ -1,0 +1,74 @@
+x-app-build: &app-build
+  context: .
+  dockerfile: Dockerfile
+  args:
+    VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+    VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
+    VITE_GOOGLE_API_KEY: ${VITE_GOOGLE_API_KEY:-}
+    VITE_GOOGLE_APP_ID: ${VITE_GOOGLE_APP_ID:-}
+
+services:
+  web-api:
+    build: *app-build
+    image: nozvi-studio:latest
+    container_name: nozvi-web-api
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - .env
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      MEDIA_WORKSPACE_DIR: /app/workspace
+      MEDIA_DATA_DIR: /app/data
+      FASTER_WHISPER_DOWNLOAD_ROOT: /app/data/.models/whisper
+    volumes:
+      - nozvi_workspace:/app/workspace
+      - nozvi_data:/app/data
+    stop_grace_period: 15s
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+    restart: unless-stopped
+
+  media-worker:
+    build: *app-build
+    image: nozvi-studio:latest
+    command: ["python", "-m", "backend.app.worker"]
+    env_file:
+      - .env
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      MEDIA_WORKSPACE_DIR: /app/workspace
+      MEDIA_DATA_DIR: /app/data
+      FASTER_WHISPER_DOWNLOAD_ROOT: /app/data/.models/whisper
+      MAX_CONCURRENT_DRIVE_DOWNLOADS: ${MAX_CONCURRENT_DRIVE_DOWNLOADS:-1}
+      MAX_CONCURRENT_RENDER_JOBS: ${MAX_CONCURRENT_RENDER_JOBS:-2}
+      WORKER_PROCESSES: ${WORKER_PROCESSES:-1}
+    volumes:
+      - nozvi_workspace:/app/workspace
+      - nozvi_data:/app/data
+    stop_grace_period: 45s
+    deploy:
+      resources:
+        limits:
+          cpus: "3.0"
+          memory: 6G
+    restart: unless-stopped
+
+volumes:
+  nozvi_workspace:
+  nozvi_data:

@@ -1,0 +1,2 @@
+# Install in the worker environment or in the interpreter selected by DIARIZATION_PYTHON.
+pyannote.audio>=4,<5
