@@ -233,6 +233,7 @@ async def extract_hardsub_srt_detailed(
     on_progress: Callable[[float, float], Awaitable[None]] | None = None,
     engine_override: Any = None,
     checkpoint: Callable[[], None] | None = None,
+    on_band_detected: Callable[[ocr_quality.Band], None] | None = None,
 ) -> tuple[list[SrtCue], list[dict[str, Any]]]:
     """Extract hardsub cues plus their `srt_score` records.
 
@@ -240,6 +241,7 @@ async def extract_hardsub_srt_detailed(
     zh_bigram / recheck); scores are computed either way. With a tuning that has no bands,
     the subtitle band is detected from sample frames (default bottom band when unclear).
     `checkpoint` is called from the OCR thread between inferences and may block.
+    `on_band_detected` receives the auto-detected band, when detection finds one.
     """
     if not video_path.is_file():
         raise HardsubOcrError("Không tìm thấy file video để đọc phụ đề trên hình.")
@@ -272,6 +274,8 @@ async def extract_hardsub_srt_detailed(
             cancel_event=cancel_event,
         )
         bands = (detected,) if detected is not None else ()
+        if detected is not None and on_band_detected is not None:
+            on_band_detected(detected)
     bands = bands or ocr_quality.default_bands(eff["roi_bottom_pct"], eff["roi_margin_bottom_pct"])
     loop = asyncio.get_running_loop()
 

@@ -54,6 +54,8 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 `SrtCompareModal.tsx` 1183, `transvoice_service.py` 975, `transVoiceApi.ts` 956, `SystemLogsWorkspace.tsx` 949, `BatchQueueTable.tsx` 928, `market_service.py` 915, `config.py` 906.
 
 **Giới hạn đã biết**
+- Khung che chữ gốc lấy theo vùng phụ đề của từng video. "Cách đáy" và "Cao vùng che" trong Cài đặt chỉ áp dụng cho video không có vùng (chạy ASR, video dưới 60 giây, hoặc không tự dò được). Vùng có cạnh dưới cao hơn 40% tính từ đáy thì không dùng được, render quay về Cài đặt.
+- Video không có phụ đề gốc vẫn bị làm mờ theo mặc định. Tắt bằng ô "Xóa hardsub" của video đó ở bước 4.
 - Model nhận giới tính học từ giọng phỏng vấn, phim có nhạc nền có thể kém chính xác. Vẫn chỉnh tay được.
 - Máy mới thiếu font sẽ lỗi 2 test. Chạy `scripts/fetch_fonts.py`.
 - Hai tài liệu hợp đồng API cũ (`docs/api/phase2...`, `phase3...`) không có trong repo. Dùng `backend/tests/contracts/snapshots/openapi.json`.

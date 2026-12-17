@@ -130,7 +130,9 @@ def _to_summary(job: RenderJob, task: DubTask) -> RenderJobSummary:
     )
     overrides = video_renderer.normalize_task_render_overrides(getattr(task, "render_overrides", None))
     effective_cfg = RenderSubtitleConfig.model_validate(
-        video_renderer.apply_task_render_overrides(job.subtitle_config, overrides)
+        video_renderer.resolve_render_config(
+            job.subtitle_config, overrides, getattr(task, "ocr_config", None)
+        )
     )
     return RenderJobSummary(
         task_id=job.task_id,
@@ -401,7 +403,9 @@ async def preview_render_segment(
         if req.task_overrides is not None
         else getattr(task, "render_overrides", None)
     )
-    effective_cfg = video_renderer.apply_task_render_overrides(sub_cfg_dict, overrides)
+    effective_cfg = video_renderer.resolve_render_config(
+        sub_cfg_dict, overrides, getattr(task, "ocr_config", None)
+    )
     info: dict[str, object] = {}
     try:
         content, media_type = await video_renderer.render_quick_preview(

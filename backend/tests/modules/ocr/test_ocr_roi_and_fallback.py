@@ -56,7 +56,7 @@ def test_ocr_rejection_rules(count, score, duration, user_region, rejected):
 
 
 def _capture_bands(monkeypatch, *, tuning, detected, **kwargs):
-    seen = {"detect_calls": 0}
+    seen = {"detect_calls": 0, "reported": []}
 
     async def _meta(_path):
         return 1080, 1920, 600.0
@@ -74,7 +74,11 @@ def _capture_bands(monkeypatch, *, tuning, detected, **kwargs):
     monkeypatch.setattr(ocr_hardsub, "_extract_observations_sync", _extract)
     asyncio.run(
         ocr_hardsub.extract_hardsub_srt_detailed(
-            Path(__file__), tuning=tuning, engine_override=object(), **kwargs
+            Path(__file__),
+            tuning=tuning,
+            engine_override=object(),
+            on_band_detected=seen["reported"].append,
+            **kwargs,
         )
     )
     return seen
@@ -86,14 +90,37 @@ def test_detected_band_is_used_only_without_a_chosen_region(monkeypatch):
     auto = ocr_quality.tuning_from_config(None)
     chosen = ocr_quality.tuning_from_config({"bands": [{"x": 0, "y": 5, "w": 100, "h": 20}]})
 
-    assert _capture_bands(monkeypatch, tuning=auto, detected=detected)["bands"] == (detected,)
-    assert _capture_bands(monkeypatch, tuning=auto, detected=None)["bands"] == default
+    found = _capture_bands(monkeypatch, tuning=auto, detected=detected)
+    assert found["bands"] == (detected,) and found["reported"] == [detected]
+    unclear = _capture_bands(monkeypatch, tuning=auto, detected=None)
+    assert unclear["bands"] == default and unclear["reported"] == []
     for kwargs in (
         {"tuning": chosen},
         {"tuning": None},
         {"tuning": auto, "roi_bottom_pct": 0.36},
     ):
-        assert _capture_bands(monkeypatch, detected=detected, **kwargs)["detect_calls"] == 0
+        skipped = _capture_bands(monkeypatch, detected=detected, **kwargs)
+        assert skipped["detect_calls"] == 0 and skipped["reported"] == []
+
+
+def test_mask_band_prefers_lowest_user_band_then_detected():
+    two = {"bands": [{"x": 0, "y": 5, "w": 100, "h": 10}, {"x": 0, "y": 70, "w": 100, "h": 12}]}
+    assert ocr_quality.mask_band(two) == ocr_quality.Band(0.0, 70.0, 100.0, 12.0)
+    # Detected bands carry the detection padding; the mask only keeps 0.5% of it.
+    detected = ocr_quality.with_detected_band(None, ocr_quality.Band(0.0, 72.0, 100.0, 14.8))
+    assert ocr_quality.mask_band(detected) == ocr_quality.Band(0.0, 76.5, 100.0, 5.8)
+    at_bottom = ocr_quality.with_detected_band(None, ocr_quality.Band(0.0, 85.0, 100.0, 15.0))
+    assert ocr_quality.mask_band(at_bottom) == ocr_quality.Band(0.0, 89.5, 100.0, 10.5)
+    both = {**two, "detectedBand": {"x": 0, "y": 40, "w": 100, "h": 10}}
+    assert ocr_quality.mask_band(both).y == 70.0
+    assert ocr_quality.mask_band(None) is None
+    assert ocr_quality.mask_band({"detectedBand": "broken"}) is None
+
+
+def test_detected_band_does_not_mark_config_as_user_chosen():
+    stored = ocr_quality.with_detected_band(None, ocr_quality.Band(0.0, 72.0, 100.0, 16.0))
+    assert ocr_quality.normalize_ocr_config(stored) == ocr_quality.DEFAULT_OCR_CONFIG
+    assert ocr_quality.tuning_from_config(stored).bands == ()
 
 
 @pytest.mark.parametrize(("count", "falls_back"), [(2, True), (60, False)])
@@ -119,6 +146,41 @@ def test_sparse_ocr_falls_back_to_asr(monkeypatch, count, falls_back):
     assert fell_back is falls_back and skip_asr is not falls_back
     assert (srt is None) is falls_back
     assert bool(state.score_records) is not falls_back
+
+
+@pytest.mark.parametrize(("count", "saved"), [(2, False), (60, True)])
+def test_detected_band_saved_only_when_ocr_is_accepted(monkeypatch, count, saved):
+    band = ocr_quality.Band(0.0, 72.0, 100.0, 16.0)
+    state = ocr_stage.HardsubOcrState()
+    cues = [srt_utils.SrtCue(i + 1, "00:00:01,000", "00:00:02,000", "福") for i in range(count)]
+    updates = []
+
+    async def _pass(**kw):
+        kw["ocr_state"].score_records[:] = _records(count)
+        kw["ocr_state"].detected_band = band
+        return cues
+
+    async def _update(_db, _task, **kw):
+        updates.append(kw["values"])
+
+    monkeypatch.setattr(ocr_stage, "run_hardsub_ocr_pass", _pass)
+    monkeypatch.setattr(ocr_stage, "_fenced_update_task", _update)
+    monkeypatch.setattr(ocr_hardsub, "is_ocr_available", lambda: True)
+    task = SimpleNamespace(
+        id=uuid4(), batch_id=uuid4(), file_name="a.mp4", duration=180.0, ocr_config=None
+    )
+    asyncio.run(
+        ocr_stage.run_primary_hardsub_ocr(
+            db=None, task=task, worker_id=uuid4(), attempts=1, lost_lease_event=asyncio.Event(),
+            source_path=Path(__file__), step1_mode="hardsub_ocr", ocr_state=state, timings=None,
+        )
+    )
+    saved_configs = [v["ocr_config"] for v in updates if "ocr_config" in v]
+    if saved:
+        assert saved_configs == [{**ocr_quality.DEFAULT_OCR_CONFIG, "detectedBand": band.to_dict()}]
+        assert task.ocr_config["detectedBand"] == band.to_dict()
+    else:
+        assert saved_configs == [] and task.ocr_config is None
 
 
 def test_ocr_threads_are_capped_in_max_mode(monkeypatch):

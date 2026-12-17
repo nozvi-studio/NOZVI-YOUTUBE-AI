@@ -25,7 +25,7 @@ SAMPLE_COUNT = 24
 SAMPLE_MAX_WIDTH = 720
 SEARCH_BAND = ocr_quality.Band(0.0, 40.0, 100.0, 60.0)
 CLUSTER_HEIGHT_PCT = 10.0
-BAND_PAD_PCT = 5.0
+BAND_PAD_PCT = ocr_quality.DETECT_BAND_PAD_PCT
 MIN_HITS = 3
 # The same text in more samples than this is a logo/notice, not dialogue.
 MAX_STATIC_REPEATS = 2

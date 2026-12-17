@@ -14,6 +14,7 @@ import soundfile as sf
 from backend.app.core.config import settings
 from backend.app.core.ffmpeg_bin import resolve_ffmpeg_bin, resolve_ffprobe_bin
 from backend.app.schemas.render import RenderPreviewRequest, RenderSubtitleConfig, TaskRenderOverrides
+from backend.app.modules.ocr import ocr_quality
 from backend.app.modules.render import audio_separator_3stem
 from backend.app.modules.render import video_inpaint
 from backend.app.modules.render import render_config
@@ -87,6 +88,40 @@ def test_task_overrides_win_over_job_config():
     assert TaskRenderOverrides(aspect_preset="3:4").to_storage() == {"aspectPreset": "3:4"}
     req = RenderPreviewRequest.model_validate({"taskOverrides": {"aspectFit": "blur_bg"}})
     assert req.task_overrides is not None and req.task_overrides.aspect_fit == "blur_bg"
+
+
+def test_subtitle_band_sets_mask_geometry():
+    base = render_config.normalize_subtitle_config(None)
+    cfg = render_config.apply_subtitle_band(base, ocr_quality.Band(0.0, 77.0, 100.0, 10.0))
+    assert (cfg["marginBottomPct"], cfg["maskHeightPct"]) == (12.0, 12.0)
+
+
+def test_no_band_keeps_legacy_mask():
+    base = render_config.normalize_subtitle_config({"maskHeightPct": 20, "marginBottomPct": 3})
+    assert render_config.resolve_render_config(base, None, None) == base
+    assert render_config.resolve_render_config(base, None, {"bands": []}) == base
+
+
+def test_tall_band_keeps_bottom_edge_and_high_band_falls_back():
+    base = render_config.normalize_subtitle_config(None)
+    tall = render_config.apply_subtitle_band(base, ocr_quality.Band(0.0, 40.0, 100.0, 50.0))
+    assert (tall["marginBottomPct"], tall["maskHeightPct"]) == (9.0, 35.0)
+    # The mask cannot sit more than 40% above the bottom: keep the settings instead of
+    # blurring the middle of the picture.
+    assert render_config.apply_subtitle_band(base, ocr_quality.Band(0.0, 2.0, 100.0, 8.0)) == base
+    assert render_config.apply_subtitle_band(base, ocr_quality.Band(0.0, 45.0, 100.0, 12.0)) == base
+    edge = render_config.apply_subtitle_band(base, ocr_quality.Band(0.0, 50.0, 100.0, 9.0))
+    assert edge["marginBottomPct"] == 40.0
+
+
+def test_mask_filter_covers_detected_text_tightly():
+    # TT122421: detected band y 72, h 14.8, so the text itself spans 77-81.8% of 1920 px.
+    cfg = render_config.resolve_render_config(
+        None, None, {"detectedBand": {"x": 0, "y": 72, "w": 100, "h": 14.8}}
+    )
+    mask_h, mask_y = render_filters._mask_geometry(1080, 1920, cfg)
+    assert mask_y <= 1478 and mask_y + mask_h >= 1571
+    assert mask_h <= 0.09 * 1920
 
 
 def test_dialogue_gain_linear():
@@ -396,3 +431,33 @@ def test_task_overrides_endpoints_roundtrip():
     with pytest.raises(HTTPException) as exc:
         asyncio.run(render_ep.get_task_render_overrides(task.id, stranger, db))
     assert exc.value.status_code == 404
+
+
+def test_preview_and_summary_use_the_subtitle_band(monkeypatch):
+    from backend.app.modules.render import router as render_ep
+
+    band_cfg = {"detectedBand": {"x": 0, "y": 72, "w": 100, "h": 14.8}}
+    task = SimpleNamespace(
+        id=uuid4(), file_name="a.mp4", resolved_output_folder_id=None,
+        render_overrides=None, ocr_config=band_cfg,
+    )
+    market = SimpleNamespace(id=uuid4())
+    expected = render_config.resolve_render_config(None, None, band_cfg)
+    assert (expected["marginBottomPct"], expected["maskHeightPct"]) == (16.7, 7.8)
+    seen = {}
+
+    async def _preview(_task, _market, _narr, **kw):
+        seen["cfg"] = kw["subtitle_config"]
+        return b"png", "image/png"
+
+    monkeypatch.setattr(render_ep.video_renderer, "render_quick_preview", _preview)
+    asyncio.run(render_ep.preview_render_segment(payload=None, ctx=(_FakeDb(task), task, market)))
+    assert seen["cfg"] == expected
+
+    monkeypatch.setattr(render_ep.vocal_separator, "has_cached_instrumental", lambda *_a: False)
+    job = SimpleNamespace(
+        task_id=task.id, market_id=market.id, state="queued", progress_pct=0, stage=None,
+        output_path=None, file_size=None, message=None, subtitle_config=None, updated_at=None,
+    )
+    summary = render_ep._to_summary(job, task).effective_subtitle_config
+    assert (summary.margin_bottom_pct, summary.mask_height_pct) == (16.7, 7.8)

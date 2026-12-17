@@ -18,6 +18,19 @@ Mẫu:
 
 ---
 
+## fix/mask-follows-ocr-band
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-17
+- **Mục tiêu:** khung che chữ gốc khi render nằm đúng vùng phụ đề của từng video, không lộ nửa trên của chữ.
+- **Đã xong:**
+  - Bước OCR lưu vùng phụ đề tự dò vào `ocr_config.detectedBand` khi kết quả OCR được dùng.
+  - Render, bản xem trước và thông tin job lấy khung che theo thứ tự: vùng người dùng khoanh (vùng thấp nhất), vùng tự dò, rồi "Cách đáy" và "Cao vùng che" trong Cài đặt. Khung che thêm lề 1% trên và dưới.
+  - Khung che theo vùng tự dò bỏ phần lề 5% mà bước dò thêm cho OCR, chỉ chừa khoảng 1,5% quanh chữ. Với TT122421, dải mờ giảm từ 16,8% xuống 7,8% chiều cao khung hình.
+  - Vùng nằm quá cao (cạnh dưới cao hơn 40% tính từ đáy) thì dùng Cài đặt, không ép khung che xuống giữa hình.
+  - Kiểm tra trên 3 khung hình của TT122421, có phụ đề tiếng Hàn: khung che cũ (14% / 6%) để lộ phần trên của chữ Hán, khung che mới che kín, phụ đề mới nằm đúng chỗ phụ đề gốc.
+- **Còn lại:** video đã OCR trước thay đổi này chưa có vùng tự dò, cần chạy lại OCR hoặc khoanh vùng tay.
+- **Phạm vi:** 7 file backend, 2 file test, 4 tài liệu. Không đổi API, giao diện hay DB, không có migration.
+- **Kiểm tra:** `backend/tests/modules/render`, `backend/tests/modules/ocr`, `test_gpu_sharing.py` và 2 test tích hợp: 134 đạt. `lint-imports` đạt. Toàn bộ trước merge: backend 387 đạt, `lint-imports` đạt, frontend 56 đạt, build đạt, E2E 9 đạt.
+
 ## fix/status-tags
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-17
 - **Mục tiêu:** rút gọn và đồng bộ các tag trạng thái trên Bước 1–4 và Nhật ký để hiển thị đúng trạng thái thực tế.

@@ -33,6 +33,7 @@ from backend.app.modules.render import vocal_separator
 from backend.app.modules.render.render_config import (
     ASPECT_PRESET_DIMENSIONS,
     apply_task_render_overrides,
+    resolve_render_config,
     normalize_subtitle_config,
     normalize_task_render_overrides,
 )
@@ -67,6 +68,7 @@ from backend.app.modules.render.render_subtitles import (
 __all__ = [
     "RenderError",
     "apply_task_render_overrides",
+    "resolve_render_config",
     "enqueue_render_if_enabled",
     "enqueue_render_job",
     "normalize_subtitle_config",
@@ -128,10 +130,12 @@ async def process_next(
         task_folder_name = task.resolved_output_folder_id or task.target_output_folder_id
         task_pipeline_steps = list(task.pipeline_steps or [])
         duration_sec = float(task.duration or 0.0) or None
-        # Per-video overrides (DubTask.render_overrides) win over the job/global render config.
-        sub_cfg = apply_task_render_overrides(
+        # Per-video overrides (DubTask.render_overrides) win over the job/global render config,
+        # and the OCR subtitle band, when known, places the hardsub mask.
+        sub_cfg = resolve_render_config(
             job.subtitle_config,
             getattr(task, "render_overrides", None),
+            getattr(task, "ocr_config", None),
         )
         sub_cues = (
             collect_subtitle_cues(task, market, narr)
