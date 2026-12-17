@@ -15,4 +15,8 @@ __pycache__
 data
 README.md
 GEMINI.md
-.kb-delta
+CLAUDE.md
+CHANGELOG.md
+.mcp.json
+.claude
+.gitnexus

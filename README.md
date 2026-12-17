@@ -4,8 +4,10 @@ A translation tool developed by Nozvi and provided to its customers.
 
 Ứng dụng web xử lý kịch bản YouTube và trích xuất phụ đề batch SRT qua Google Drive / Local TUS.
 
-- **Tài liệu kiến trúc, đặc tả API, database schema, bảo mật và roadmap:** xem **Notion Master KB (`START HERE`)**.
-- **Quy trình làm việc và quy tắc cho AI coding agent:** xem [GEMINI.md](GEMINI.md).
+- **Tình trạng hiện tại:** [docs/STATUS.md](docs/STATUS.md)
+- **Kiến trúc và lý do chọn:** [docs/architecture.md](docs/architecture.md), [docs/decisions.md](docs/decisions.md), [docs/nozvi-pipeline.md](docs/nozvi-pipeline.md)
+- **Tiến độ theo nhánh:** [CHANGELOG.md](CHANGELOG.md)
+- **Quy tắc cho AI coding agent:** [CLAUDE.md](CLAUDE.md)
 
 ## Yêu cầu cài đặt
 
@@ -13,7 +15,7 @@ A translation tool developed by Nozvi and provided to its customers.
 - **Local Dev:** Python `>= 3.12`, Node.js `>= 22`, npm, `ffmpeg` và `ffprobe` trong `PATH`.
 - **Dịch vụ ngoài:**
   - **Supabase Cloud:** PostgreSQL + Auth (dùng Session Pooler cổng `5432`).
-  - **Google Cloud Console:** Bật `YouTube Data API v3`, `Google Drive API`, `Google Picker API`; cấu hình OAuth Consent Screen (`External`, `In Production`, chỉ dùng scope `https://www.googleapis.com/auth/drive.file`); tạo OAuth Web Client ID và Browser API Key + Project Number (`VITE_GOOGLE_APP_ID`).
+  - **Google Cloud Console:** Bật `YouTube Data API v3`, `Google Drive API`, `Google Picker API`; cấu hình OAuth Consent Screen (`External`, `In Production`, dùng hai scope `https://www.googleapis.com/auth/drive.file` và `https://www.googleapis.com/auth/drive.readonly`); tạo OAuth Web Client ID và Browser API Key + Project Number (`VITE_GOOGLE_APP_ID`).
   - **Groq Cloud:** `GROQ_API_KEY`.
 
 ## Thiết lập ban đầu
@@ -64,7 +66,7 @@ Worker tự phân biệt người nói bằng 3D-Speaker CAM++ sau khi cài `bac
 
 Phụ đề có nhãn dùng hai vai đọc «Giọng nam» và «Giọng nữ». Hệ thống ưu tiên lựa chọn đã lưu, sau đó đề xuất vai từ cao độ của mẫu thoại và đo riêng những câu còn mơ hồ. Câu chưa đủ tín hiệu được đánh dấu để nghe lại. Trong `/tts`, đặt mã của hai giọng một lần cho thị trường. Có thể nghe đoạn gốc, sửa vai đọc hoặc tách câu trước khi tạo bản đọc. Khi chuyển bản rà soát cũ, hệ thống giữ lời dịch và mốc tách đã chỉnh.
 
-Sau migration `0010_narrations`, API và worker TTS cần truy cập cùng thư mục `MEDIA_DATA_DIR`. Khi chọn TTS trong danh sách bước, bản dịch hoàn tất sẽ tự vào hàng đợi chuẩn bị lời thoại. Tại `/tts`, chọn video và thị trường, gán giọng và xác nhận cảnh báo trước khi tạo MP3. Edge TTS cần kết nối mạng và mã giọng hợp lệ cho thị trường.
+Sau migration `0010_narrations`, API và worker TTS cần truy cập cùng thư mục `MEDIA_DATA_DIR`. Khi chọn TTS trong danh sách bước, bản dịch hoàn tất sẽ tự vào hàng đợi chuẩn bị lời thoại. Tại `/tts`, chọn video và thị trường, gán giọng và xác nhận cảnh báo trước khi tạo MP3. Giọng đọc mặc định dùng OmniVoice. Gemini TTS là lựa chọn thay thế, cần kết nối mạng và khóa API.
 
 ### 2. Local Docker Smoke-Test (`APP_ENV=development`)
 
@@ -91,7 +93,9 @@ docker compose up -d --no-deps --build web-api
 ## Kiểm thử và Build
 
 ```bash
+pip install -r backend/requirements-dev.txt   # Một lần, công cụ test và lint
 python -m pytest backend/tests -v   # Backend unit, API & worker tests
+lint-imports                        # Ranh giới giữa các module
 npm test                            # Frontend unit tests & guardrails
 npm run build                       # Frontend TypeCheck & production bundle
 npm run test:e2e                    # Playwright Chromium E2E

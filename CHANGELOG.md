@@ -1,0 +1,77 @@
+# Changelog
+
+Tiến độ theo từng nhánh, mới nhất ở trên. Mỗi nhánh một mục, cập nhật ngay trong nhánh đó.
+
+Trạng thái: `Đang làm`, `Chờ merge`, `Đã merge vào dev`, `Đã lên main`, `Đã hủy`.
+
+Mẫu:
+
+```markdown
+## <tên-nhánh>
+- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** YYYY-MM-DD
+- **Mục tiêu:** một câu dễ hiểu
+- **Đã xong:** ...
+- **Còn lại:** ...
+- **Phạm vi:** số file, phần bị ảnh hưởng, có migration không
+- **Kiểm tra:** test phần bị ảnh hưởng và kết quả. Khi merge thì ghi thêm kết quả test toàn bộ
+```
+
+---
+
+## fix/e2e-tests
+- **Trạng thái:** Chờ merge | **Từ:** chore/ai-workspace-setup | **Ngày:** 2026-12-17
+- **Mục tiêu:** sửa 4 test E2E đang chặn việc merge vào `dev`.
+- **Đã xong:**
+  - Thanh theo dõi (`GlobalMonitoringBar`) chỉ gọi API sau khi tài khoản được xác minh. Trước đây tài khoản bị khóa cũng gửi yêu cầu.
+  - `phase3MockBoundary` và `speakerNarration` viết lại theo giao diện hiện tại. Bỏ bước chọn folder đích và mở link folder Drive vì giao diện không còn.
+  - Test E2E chặn mọi API, không còn yêu cầu nào lọt vào backend thật.
+- **Còn lại:** chạy toàn bộ test rồi merge, khi người dùng yêu cầu.
+- **Phạm vi:** 1 file giao diện, 3 file test, 2 tài liệu. Không đổi backend hay API, không có migration.
+- **Kiểm tra:** E2E 9 đạt, `tsc` 0 lỗi, `issue13AuthLifecycle` và `machineStatusPolling` đạt. Chưa chạy lại backend và phần còn lại của frontend.
+
+## chore/ai-workspace-setup
+- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-17
+- **Mục tiêu:** AI mở dự án là hiểu ngay, làm việc an toàn, không phụ thuộc Notion.
+- **Đã xong:**
+  - `CLAUDE.md` là bộ quy tắc chung, `GEMINI.md` trỏ sang.
+  - Thêm `docs/STATUS.md`, `docs/architecture.md`, `docs/decisions.md` và file này.
+  - Chuyển 20 ghi chú `.kb-delta` vào `docs/archive/kb-delta/`, giữ nguyên nội dung.
+  - Cấu hình GitNexus và quyền an toàn cho Claude Code.
+  - Ranh giới test: bình thường chỉ test phần bị ảnh hưởng, có lệnh merge mới test toàn bộ.
+  - Sửa README: bỏ Edge TTS và Notion, cập nhật quyền Google Drive.
+- **Còn lại:** merge vào `dev`. 4 test E2E lỗi đã sửa ở nhánh `fix/e2e-tests`.
+- **Phạm vi:** tài liệu và cấu hình. Không đổi code ứng dụng, không có migration.
+- **Kiểm tra (toàn bộ, trước merge):** backend 378 đạt, frontend 56 đạt, `lint-imports` và build đạt, E2E 5 đạt và 4 lỗi. Chi tiết ở `docs/STATUS.md`.
+
+## chore/project-setup
+- **Trạng thái:** Đã merge vào dev | **Ngày:** 2026-12-17
+- **Đã xong:** chuyển code từ `NOZVI-AI-01` (nhánh `refactor/modular`) sang repo này. Sau đó `dev` tạm gỡ file license và notice.
+
+---
+
+## Trước khi chuyển repo
+
+Các nhánh của repo cũ, kết quả đã nằm trong code hiện tại. Mới nhất ở trên. Chi tiết trong [docs/archive/kb-delta](docs/archive/kb-delta/).
+
+| Nhánh | Kết quả chính |
+| --- | --- |
+| `refactor/modular` (14-16/12) | Chia code theo module, OCR làm mặc định, tự dò vùng phụ đề, chia lượt GPU, tách nhạc nền sớm |
+| `fix/drive-revoke-and-tts-states` (14/12) | Sửa việc bị kẹt khi mất quyền Drive, sửa trạng thái TTS trên Postgres |
+| `feat/phase3-backend` (14/12) | Chọn vùng OCR, chấm điểm SRT, giọng cao trào, nhận giới tính. Gỡ Edge TTS và AI soát lỗi |
+| `feat/phase2-backend` (14/12) | Xóa chữ bằng AI, lọc sâu âm thanh, tỉ lệ khung hình theo video |
+| `feat/phase1-backend` (14/12) | Font kèm sẵn, dịch nhiều nhà cung cấp, glossary, dọn ổ đĩa, script cài đặt |
+| `feat/phase0-fe-catchup` (14/12) | Xem nhanh 10 giây, hiện chất lượng giọng, quét thư mục local |
+| `feat/unify-video-list-ui` (13/12) | Thống nhất bảng video 4 bước, so sánh nhiều thị trường, nút hủy, `start-nozvi.bat` |
+| `feat/universal-pipeline-speed` | Tăng tốc theo phần cứng, SQLite trên máy, OCR, theo dõi công việc |
+| `feat/local-data-scan-isolation` | Quét `data/`, tách việc theo từng máy |
+| `feat/bundled-ffmpeg-render-check` | FFmpeg theo dự án, đo và chọn bộ mã hóa |
+| `feat/omnivoice-tts-cloning` | OmniVoice, Gemini TTS, nhiều thị trường song song, bước render |
+| `feat/two-voice-narration` | Hai vai đọc nam và nữ |
+| `feat/video-speaker-mapping` | Nhận diện người nói trên cả video |
+| `feat/speaker-aware-tts` | Duyệt lời đọc theo người nói |
+| `fix/machine-status-polling` | Giảm gọi API trạng thái máy |
+| `feat/one-click-benchmark` | Đo hiệu năng bằng một nút |
+| `feat/worker-benchmark` | Đo hiệu năng máy worker |
+| `feat/asr-provider-settings` | Chọn engine nhận dạng theo tài khoản |
+| `nhut-branch` | Giám sát, nhật ký, thị trường, dịch bằng Claude, lưu file theo video |
+| `feat/faster-whisper-asr` | Nhận dạng giọng nói chạy trên máy |
