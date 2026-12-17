@@ -5,6 +5,7 @@ chcp 65001 >nul
 cd /d "%~dp0"
 set "ROOT_DIR=%CD%"
 set "CHECK_ONLY=0"
+if exist ".runtime\node\node.exe" set "PATH=%ROOT_DIR%\.runtime\node;%PATH%"
 if /I "%~1"=="--check" set "CHECK_ONLY=1"
 
 echo ============================================================
@@ -16,25 +17,25 @@ echo.
 :: 1. Kiem tra dieu kien tien quyet
 if not exist ".venv\Scripts\python.exe" (
     echo [LOI] Khong tim thay .venv\Scripts\python.exe
-    echo       Hay chay: powershell -ExecutionPolicy Bypass -File setup\bootstrap.ps1
+    echo       May moi: bam dup setup-nozvi.bat de cai dat tu dong.
     goto :fail
 )
 
 if not exist "node_modules\.bin\vite.cmd" (
     echo [LOI] Khong tim thay node_modules\.bin\vite.cmd
-    echo       Hay chay "npm install" tai thu muc du an truoc khi khoi dong.
+    echo       May moi: bam dup setup-nozvi.bat de cai dat tu dong.
     goto :fail
 )
 
 where npm.cmd >nul 2>&1
 if errorlevel 1 (
-    echo [LOI] Khong tim thay npm.cmd trong PATH. Hay cai dat Node.js.
+    echo [LOI] Khong tim thay npm.cmd. Bam dup setup-nozvi.bat de cai Node.js tu dong.
     goto :fail
 )
 
 if not exist ".env" (
     echo [LOI] Khong tim thay file .env tai thu muc goc du an.
-    echo       Hay sao chep .env.example thanh .env va dien cac bien cau hinh can thiet.
+    echo       Xin file .env tu quan tri vien va chep vao thu muc nay. Xem SETUP.md.
     goto :fail
 )
 
