@@ -14,6 +14,7 @@ import soundfile as sf
 from backend.app.core.config import settings
 from backend.app.core.ffmpeg_bin import resolve_ffmpeg_bin, resolve_ffprobe_bin
 from backend.app.schemas.render import RenderPreviewRequest, RenderSubtitleConfig, TaskRenderOverrides
+from backend.app.modules.ocr import ocr_quality
 from backend.app.modules.render import audio_separator_3stem
 from backend.app.modules.render import video_inpaint
 from backend.app.modules.render import render_config
@@ -87,6 +88,34 @@ def test_task_overrides_win_over_job_config():
     assert TaskRenderOverrides(aspect_preset="3:4").to_storage() == {"aspectPreset": "3:4"}
     req = RenderPreviewRequest.model_validate({"taskOverrides": {"aspectFit": "blur_bg"}})
     assert req.task_overrides is not None and req.task_overrides.aspect_fit == "blur_bg"
+
+
+def test_subtitle_band_sets_mask_geometry():
+    base = render_config.normalize_subtitle_config(None)
+    cfg = render_config.apply_subtitle_band(base, ocr_quality.Band(0.0, 77.0, 100.0, 10.0))
+    assert (cfg["marginBottomPct"], cfg["maskHeightPct"]) == (12.0, 12.0)
+
+
+def test_no_band_keeps_legacy_mask():
+    base = render_config.normalize_subtitle_config({"maskHeightPct": 20, "marginBottomPct": 3})
+    assert render_config.resolve_render_config(base, None, None) == base
+    assert render_config.resolve_render_config(base, None, {"bands": []}) == base
+
+
+def test_tall_band_keeps_bottom_edge_and_top_band_clamps():
+    base = render_config.normalize_subtitle_config(None)
+    tall = render_config.apply_subtitle_band(base, ocr_quality.Band(0.0, 40.0, 100.0, 50.0))
+    assert (tall["marginBottomPct"], tall["maskHeightPct"]) == (9.0, 35.0)
+    top = render_config.apply_subtitle_band(base, ocr_quality.Band(0.0, 2.0, 100.0, 8.0))
+    assert top["marginBottomPct"] == 40.0
+
+
+def test_mask_filter_covers_detected_band():
+    cfg = render_config.resolve_render_config(
+        None, None, {"detectedBand": {"x": 0, "y": 77, "w": 100, "h": 10}}
+    )
+    mask_h, mask_y = render_filters._mask_geometry(1920, 1080, cfg)
+    assert mask_y <= 820 and mask_y + mask_h >= 950
 
 
 def test_dialogue_gain_linear():
