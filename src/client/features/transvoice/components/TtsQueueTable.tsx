@@ -15,6 +15,7 @@ import {
   DEFAULT_LIST_PAGE_SIZE,
   PaginationBar,
 } from "../../../components/common/PaginationBar.tsx";
+import { StageProgressBar } from "./StageProgressBar.tsx";
 import { StageStatusBadge } from "./StageStatusBadge.tsx";
 import {
   BADGE_AMBER,
@@ -504,10 +505,22 @@ export function TtsQueueTable({
                       <td className="py-3 px-3 align-middle">
                         <div className="space-y-1.5">
                           {!hasSrt ? (
-                            <StageStatusBadge
-                              status={task.status}
-                              label={getTaskStatusLabel(task.status)}
-                            />
+                            <>
+                              <StageStatusBadge
+                                status={task.status}
+                                label={getTaskStatusLabel(
+                                  task.status,
+                                  task.srtSourceEngine || task.asrProvider
+                                )}
+                              />
+                              {isSrtRunning && (
+                                <StageProgressBar
+                                  ariaLabel={`Tiến độ xử lý ${task.fileName}`}
+                                  progressPct={task.progressPct}
+                                  status={task.status}
+                                />
+                              )}
+                            </>
                           ) : !hasTranslation ? (
                             <span className={translateBadge.className}>
                               {translateBadge.label}
@@ -596,7 +609,11 @@ export function TtsQueueTable({
                                 <div className="flex items-center gap-2">
                                   <div className={`flex-1 ${PROGRESS_TRACK}`}>
                                     <div
-                                      className="h-full rounded-full bg-accent transition-all duration-300"
+                                      className={`h-full rounded-full transition-all duration-300 ${
+                                        primaryState === "queued"
+                                          ? "bg-amber-500"
+                                          : "bg-accent"
+                                      }`}
                                       style={{
                                         width: `${Math.max(4, primaryPct)}%`,
                                       }}

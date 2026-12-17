@@ -71,7 +71,18 @@ export const SOURCE_TYPE_LABELS: Record<VideoSourceType, string> = {
   upload: "Tải từ máy",
 };
 
-export function getTaskStatusLabel(status: DubTaskStatus): string {
+export function getTaskStatusLabel(
+  status: DubTaskStatus,
+  engine?: string | null
+): string {
+  if (status === "transcribing") {
+    if (engine === "hardsub_ocr") {
+      return "Đang đọc chữ trên hình";
+    }
+    if (engine === "hybrid_ocr") {
+      return "Đang đọc chữ & giọng nói";
+    }
+  }
   return TASK_STATUS_LABELS[status];
 }
 

@@ -18,6 +18,18 @@ Mẫu:
 
 ---
 
+## fix/status-tags
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-17
+- **Mục tiêu:** rút gọn và đồng bộ các tag trạng thái trên Bước 1–4 và Nhật ký để hiển thị đúng trạng thái thực tế.
+- **Đã xong:**
+  - `getTaskStatusLabel` đổi nhãn bước `transcribing` theo chế độ chạy (`Đang đọc chữ trên hình` cho `hardsub_ocr`, `Đang đọc chữ & giọng nói` cho `hybrid_ocr`, `Đang nhận diện giọng nói` cho ASR).
+  - Bảng Bước 1 (`BatchQueueTable`): mỗi hàng đang chạy/chờ chỉ hiện 1 tag trạng thái chính (bỏ tag `Đọc chữ trên hình` và `Đã khoanh OCR` thừa); khi xong hiện `Đã có SRT` + điểm chất lượng `99/100` (chỉ thêm tag cảnh báo vàng khi OCR fallback sang ASR).
+  - Bảng Bước 2 (`TranslateQueueTable`), Bước 3 (`TtsQueueTable`), Bước 4 (`RenderQueueStatusCell`): bỏ tag `Đã có SRT` thừa khi có nhiều thị trường ở Bước 2; thêm thanh tiến độ Bước 1 ở Bước 3 và Bước 4 khi video chưa có SRT; sửa màu bị ngược ở Bước 4 (`Sẵn sàng render` màu vàng, `Đang tạo giọng`/`Đang phân tích` màu xanh tím); đồng bộ thanh tiến độ `queued` sang màu vàng.
+  - Đồng bộ màu chip ở `LocalDataScanCard`, `VideoListShared` và `SystemLogsWorkspace`.
+- **Còn lại:** không.
+- **Phạm vi:** 8 file giao diện, 1 file test frontend, 1 tài liệu (`CHANGELOG.md`). Không đổi backend hay API, không có migration.
+- **Kiểm tra (toàn bộ, trước merge):** backend 378 đạt, `lint-imports` đạt, frontend 56 đạt, `tsc` và Vite build đạt, E2E Playwright 9 đạt.
+
 ## fix/e2e-tests
 - **Trạng thái:** Đã merge vào dev | **Từ:** chore/ai-workspace-setup | **Ngày:** 2026-12-17
 - **Mục tiêu:** sửa 4 test E2E đang chặn việc merge vào `dev`.

@@ -35,6 +35,14 @@ test("Task and batch Vietnamese status labels cover every contract state", () =>
   assert.equal(getTaskStatusLabel("downloading"), "Đang tải từ Drive");
   assert.equal(getTaskStatusLabel("extracting"), "Đang tách âm thanh");
   assert.equal(getTaskStatusLabel("transcribing"), "Đang nhận diện giọng nói");
+  assert.equal(
+    getTaskStatusLabel("transcribing", "hardsub_ocr"),
+    "Đang đọc chữ trên hình"
+  );
+  assert.equal(
+    getTaskStatusLabel("transcribing", "hybrid_ocr"),
+    "Đang đọc chữ & giọng nói"
+  );
   assert.equal(getTaskStatusLabel("uploading_output"), "Đang lưu phụ đề SRT");
   assert.equal(getTaskStatusLabel("completed"), "Hoàn thành");
   assert.equal(getTaskStatusLabel("failed"), "Lỗi");

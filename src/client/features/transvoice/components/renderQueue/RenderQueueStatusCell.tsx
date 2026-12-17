@@ -1,17 +1,25 @@
 import type { Market } from "../../../../types/market.ts";
 import type { RenderJobSummary } from "../../../../types/render.ts";
 import type { DubTask } from "../../../../types/transvoice.ts";
-import { formatFileSize } from "../../../../utils/transvoiceLabels.ts";
+import {
+  formatFileSize,
+  getTaskStatusLabel,
+} from "../../../../utils/transvoiceLabels.ts";
 import {
   ERROR_TEXT_SM,
   PROGRESS_TRACK,
 } from "../../../../components/ui/uiTokens.ts";
+import { StageProgressBar } from "../StageProgressBar.tsx";
+import { StageStatusBadge } from "../StageStatusBadge.tsx";
 import {
   MarketProgressRow,
   getUnifiedRenderStatusBadge,
 } from "../VideoListShared.tsx";
 import type { RenderQueueTaskInfo } from "../../hooks/useRenderQueueTasks.ts";
-import { ACTIVE_RENDER_STATES } from "./renderQueueConstants.ts";
+import {
+  ACTIVE_RENDER_STATES,
+  ACTIVE_SRT_STATUSES,
+} from "./renderQueueConstants.ts";
 
 interface RenderQueueStatusCellProps {
   task: DubTask;
@@ -42,10 +50,30 @@ export function RenderQueueStatusCell({
   onPreviewVideo,
   onQuickPreview,
 }: RenderQueueStatusCellProps) {
+  const hasSrt = task.status === "completed";
+  const isSrtRunning = ACTIVE_SRT_STATUSES.has(task.status);
+
   return (
     <td className="py-3 px-3 align-middle">
       <div className="space-y-1.5">
-        {marketIds.length > 1 ? (
+        {!hasSrt ? (
+          <>
+            <StageStatusBadge
+              status={task.status}
+              label={getTaskStatusLabel(
+                task.status,
+                task.srtSourceEngine || task.asrProvider
+              )}
+            />
+            {isSrtRunning && (
+              <StageProgressBar
+                ariaLabel={`Tiến độ xử lý ${task.fileName}`}
+                progressPct={task.progressPct}
+                status={task.status}
+              />
+            )}
+          </>
+        ) : marketIds.length > 1 ? (
           <div className="space-y-1">
             {jobs.map(({ marketId, job, narr }) => {
               const m = marketById.get(marketId);
@@ -84,9 +112,9 @@ export function RenderQueueStatusCell({
                 rightCls = "text-rose-700 font-semibold";
               } else if (narr?.state === "ready") {
                 barPct = 0;
-                barColor = "bg-accent";
+                barColor = "bg-amber-500";
                 rightText = "Sẵn sàng";
-                rightCls = "text-accent";
+                rightCls = "text-amber-700";
               }
 
               return (
@@ -130,7 +158,11 @@ export function RenderQueueStatusCell({
                 <div className="flex items-center gap-2">
                   <div className={`flex-1 ${PROGRESS_TRACK}`}>
                     <div
-                      className="h-full rounded-full bg-accent transition-all duration-300"
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        primaryJob.state === "queued"
+                          ? "bg-amber-500"
+                          : "bg-accent"
+                      }`}
                       style={{
                         width: `${Math.max(
                           4,

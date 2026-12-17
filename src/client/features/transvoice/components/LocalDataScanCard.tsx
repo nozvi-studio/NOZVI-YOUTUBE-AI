@@ -5,7 +5,6 @@ import type {
 } from "../../../types/transvoice.ts";
 import { formatFileSize } from "../../../utils/transvoiceLabels.ts";
 import {
-  BADGE_ACCENT,
   BADGE_EMERALD,
   BADGE_NEUTRAL,
   BTN_PRIMARY,
@@ -27,12 +26,12 @@ function FolderStageChips({ folder }: { folder: LocalDataFolderItem }) {
         <span className={BADGE_NEUTRAL}>Chưa có SRT</span>
       )}
       {folder.translatedMarkets.length > 0 && (
-        <span className={BADGE_ACCENT} title="Phụ đề đã dịch">
+        <span className={BADGE_NEUTRAL} title="Phụ đề đã dịch">
           Dịch: {folder.translatedMarkets.join(", ")}
         </span>
       )}
       {folder.narrationMarkets.length > 0 && (
-        <span className={BADGE_ACCENT} title="Giọng đọc đã tạo">
+        <span className={BADGE_NEUTRAL} title="Giọng đọc đã tạo">
           TTS: {folder.narrationMarkets.join(", ")}
         </span>
       )}
