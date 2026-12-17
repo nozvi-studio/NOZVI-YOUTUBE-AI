@@ -1,5 +1,8 @@
 import React from "react";
-import { fetchRenderedVideoStreamUrl } from "../../../services/renderApi.ts";
+import {
+  fetchRenderedVideoStreamUrl,
+  invalidateRenderedVideoStreamUrl,
+} from "../../../services/renderApi.ts";
 
 interface RenderPreviewMarketOption {
   marketId: string;
@@ -32,15 +35,14 @@ export function RenderPreviewModal({
 }: RenderPreviewModalProps) {
   const [videoUrl, setVideoUrl] = React.useState<string | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [isBuffering, setIsBuffering] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState("");
+  const retriedStreamRef = React.useRef(false);
 
-  React.useEffect(() => {
-    const controller = new AbortController();
-    setIsLoading(true);
-    setErrorMessage("");
-    setVideoUrl(null);
-
-    void (async () => {
+  const loadStreamUrl = React.useCallback(
+    async (signal: AbortSignal, forceRefresh = false) => {
+      setIsLoading(true);
+      setErrorMessage("");
       try {
         const token = await getAccessToken();
         if (!token) {
@@ -50,12 +52,14 @@ export function RenderPreviewModal({
           token,
           taskId,
           marketId,
-          controller.signal
+          signal,
+          { forceRefresh }
         );
-        if (controller.signal.aborted) return;
+        if (signal.aborted) return;
         setVideoUrl(streamUrl);
+        setIsBuffering(true);
       } catch (err) {
-        if (controller.signal.aborted) return;
+        if (signal.aborted) return;
         if (err instanceof DOMException && err.name === "AbortError") return;
         setErrorMessage(
           err instanceof Error
@@ -63,14 +67,35 @@ export function RenderPreviewModal({
             : "Không thể tải video thành phẩm để xem trước."
         );
       } finally {
-        if (!controller.signal.aborted) setIsLoading(false);
+        if (!signal.aborted) setIsLoading(false);
       }
-    })();
+    },
+    [getAccessToken, marketId, taskId]
+  );
+
+  React.useEffect(() => {
+    const controller = new AbortController();
+    retriedStreamRef.current = false;
+    setVideoUrl(null);
+    setIsBuffering(false);
+    void loadStreamUrl(controller.signal, false);
 
     return () => {
       controller.abort();
     };
-  }, [getAccessToken, marketId, taskId]);
+  }, [loadStreamUrl]);
+
+  const handleVideoError = React.useCallback(() => {
+    setIsBuffering(false);
+    if (!retriedStreamRef.current) {
+      retriedStreamRef.current = true;
+      invalidateRenderedVideoStreamUrl(taskId, marketId);
+      const controller = new AbortController();
+      void loadStreamUrl(controller.signal, true);
+      return;
+    }
+    setErrorMessage("Không thể phát tệp video thành phẩm.");
+  }, [loadStreamUrl, marketId, taskId]);
 
   return (
     <div
@@ -133,7 +158,7 @@ export function RenderPreviewModal({
           </div>
         ) : null}
 
-        <div className="p-4 sm:p-5 bg-slate-950 flex items-center justify-center min-h-[300px] overflow-auto">
+        <div className="relative p-4 sm:p-5 bg-slate-950 flex items-center justify-center min-h-[300px] overflow-auto">
           {isLoading ? (
             <p className="text-xs text-slate-300">
               Đang nạp video thành phẩm...
@@ -143,14 +168,27 @@ export function RenderPreviewModal({
               {errorMessage}
             </p>
           ) : videoUrl ? (
-            <video
-              src={videoUrl}
-              controls
-              autoPlay
-              preload="metadata"
-              playsInline
-              className="w-full max-h-[70vh] rounded-lg bg-black"
-            />
+            <>
+              <video
+                key={videoUrl}
+                src={videoUrl}
+                controls
+                autoPlay
+                preload="auto"
+                playsInline
+                onLoadedData={() => setIsBuffering(false)}
+                onCanPlay={() => setIsBuffering(false)}
+                onError={handleVideoError}
+                className="w-full max-h-[70vh] rounded-lg bg-black"
+              />
+              {isBuffering ? (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/60">
+                  <p className="text-xs text-slate-200">
+                    Đang tải khung hình đầu tiên...
+                  </p>
+                </div>
+              ) : null}
+            </>
           ) : null}
         </div>
       </div>

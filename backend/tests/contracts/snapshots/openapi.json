@@ -5986,7 +5986,7 @@
     },
     "/api/v1/render/tasks/{task_id}/markets/{market_id}/stream": {
       "get": {
-        "description": "Stream a rendered MP4 with HTTP Range (206) support using a short-lived signed token.",
+        "description": "Stream a rendered MP4 with HTTP Range (206) support using a short-lived signed token.\n\nReads only from local DB (no cloud round-trip per Range chunk) so playback and seeking stay instant.",
         "operationId": "stream_rendered_video_api_v1_render_tasks__task_id__markets__market_id__stream_get",
         "parameters": [
           {
@@ -6017,6 +6017,16 @@
               "minLength": 16,
               "title": "Token",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "download",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Download",
+              "type": "boolean"
             }
           }
         ],

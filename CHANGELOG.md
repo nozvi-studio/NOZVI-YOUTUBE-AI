@@ -18,6 +18,18 @@ Mẫu:
 
 ---
 
+## perf/render-video-loading
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-17
+- **Mục tiêu:** video thành phẩm mở, tua và tải về nhanh hơn.
+- **Đã xong:**
+  - Luồng phát MP4 chỉ đọc DB trên máy, không gọi cloud ở mỗi đoạn Range. Token tạo lần đầu lưu luôn đường dẫn file vào lệnh render.
+  - Thêm tham số `download` cho API stream (đổi API, đã cập nhật snapshot OpenAPI). Tải về dùng thẳng luồng stream thay vì nạp cả file vào bộ nhớ trình duyệt.
+  - Giao diện giữ link stream đến gần hết hạn token, xóa link cũ khi render lại.
+  - Kiểm tra sidecar tách nhạc và inpaint chạy song song.
+- **Còn lại:** không.
+- **Phạm vi:** 1 file backend, 2 file giao diện, 1 file test, snapshot OpenAPI.
+- **Kiểm tra:** thêm 2 test trong `test_video_render.py`. Toàn bộ test chạy trên bản gộp trước merge.
+
 ## feat/render-mask-select
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-17
 - **Mục tiêu:** người dùng thấy rõ video có bị che chữ gốc không và che kiểu gì. Ô tick "Xóa hardsub" được tick sẵn theo Cài đặt nên dễ hiểu nhầm là đang tắt.

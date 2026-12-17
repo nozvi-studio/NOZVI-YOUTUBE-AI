@@ -574,3 +574,82 @@ def test_vocal_separator_vectorized_istft_and_gpu_batching():
     out_list = vocal_separator.separate_chunks_batch(FakeBatchRunner(), [chunk_a, chunk_b])
     assert len(out_list) == 2
     assert batch_shapes == [(2, 4, vocal_separator.DIM_F, vocal_separator.DIM_T)]
+
+
+@pytest.mark.asyncio
+async def test_stream_rendered_video_uses_local_db_only_and_supports_download(tmp_path: Path):
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+    from backend.app.modules.render import router as render_router
+
+    task_id = uuid4()
+    market_id = uuid4()
+    video_file = tmp_path / "rendered.KR.mp4"
+    video_file.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+
+    fake_job = SimpleNamespace(
+        task_id=task_id,
+        market_id=market_id,
+        state="ready",
+        output_path=str(video_file),
+    )
+    local_db = SimpleNamespace(get=AsyncMock(return_value=fake_job))
+    token = render_router._create_stream_token(task_id, market_id)
+
+    resp = await render_router.stream_rendered_video(
+        task_id=task_id,
+        market_id=market_id,
+        token=token,
+        download=False,
+        db=local_db,
+    )
+    assert resp.headers.get("accept-ranges") == "bytes"
+    assert "content-disposition" not in {k.lower() for k in resp.headers.keys()}
+
+    dl_resp = await render_router.stream_rendered_video(
+        task_id=task_id,
+        market_id=market_id,
+        token=token,
+        download=True,
+        db=local_db,
+    )
+    assert "rendered.KR.mp4" in dl_resp.headers.get("content-disposition", "")
+
+
+@pytest.mark.asyncio
+async def test_render_capabilities_probes_sidecars_concurrently(monkeypatch: pytest.MonkeyPatch):
+    import asyncio
+    from backend.app.modules.render import audio_separator_3stem, router as render_router, video_inpaint
+    from backend.app.shared import hardware_policy
+
+    started: list[str] = []
+    both_started = asyncio.Event()
+
+    async def fake_sep3():
+        started.append("sep3")
+        if len(started) == 2:
+            both_started.set()
+        await asyncio.wait_for(both_started.wait(), timeout=1.0)
+        return {"ok": True, "cuda": True}
+
+    async def fake_inpaint():
+        started.append("inpaint")
+        if len(started) == 2:
+            both_started.set()
+        await asyncio.wait_for(both_started.wait(), timeout=1.0)
+        return {"ok": True, "gpuReady": True, "cuda": True, "freeVramGb": 12.0, "minVramGb": 7.5, "engines": {"propainter": True}}
+
+    monkeypatch.setattr(audio_separator_3stem, "is_sep3_configured", lambda: True)
+    monkeypatch.setattr(audio_separator_3stem, "probe_sep3_health", fake_sep3)
+    monkeypatch.setattr(video_inpaint, "is_inpaint_configured", lambda: True)
+    monkeypatch.setattr(video_inpaint, "probe_inpaint_health", fake_inpaint)
+    monkeypatch.setattr(
+        hardware_policy,
+        "probe_gpu_capabilities",
+        lambda: SimpleNamespace(supports_gpu_inpaint=True),
+    )
+
+    result = await render_router.get_render_capabilities(_profile=SimpleNamespace(id="u1"))
+    assert result["sep3Available"] is True
+    assert result["inpaintAvailable"] is True
+    assert set(started) == {"sep3", "inpaint"}
