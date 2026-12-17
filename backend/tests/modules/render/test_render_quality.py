@@ -114,12 +114,14 @@ def test_tall_band_keeps_bottom_edge_and_high_band_falls_back():
     assert edge["marginBottomPct"] == 40.0
 
 
-def test_mask_filter_covers_detected_band():
+def test_mask_filter_covers_detected_text_tightly():
+    # TT122421: detected band y 72, h 14.8, so the text itself spans 77-81.8% of 1920 px.
     cfg = render_config.resolve_render_config(
-        None, None, {"detectedBand": {"x": 0, "y": 77, "w": 100, "h": 10}}
+        None, None, {"detectedBand": {"x": 0, "y": 72, "w": 100, "h": 14.8}}
     )
-    mask_h, mask_y = render_filters._mask_geometry(1920, 1080, cfg)
-    assert mask_y <= 820 and mask_y + mask_h >= 950
+    mask_h, mask_y = render_filters._mask_geometry(1080, 1920, cfg)
+    assert mask_y <= 1478 and mask_y + mask_h >= 1571
+    assert mask_h <= 0.09 * 1920
 
 
 def test_dialogue_gain_linear():
@@ -434,14 +436,14 @@ def test_task_overrides_endpoints_roundtrip():
 def test_preview_and_summary_use_the_subtitle_band(monkeypatch):
     from backend.app.modules.render import router as render_ep
 
-    band_cfg = {"detectedBand": {"x": 0, "y": 77, "w": 100, "h": 10}}
+    band_cfg = {"detectedBand": {"x": 0, "y": 72, "w": 100, "h": 14.8}}
     task = SimpleNamespace(
         id=uuid4(), file_name="a.mp4", resolved_output_folder_id=None,
         render_overrides=None, ocr_config=band_cfg,
     )
     market = SimpleNamespace(id=uuid4())
     expected = render_config.resolve_render_config(None, None, band_cfg)
-    assert (expected["marginBottomPct"], expected["maskHeightPct"]) == (12.0, 12.0)
+    assert (expected["marginBottomPct"], expected["maskHeightPct"]) == (16.7, 7.8)
     seen = {}
 
     async def _preview(_task, _market, _narr, **kw):
@@ -458,4 +460,4 @@ def test_preview_and_summary_use_the_subtitle_band(monkeypatch):
         output_path=None, file_size=None, message=None, subtitle_config=None, updated_at=None,
     )
     summary = render_ep._to_summary(job, task).effective_subtitle_config
-    assert (summary.margin_bottom_pct, summary.mask_height_pct) == (12.0, 12.0)
+    assert (summary.margin_bottom_pct, summary.mask_height_pct) == (16.7, 7.8)

@@ -24,9 +24,11 @@ Mẫu:
 - **Đã xong:**
   - Bước OCR lưu vùng phụ đề tự dò vào `ocr_config.detectedBand` khi kết quả OCR được dùng.
   - Render, bản xem trước và thông tin job lấy khung che theo thứ tự: vùng người dùng khoanh (vùng thấp nhất), vùng tự dò, rồi "Cách đáy" và "Cao vùng che" trong Cài đặt. Khung che thêm lề 1% trên và dưới.
-  - Kiểm tra trên 3 khung hình của TT122421: khung che cũ (14% / 6%) để lộ phần trên của chữ, khung che mới (vùng tự dò y 72%, cao 14,8%) che kín.
+  - Khung che theo vùng tự dò bỏ phần lề 5% mà bước dò thêm cho OCR, chỉ chừa khoảng 1,5% quanh chữ. Với TT122421, dải mờ giảm từ 16,8% xuống 7,8% chiều cao khung hình.
+  - Vùng nằm quá cao (cạnh dưới cao hơn 40% tính từ đáy) thì dùng Cài đặt, không ép khung che xuống giữa hình.
+  - Kiểm tra trên 3 khung hình của TT122421, có phụ đề tiếng Hàn: khung che cũ (14% / 6%) để lộ phần trên của chữ Hán, khung che mới che kín, phụ đề mới nằm đúng chỗ phụ đề gốc.
 - **Còn lại:** merge vào `dev` khi người dùng yêu cầu.
-- **Phạm vi:** 6 file backend, 2 file test, 4 tài liệu. Không đổi API, giao diện hay DB, không có migration.
+- **Phạm vi:** 7 file backend, 2 file test, 4 tài liệu. Không đổi API, giao diện hay DB, không có migration.
 - **Kiểm tra:** `backend/tests/modules/render`, `backend/tests/modules/ocr`, `test_gpu_sharing.py` và 2 test tích hợp: 134 đạt. `lint-imports` đạt. Chưa chạy toàn bộ test.
 
 ## fix/e2e-tests

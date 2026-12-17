@@ -106,8 +106,11 @@ def test_detected_band_is_used_only_without_a_chosen_region(monkeypatch):
 def test_mask_band_prefers_lowest_user_band_then_detected():
     two = {"bands": [{"x": 0, "y": 5, "w": 100, "h": 10}, {"x": 0, "y": 70, "w": 100, "h": 12}]}
     assert ocr_quality.mask_band(two) == ocr_quality.Band(0.0, 70.0, 100.0, 12.0)
-    detected = ocr_quality.with_detected_band(None, ocr_quality.Band(0.0, 72.0, 100.0, 16.0))
-    assert ocr_quality.mask_band(detected) == ocr_quality.Band(0.0, 72.0, 100.0, 16.0)
+    # Detected bands carry the detection padding; the mask only keeps 0.5% of it.
+    detected = ocr_quality.with_detected_band(None, ocr_quality.Band(0.0, 72.0, 100.0, 14.8))
+    assert ocr_quality.mask_band(detected) == ocr_quality.Band(0.0, 76.5, 100.0, 5.8)
+    at_bottom = ocr_quality.with_detected_band(None, ocr_quality.Band(0.0, 85.0, 100.0, 15.0))
+    assert ocr_quality.mask_band(at_bottom) == ocr_quality.Band(0.0, 89.5, 100.0, 10.5)
     both = {**two, "detectedBand": {"x": 0, "y": 40, "w": 100, "h": 10}}
     assert ocr_quality.mask_band(both).y == 70.0
     assert ocr_quality.mask_band(None) is None
@@ -175,7 +178,7 @@ def test_detected_band_saved_only_when_ocr_is_accepted(monkeypatch, count, saved
     saved_configs = [v["ocr_config"] for v in updates if "ocr_config" in v]
     if saved:
         assert saved_configs == [{**ocr_quality.DEFAULT_OCR_CONFIG, "detectedBand": band.to_dict()}]
-        assert ocr_quality.mask_band(task.ocr_config) == band
+        assert task.ocr_config["detectedBand"] == band.to_dict()
     else:
         assert saved_configs == [] and task.ocr_config is None
 

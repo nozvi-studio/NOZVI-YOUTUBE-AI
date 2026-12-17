@@ -140,6 +140,10 @@ def normalize_ocr_config(raw: Any) -> dict[str, Any]:
 
 
 DETECTED_BAND_KEY = "detectedBand"
+# Padding auto-detection adds above and below the text so OCR never cuts glyphs.
+DETECT_BAND_PAD_PCT = 5.0
+# Part of that padding the mask gives back: it only needs to hide the text.
+MASK_TRIM_PCT = 4.5
 
 
 def with_detected_band(raw: Any, band: Band) -> dict[str, Any]:
@@ -148,13 +152,22 @@ def with_detected_band(raw: Any, band: Band) -> dict[str, Any]:
 
 
 def mask_band(raw: Any) -> Band | None:
-    """Band the render mask should cover: lowest user band, else the detected band."""
+    """Band the render mask should cover: lowest user band, else the detected band.
+
+    A detected band loses most of its detection padding, except on a side already cut
+    by the frame edge (the padding there may be smaller than DETECT_BAND_PAD_PCT).
+    """
     bands = normalize_ocr_config(raw)["bands"]
     if bands:
         return Band(**max(bands, key=lambda b: b["y"] + b["h"]))
-    if isinstance(raw, dict):
-        return normalize_band(raw.get(DETECTED_BAND_KEY))
-    return None
+    detected = normalize_band(raw.get(DETECTED_BAND_KEY)) if isinstance(raw, dict) else None
+    if detected is None:
+        return None
+    top = detected.y + (MASK_TRIM_PCT if detected.y > 0.0 else 0.0)
+    bottom = detected.y + detected.h - (MASK_TRIM_PCT if detected.y + detected.h < 100.0 else 0.0)
+    if bottom - top < MIN_BAND_PCT:
+        return detected
+    return Band(detected.x, _round1(top), detected.w, _round1(bottom - top))
 
 
 def is_default_ocr_config(cfg: dict[str, Any] | None) -> bool:

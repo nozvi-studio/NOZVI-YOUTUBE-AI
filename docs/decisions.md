@@ -60,5 +60,6 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 | Che chữ gốc trước khi đổi tỉ lệ khung hình | Làm ngược lại sẽ che nhầm vào viền đen | `feat-phase2-backend` |
 | Khung che theo vùng phụ đề OCR của từng video (vùng khoanh, rồi vùng tự dò), Cài đặt chỉ là dự phòng | Khung cố định 14% / 6% để lộ phụ đề nằm cao hơn, dù OCR đã biết vị trí | `fix/mask-follows-ocr-band` |
 | Vùng tự dò lưu trong cột JSON `ocr_config` (khóa `detectedBand`), không thêm cột | Không cần migration trên Supabase dùng chung. Khóa này không được tính là vùng người dùng chọn | `fix/mask-follows-ocr-band` |
+| Khung che theo vùng tự dò bỏ 4,5% trong 5% lề của bước dò | Lề 5% để OCR không cắt chữ. Dùng nguyên cho khung che thì dải mờ dày gấp khoảng 3 lần chữ | `fix/mask-follows-ocr-band` |
 | Nhiều vùng khoanh thì che vùng thấp nhất | Che gộp các vùng sẽ làm mờ gần hết khung hình | `fix/mask-follows-ocr-band` |
 | Không tự tắt che khi nghi video không có phụ đề gốc | Quên che làm lộ chữ gốc, người xem thấy ngay. Người dùng tắt tay ở bước 4 | `fix/mask-follows-ocr-band` |
