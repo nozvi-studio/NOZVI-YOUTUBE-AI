@@ -46,3 +46,4 @@ backend/assets/fonts/*.otf
 .env
 .env.*
 !.env.example
+logs/

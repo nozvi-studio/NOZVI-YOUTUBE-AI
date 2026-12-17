@@ -31,6 +31,11 @@ $NodeSha256 = "879421a4c4fc4c77a55c8e12ac1e1dadb3c4d4a52292d89d86a853468ba97f53"
 $NodeMinMajor = 22
 $TorchVersion = "2.11.0"
 $TorchIndexUrl = "https://download.pytorch.org/whl/cu128"
+# CUDA 12.8 (PyTorch cu128 wheels) needs NVIDIA driver 570.65 or newer on Windows (CUDA 12.8 release notes).
+$MinNvidiaDriver = [System.Version]"570.65"
+$MinFreeGbFresh = 20
+$MinFreeGbFreshCpu = 10
+$MinFreeGbUpdate = 5
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $RuntimeRoot = Join-Path $RepoRoot ".runtime"
@@ -80,22 +85,95 @@ Write-Host "  Lan dau can mang Internet, tai khoang vai GB, mat 10-30 phut."
 Write-Host "============================================================"
 
 # ---------------------------------------------------------------------------
-# 0. GPU
+# 0. GPU and pre-install checks
 # ---------------------------------------------------------------------------
 $hasNvidia = $false
 if (-not $CpuOnly) {
     $smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
     if ($null -ne $smi) {
         # Capture all output first: piping into Select-Object -First stops nvidia-smi early (exit -1).
-        $gpuNames = @(& $smi.Source --query-gpu=name --format=csv,noheader 2>$null)
-        if ($LASTEXITCODE -eq 0 -and $gpuNames.Count -gt 0 -and $gpuNames[0]) {
-            $hasNvidia = $true
-            Write-Ok ("Card NVIDIA: " + ([string]$gpuNames[0]).Trim() + ". Se cai ban GPU (OCR, OmniVoice).")
+        $gpuRows = @(& $smi.Source --query-gpu=name,driver_version --format=csv,noheader 2>$null)
+        if ($LASTEXITCODE -eq 0 -and $gpuRows.Count -gt 0 -and $gpuRows[0]) {
+            $cols = ([string]$gpuRows[0]).Split(",")
+            $gpuName = $cols[0].Trim()
+            $driverText = if ($cols.Count -gt 1) { $cols[1].Trim() } else { "" }
+            $driver = $null
+            if (-not [System.Version]::TryParse($driverText, [ref]$driver) -or $driver -lt $MinNvidiaDriver) {
+                Write-Warn2 ("Card NVIDIA " + $gpuName + " co driver " + $driverText + ", can tu " + $MinNvidiaDriver + " tro len cho CUDA 12.8.")
+                Write-Warn2 "Se cai ban CPU. Cap nhat driver NVIDIA roi bam dup lai setup-nozvi.bat de chuyen sang ban GPU."
+            } else {
+                $hasNvidia = $true
+                Write-Ok ("Card NVIDIA: " + $gpuName + ", driver " + $driverText + ". Se cai ban GPU (OCR, OmniVoice).")
+            }
         }
     }
 }
 if (-not $hasNvidia) {
-    Write-Warn2 "Khong dung card NVIDIA. OCR chay bang CPU, khong cai OmniVoice (giong doc dung Gemini neu co khoa)."
+    Write-Warn2 "Cai ban CPU: OCR chay bang CPU, khong cai OmniVoice (giong doc dung Gemini neu co khoa)."
+}
+
+# Which steps still have to download something.
+$pyInputs = @(
+    "setup\bootstrap.ps1", "backend\requirements.txt", "requirements-ocr.txt",
+    "backend\requirements-omnivoice.txt", "requirements-onnx-gpu.txt"
+)
+$pyKey = (Get-InputHash $pyInputs) + "|gpu=" + $hasNvidia
+$npmKey = Get-InputHash @("package-lock.json")
+$venvExists = Test-Path -LiteralPath $VenvPython
+$needPython = -not ($venvExists -and ($state["python"] -eq $pyKey))
+$needNpm = -not ((Test-Path -LiteralPath (Join-Path $RepoRoot "node_modules\.bin\vite.cmd")) -and ($state["npm"] -eq $npmKey))
+$hasSystemNode = $false
+$sysNode = Get-Command node.exe -ErrorAction SilentlyContinue
+if ($null -ne $sysNode) {
+    $sysVersion = (& $sysNode.Source --version 2>$null)
+    if ($sysVersion -match "^v(\d+)\." -and [int]$Matches[1] -ge $NodeMinMajor) { $hasSystemNode = $true }
+}
+$needNode = (-not $hasSystemNode) -and -not ((Test-Path -LiteralPath (Join-Path $NodeDir "node.exe")) -and ($state["node"] -eq $NodeVersion))
+$hasFfmpeg = (Test-Path -LiteralPath (Join-Path $RepoRoot "tools\ffmpeg\ffmpeg.exe")) -or
+    ($null -ne (Get-Command ffmpeg -ErrorAction SilentlyContinue))
+$needFfmpeg = -not $hasFfmpeg
+
+# Disk space.
+$requiredGb = 0
+if ($needPython -and -not $venvExists) { $requiredGb = if ($hasNvidia) { $MinFreeGbFresh } else { $MinFreeGbFreshCpu } }
+elseif ($needPython -or $needNpm -or $needNode -or $needFfmpeg) { $requiredGb = $MinFreeGbUpdate }
+if ($requiredGb -gt 0) {
+    $drive = Get-PSDrive -Name ($RepoRoot.Substring(0, 1))
+    $freeGb = [math]::Floor($drive.Free / 1GB)
+    if ($freeGb -lt $requiredGb) {
+        Stop-Setup ("O " + $drive.Name + ": con " + $freeGb + " GB trong, can it nhat " + $requiredGb + " GB. Don bot o dia roi chay lai.")
+    }
+    Write-Ok ("O " + $drive.Name + ": con " + $freeGb + " GB trong (can " + $requiredGb + " GB).")
+}
+
+# Network: only the sites the remaining steps download from.
+$hosts = New-Object System.Collections.Generic.List[string]
+if ($needNode) { $hosts.Add("https://nodejs.org/dist/") }
+if ($needPython) {
+    $hosts.Add("https://www.nuget.org/api/v2/"); $hosts.Add("https://pypi.org/simple/"); $hosts.Add("https://files.pythonhosted.org/")
+    if ($hasNvidia) { $hosts.Add($TorchIndexUrl + "/") }
+}
+if ($needNpm) { $hosts.Add("https://registry.npmjs.org/") }
+if ($needFfmpeg) { $hosts.Add("https://www.gyan.dev/ffmpeg/builds/") }
+if ($hosts.Count -gt 0) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $unreachable = @()
+    foreach ($url in $hosts) {
+        try {
+            Invoke-WebRequest -Uri $url -Method Head -UseBasicParsing -TimeoutSec 20 | Out-Null
+        } catch {
+            # Any HTTP answer (even 403/404) proves the site is reachable; only network errors count.
+            $resp = $null
+            if ($_.Exception.PSObject.Properties.Name -contains "Response") { $resp = $_.Exception.Response }
+            if ($null -eq $resp) { $unreachable += $url }
+        }
+    }
+    if ($unreachable.Count -gt 0) {
+        Stop-Setup ("Khong ket noi duoc: " + ($unreachable -join ", ") + ". Kiem tra mang, proxy hoac tuong lua roi chay lai.")
+    }
+    Write-Ok ("Mang on: ket noi duoc " + $hosts.Count + " trang can tai.")
+} else {
+    Write-Ok "Moi phan da cai, khong can tai them."
 }
 
 # ---------------------------------------------------------------------------
@@ -149,13 +227,8 @@ if ($null -eq $npmCmd) {
 $env:PATH = (Split-Path $npmCmd -Parent) + ";" + $env:PATH
 
 # ---------------------------------------------------------------------------
-# 2. Python + backend packages
+# 2. Python + backend packages ($pyKey is computed in the pre-install checks)
 # ---------------------------------------------------------------------------
-$pyInputs = @(
-    "setup\bootstrap.ps1", "backend\requirements.txt", "requirements-ocr.txt",
-    "backend\requirements-omnivoice.txt", "requirements-onnx-gpu.txt"
-)
-$pyKey = (Get-InputHash $pyInputs) + "|gpu=" + $hasNvidia
 $bootstrap = Join-Path $PSScriptRoot "bootstrap.ps1"
 if ((Test-Path -LiteralPath $VenvPython) -and ($state["python"] -eq $pyKey)) {
     Write-Ok "Python va thu vien da cai, bo qua."
@@ -178,9 +251,8 @@ if ((Test-Path -LiteralPath $VenvPython) -and ($state["python"] -eq $pyKey)) {
 }
 
 # ---------------------------------------------------------------------------
-# 3. Frontend packages
+# 3. Frontend packages ($npmKey is computed in the pre-install checks)
 # ---------------------------------------------------------------------------
-$npmKey = Get-InputHash @("package-lock.json")
 $vite = Join-Path $RepoRoot "node_modules\.bin\vite.cmd"
 if ((Test-Path -LiteralPath $vite) -and ($state["npm"] -eq $npmKey)) {
     Write-Ok "Goi giao dien da cai, bo qua."
