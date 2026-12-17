@@ -139,6 +139,24 @@ def normalize_ocr_config(raw: Any) -> dict[str, Any]:
     return out
 
 
+DETECTED_BAND_KEY = "detectedBand"
+
+
+def with_detected_band(raw: Any, band: Band) -> dict[str, Any]:
+    """Stored OCR config plus the auto-detected band (not a user choice, so tuning ignores it)."""
+    return {**normalize_ocr_config(raw), DETECTED_BAND_KEY: band.to_dict()}
+
+
+def mask_band(raw: Any) -> Band | None:
+    """Band the render mask should cover: lowest user band, else the detected band."""
+    bands = normalize_ocr_config(raw)["bands"]
+    if bands:
+        return Band(**max(bands, key=lambda b: b["y"] + b["h"]))
+    if isinstance(raw, dict):
+        return normalize_band(raw.get(DETECTED_BAND_KEY))
+    return None
+
+
 def is_default_ocr_config(cfg: dict[str, Any] | None) -> bool:
     return normalize_ocr_config(cfg) == DEFAULT_OCR_CONFIG
 

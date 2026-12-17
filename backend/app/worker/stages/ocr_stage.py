@@ -35,6 +35,7 @@ class HardsubOcrState:
 
     elapsed_s: float = 0.0
     score_records: list[dict[str, Any]] = field(default_factory=list)
+    detected_band: ocr_quality.Band | None = None
 
 
 def _rejection_reason(task: DubTask, ocr_state: HardsubOcrState) -> str | None:
@@ -122,6 +123,7 @@ async def run_hardsub_ocr_pass(
                 cancel_event=lost_lease_event,
                 on_progress=_on_ocr_progress,
                 checkpoint=_gpu_checkpoint(slot, lost_lease_event) if on_gpu else None,
+                on_band_detected=lambda band: setattr(ocr_state, "detected_band", band),
             )
             ocr_state.score_records[:] = records
     except ocr_hardsub.HardsubOcrCancelled as exc:
@@ -129,6 +131,33 @@ async def run_hardsub_ocr_pass(
     finally:
         ocr_state.elapsed_s = max(0.0, time.monotonic() - ocr_started)
     return cues
+
+
+async def _save_detected_band(
+    *,
+    db: AsyncSession,
+    task: DubTask,
+    worker_id: UUID,
+    attempts: int,
+    lost_lease_event: asyncio.Event,
+    ocr_state: HardsubOcrState,
+) -> None:
+    """Keep the auto-detected band on the task so render can mask the same region."""
+    band = ocr_state.detected_band
+    current = getattr(task, "ocr_config", None)
+    if band is None or ocr_quality.tuning_from_config(current).bands:
+        return
+    stored = ocr_quality.with_detected_band(current, band)
+    await _fenced_update_task(
+        db,
+        task,
+        worker_id=worker_id,
+        attempts=attempts,
+        lost_lease_event=lost_lease_event,
+        values={"ocr_config": stored},
+        emit_sse=False,
+    )
+    task.ocr_config = stored
 
 
 async def run_primary_hardsub_ocr(
@@ -167,6 +196,14 @@ async def run_primary_hardsub_ocr(
             if ocr_cues and rejection is None:
                 ocr_srt_override = srt_utils.render_srt_cues(ocr_cues)
                 skip_asr_for_ocr = True
+                await _save_detected_band(
+                    db=db,
+                    task=task,
+                    worker_id=worker_id,
+                    attempts=attempts,
+                    lost_lease_event=lost_lease_event,
+                    ocr_state=ocr_state,
+                )
                 if timings is not None:
                     timings.transcribe_s = ocr_state.elapsed_s
                 logger.info(
@@ -239,6 +276,14 @@ async def merge_hybrid_ocr(
             merged_cues = ocr_hardsub.merge_ocr_and_asr_cues(ocr_cues, asr_cues)
             srt_text = srt_utils.render_srt_cues(merged_cues)
             hybrid_merged = True
+            await _save_detected_band(
+                db=db,
+                task=task,
+                worker_id=worker_id,
+                attempts=attempts,
+                lost_lease_event=lost_lease_event,
+                ocr_state=ocr_state,
+            )
             logger.info(
                 "event=stage_completed stage=hybrid_ocr_merge task_id=%s ocr_cues=%d asr_cues=%d merged_cues=%d elapsed_s=%.3f",
                 task.id,
