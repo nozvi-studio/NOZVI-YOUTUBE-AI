@@ -18,6 +18,17 @@ Mẫu:
 
 ---
 
+## fix/mask-follows-ocr-band
+- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-17
+- **Mục tiêu:** khung che chữ gốc khi render nằm đúng vùng phụ đề của từng video, không lộ nửa trên của chữ.
+- **Đã xong:**
+  - Bước OCR lưu vùng phụ đề tự dò vào `ocr_config.detectedBand` khi kết quả OCR được dùng.
+  - Render, bản xem trước và thông tin job lấy khung che theo thứ tự: vùng người dùng khoanh (vùng thấp nhất), vùng tự dò, rồi "Cách đáy" và "Cao vùng che" trong Cài đặt. Khung che thêm lề 1% trên và dưới.
+  - Kiểm tra trên 3 khung hình của TT122421: khung che cũ (14% / 6%) để lộ phần trên của chữ, khung che mới (vùng tự dò y 72%, cao 14,8%) che kín.
+- **Còn lại:** merge vào `dev` khi người dùng yêu cầu.
+- **Phạm vi:** 6 file backend, 2 file test, 4 tài liệu. Không đổi API, giao diện hay DB, không có migration.
+- **Kiểm tra:** `backend/tests/modules/render`, `backend/tests/modules/ocr`, `test_gpu_sharing.py` và 2 test tích hợp: 134 đạt. `lint-imports` đạt. Chưa chạy toàn bộ test.
+
 ## fix/e2e-tests
 - **Trạng thái:** Đã merge vào dev | **Từ:** chore/ai-workspace-setup | **Ngày:** 2026-12-17
 - **Mục tiêu:** sửa 4 test E2E đang chặn việc merge vào `dev`.
