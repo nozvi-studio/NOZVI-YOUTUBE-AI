@@ -1,0 +1,78 @@
+# Cài NOZVI Studio trên máy mới
+
+Không cần gõ lệnh nào. Chỉ cần tải mã nguồn, chép một file cấu hình và bấm đúp một file.
+
+## Máy cần có
+
+- Windows 10 hoặc 11, bản 64-bit.
+- Mạng Internet cho lần cài đầu.
+- Ổ đĩa trống ít nhất 20 GB, chưa tính video sẽ xử lý.
+- Card NVIDIA là không bắt buộc, nhưng nên có. Có card thì đọc chữ trên hình và tạo giọng đọc OmniVoice chạy bằng GPU. Không có card thì app vẫn chạy, nhưng đọc chữ chậm hơn và giọng đọc dùng Gemini.
+
+Không cần cài trước Python, Node.js hay FFmpeg. Bước cài đặt tự tải đúng phiên bản vào trong thư mục dự án.
+
+## Bước 1: Tải mã nguồn
+
+Chọn một trong hai cách:
+
+- **Có GitHub Desktop hoặc Git:** clone `nozvi-studio/NOZVI-YOUTUBE-AI`, nhánh `dev`.
+- **Không có Git:** trên trang GitHub của dự án, bấm **Code**, chọn **Download ZIP**, rồi giải nén.
+
+Nên đặt thư mục ở đường dẫn ngắn, ví dụ `C:\NOZVI-YOUTUBE-AI`. Không đặt trong OneDrive: OneDrive đồng bộ hàng chục nghìn file thư viện, làm cài đặt chậm và dễ lỗi.
+
+## Bước 2: Chép file `.env`
+
+File `.env` chứa khóa đăng nhập và khóa các dịch vụ dịch, đọc. File này **không có trên GitHub** và không được gửi công khai.
+
+1. Xin file `.env` từ quản trị viên.
+2. Chép vào thư mục gốc của dự án, cùng chỗ với `setup-nozvi.bat`.
+
+Nếu quên bước này, bước 3 vẫn cài xong mọi thứ. Cuối cùng nó sẽ báo thiếu `.env` và chỉ đúng chỗ cần chép file vào.
+
+## Bước 3: Bấm đúp `setup-nozvi.bat`
+
+- Lần đầu mất khoảng 10 đến 30 phút, tùy tốc độ mạng. Máy có card NVIDIA tải thêm khoảng 3 GB.
+- Cài xong, app tự khởi động. Một vài cửa sổ đen sẽ mở ra, mỗi cửa sổ chạy một phần của app. Đừng tắt chúng.
+- Mở trình duyệt và vào `http://localhost:5173`.
+
+Nếu Windows hiện cảnh báo "Windows protected your PC", bấm **More info** rồi **Run anyway**. Cảnh báo này xuất hiện vì file tải từ Internet về.
+
+## Những lần sau
+
+| Việc | Làm gì |
+| --- | --- |
+| Mở app | Bấm đúp `start-nozvi.bat` |
+| Vừa cập nhật mã nguồn mới | Bấm đúp lại `setup-nozvi.bat`. Phần đã cài sẽ được bỏ qua, chỉ cài phần thay đổi |
+| Tắt app | Đóng các cửa sổ đen mà app đã mở |
+
+Lần đầu xử lý video, app tải thêm các model (nhận dạng giọng nói, giọng đọc, phân biệt người nói), nên bước đầu tiên sẽ chậm hơn các lần sau.
+
+## Bước cài đặt làm những gì
+
+Mọi thứ được cài **bên trong thư mục dự án**. Máy không bị cài thêm gì, PATH và registry không đổi. Muốn gỡ thì chỉ cần xóa thư mục.
+
+| Thành phần | Chỗ cài | Ghi chú |
+| --- | --- | --- |
+| Node.js 26.15.0 | `.runtime\node` | Bỏ qua nếu máy đã có Node.js 22 trở lên. Có kiểm tra mã SHA-256 |
+| Python 3.12.10 | `.runtime\python-3.12.10` | Có kiểm tra mã SHA-256 |
+| Thư viện Python | `.venv` | Gồm backend và đọc chữ trên hình. Máy NVIDIA thêm PyTorch CUDA, OmniVoice và ONNX Runtime GPU |
+| Gói giao diện | `node_modules` | Cài đúng phiên bản theo `package-lock.json` |
+| FFmpeg | `tools\ffmpeg` | Lấy từ máy nếu đã có, nếu không thì tải về và kiểm tra mã SHA-256 |
+| Font phụ đề | `backend\assets\fonts` | Có kiểm tra mã SHA-256 |
+
+Bước cài đặt không đọc hay sửa `.env`, không đụng tới cơ sở dữ liệu, không chạy migration.
+
+## Khi gặp lỗi
+
+| Thông báo | Cách xử lý |
+| --- | --- |
+| `CON THIEU FILE .env` | Làm bước 2, rồi bấm đúp lại `setup-nozvi.bat` |
+| `Checksum ... khong khop` | File tải về bị hỏng hoặc bị chặn. Kiểm tra mạng hoặc phần mềm diệt virus, rồi chạy lại |
+| Lỗi khi tải (timeout, không kết nối được) | Kiểm tra mạng rồi chạy lại. Phần đã tải xong được giữ lại |
+| `ONNX Runtime chua chay duoc tren CUDA` | Cập nhật driver NVIDIA bản mới. App vẫn chạy, nhưng đọc chữ dùng CPU |
+| App mở nhưng không đăng nhập được | File `.env` sai hoặc đã cũ. Xin lại bản mới từ quản trị viên |
+| Cổng 5173 hoặc 8000 đang bận | Một bản app khác đang chạy. Đóng các cửa sổ cũ rồi mở lại |
+
+Muốn cài lại từ đầu thì xóa thư mục `.runtime`, `.venv` và `node_modules`, rồi bấm đúp `setup-nozvi.bat`.
+
+Máy có card NVIDIA nhưng muốn cài bản CPU (bản nhẹ hơn): xem phần chạy `setup\install.ps1 -CpuOnly` trong [README.md](README.md).

@@ -9,6 +9,14 @@ A translation tool developed by Nozvi and provided to its customers.
 - **Tiến độ theo nhánh:** [CHANGELOG.md](CHANGELOG.md)
 - **Quy tắc cho AI coding agent:** [CLAUDE.md](CLAUDE.md)
 
+## Cài trên máy Windows mới
+
+Xem [SETUP.md](SETUP.md): chép file `.env` rồi bấm đúp `setup-nozvi.bat`. Script tự cài Node.js, Python, thư viện, FFmpeg và font vào trong thư mục dự án, xong thì khởi động app. Những lần sau chỉ cần bấm `start-nozvi.bat`.
+
+Tùy chọn của `setup\install.ps1` (chạy bằng `powershell -ExecutionPolicy Bypass -File setup\install.ps1 <tùy chọn>`):
+- `-CpuOnly`: không cài bản GPU, kể cả khi máy có card NVIDIA.
+- `-Force`: cài lại mọi phần, không bỏ qua phần đã cài.
+
 ## Yêu cầu cài đặt
 
 - **Docker (khuyến nghị):** Docker Engine `>= 24` và Docker Compose v2+.
