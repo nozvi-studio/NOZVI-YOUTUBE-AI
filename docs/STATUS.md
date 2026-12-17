@@ -57,7 +57,7 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 - Kiểm tra ngôn ngữ bản dịch chỉ dựa vào chữ viết. Với ngôn ngữ chữ Latin (Anh, Tây Ban Nha, Indonesia...), nó bắt được lô bị dịch sang tiếng Việt nhưng không phân biệt được hai ngôn ngữ Latin với nhau. Tiếng Nhật cần chữ kana, câu chỉ có chữ Hán được tính là sai.
 - Video đã dịch trước 2026-12-17 có thể lẫn lô sai ngôn ngữ. TT122421 (KR) có 8 lô tiếng Việt và 1 lô còn nguyên tiếng Trung (câu 3351-3400), cần dịch lại, lồng tiếng và render lại.
 - Khung che chữ gốc lấy theo vùng phụ đề của từng video. "Cách đáy" và "Cao vùng che" trong Cài đặt chỉ áp dụng cho video không có vùng (chạy ASR, video dưới 60 giây, hoặc không tự dò được). Vùng có cạnh dưới cao hơn 40% tính từ đáy thì không dùng được, render quay về Cài đặt.
-- Video không có phụ đề gốc vẫn bị làm mờ theo mặc định. Tắt bằng ô "Xóa hardsub" của video đó ở bước 4.
+- Video không có phụ đề gốc vẫn bị che theo Cài đặt. Chọn "Không che" ở ô chọn cách che của video đó ở bước 4.
 - Model nhận giới tính học từ giọng phỏng vấn, phim có nhạc nền có thể kém chính xác. Vẫn chỉnh tay được.
 - Máy mới thiếu font sẽ lỗi 2 test. Chạy `scripts/fetch_fonts.py`.
 - Hai tài liệu hợp đồng API cũ (`docs/api/phase2...`, `phase3...`) không có trong repo. Dùng `backend/tests/contracts/snapshots/openapi.json`.
