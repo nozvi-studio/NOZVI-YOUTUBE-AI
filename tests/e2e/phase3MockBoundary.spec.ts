@@ -8,7 +8,7 @@ const EMOJI_REGEX =
   /[\u{1F300}-\u{1F6FF}\u{1F900}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/u;
 
 test.describe("Phase 3 Batch SRT Studio E2E (Real Client + Playwright page.route)", () => {
-  test("Completes Drive OAuth redirect, Picker batch stacking, per-video folders, TUS upload across tabs, cancel, retry, and empty states with zero errors", async ({
+  test("Completes Drive OAuth redirect, Picker batch stacking, TUS upload across tabs, cancel, retry, and later steps with zero errors", async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -50,56 +50,24 @@ test.describe("Phase 3 Batch SRT Studio E2E (Real Client + Playwright page.route
     await expect(
       page.getByRole("button", { name: "Ngắt kết nối" })
     ).toBeVisible();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/srt$/);
 
-    // Step 3: Pick 5 videos and root output folder via real BrowserGooglePickerClient -> submit Batch 1
-    await page
-      .getByRole("button", { name: "Chọn file từ Google Drive" })
-      .click();
-    await expect(
-      page.getByText("Danh sách chuẩn bị gửi (5 video)")
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Chọn thêm file" })
-    ).toBeVisible();
+    // Step 3: Pick 5 Drive videos -> staged rows in the unified table -> submit all
+    const pickFromDrive = page.getByRole("button", { name: "Chọn từ Drive" });
+    await pickFromDrive.click();
+    await expect(page.getByText("5 chuẩn bị gửi")).toBeVisible();
+    await page.getByRole("button", { name: "Bắt đầu xử lý (5)" }).click();
+    await expect(page.getByText(/chuẩn bị gửi/)).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Danh sách video (5)" })).toBeVisible();
+    await expect(page.getByText("Tap_01_Phong_Van_Chuyen_Sau.mp4").first()).toBeVisible();
+    await expect(page.getByText("Tap_05_Tong_Hop_Du_Lieu.mp4").first()).toBeVisible();
 
-    await page.getByRole("button", { name: "Chọn folder đích" }).click();
-    await expect(page.getByText("SRT_Output_Thang_11")).toBeVisible();
-    await page.getByRole("button", { name: "Bắt đầu xử lý lô" }).click();
-
-    await expect(page.getByText("Hàng đợi xử lý (1 lô)")).toBeVisible();
-    await expect(page.getByText("Tap_01_Phong_Van_Chuyen_Sau.mp4")).toBeVisible();
-    await expect(page.getByText("Tap_05_Tong_Hop_Du_Lieu.mp4")).toBeVisible();
-
-    // Step 4: Stack Batch 2 with per_video mode (hides top folder picker until per-row folders picked)
-    await page
-      .getByRole("button", { name: "Chọn file từ Google Drive" })
-      .click();
-    await expect(
-      page.getByText("Danh sách chuẩn bị gửi (2 video)")
-    ).toBeVisible();
-    await expect(page.getByTestId("batch-root-folder-picker")).toBeVisible();
-
-    await page.getByLabel("Chọn riêng theo từng video").check();
-    await expect(page.getByTestId("batch-root-folder-picker")).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Bắt đầu xử lý lô" })
-    ).toBeDisabled();
-
-    const rowButtons = page.getByRole("button", { name: "Chọn folder đích" });
-    await expect(rowButtons).toHaveCount(2);
-    await rowButtons.first().click();
-    await expect(page.getByText("SRT_Tap_Rieng_01")).toBeVisible();
-
-    await page
-      .getByRole("button", { name: "Chọn folder đích" })
-      .first()
-      .click();
-    await expect(page.getByText("SRT_Tap_Rieng_02")).toBeVisible();
-
-    await page.getByRole("button", { name: "Bắt đầu xử lý lô" }).click();
-    await expect(page.getByText("Hàng đợi xử lý (2 lô)")).toBeVisible();
-    await expect(page.getByText("Tap_06_Ky_Nang_Bien_Tap.mp4")).toBeVisible();
+    // Step 4: A second batch stacks on top of the first one
+    await pickFromDrive.click();
+    await expect(page.getByText("2 chuẩn bị gửi")).toBeVisible();
+    await page.getByRole("button", { name: "Bắt đầu xử lý (2)" }).click();
+    await expect(page.getByRole("heading", { name: "Danh sách video (7)" })).toBeVisible();
+    await expect(page.getByText("Tap_06_Ky_Nang_Bien_Tap.mp4").first()).toBeVisible();
 
     // Step 5: Real tus-js-client local upload persists across workspace tab switch
     await page.getByLabel("Tải file video từ máy tính").setInputFiles([
@@ -114,22 +82,15 @@ test.describe("Phase 3 Batch SRT Studio E2E (Real Client + Playwright page.route
         buffer: Buffer.alloc(1024 * 64, 2),
       },
     ]);
-    await expect(
-      page.getByText("Danh sách chuẩn bị gửi (2 video)")
-    ).toBeVisible();
-    await page
-      .getByLabel("Một folder gốc cho cả lô (tự tạo folder con theo video)")
-      .check();
-    await expect(page.getByTestId("batch-root-folder-picker")).toBeVisible();
-    await page.getByRole("button", { name: "Bắt đầu xử lý lô" }).click();
-    await expect(page.getByText("Hàng đợi xử lý (3 lô)")).toBeVisible();
-    await expect(page.getByText("Local_Studio_01.mp4")).toBeVisible();
+    await expect(page.getByText("2 chuẩn bị gửi")).toBeVisible();
+    await page.getByRole("button", { name: "Bắt đầu xử lý (2)" }).click();
+    await expect(page.getByRole("heading", { name: "Danh sách video (9)" })).toBeVisible();
 
     await sidebar.getByRole("button", { name: /Kênh & Script Velocity/i }).click();
     await expect(page.locator("#main-workspace")).toBeVisible();
     await page.waitForTimeout(1000);
     await sidebar.getByRole("button", { name: /TransVoice Pipeline/i }).click();
-    await expect(page.getByText("Hàng đợi xử lý (3 lô)")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Danh sách video (9)" })).toBeVisible();
 
     const localProgressBar = page.getByRole("progressbar", {
       name: "Tiến độ xử lý Local_Studio_01.mp4",
@@ -142,7 +103,7 @@ test.describe("Phase 3 Batch SRT Studio E2E (Real Client + Playwright page.route
 
     // Step 6: Cancel queued task
     const row5 = page.locator("tr", { hasText: "Tap_05_Tong_Hop_Du_Lieu.mp4" });
-    await row5.getByRole("button", { name: "Hủy" }).click();
+    await row5.getByRole("button", { name: /^Hủy/ }).click();
     await expect(row5.getByText("Đã hủy")).toBeVisible();
 
     // Step 7: Retry failed task -> transitions to completed via SSE
@@ -150,32 +111,26 @@ test.describe("Phase 3 Batch SRT Studio E2E (Real Client + Playwright page.route
     await expect(row2.getByText("Lỗi", { exact: true })).toBeVisible({
       timeout: 5000,
     });
-    await row2.getByRole("button", { name: "Thử lại" }).click();
-    await expect(row2.getByText("Hoàn thành")).toBeVisible({ timeout: 5000 });
+    await row2.getByRole("button", { name: /^Thử lại/ }).click();
+    await expect(row2.getByText("Đã có SRT")).toBeVisible({ timeout: 5000 });
 
-    // Step 8: Completed task shows external Google Drive link, zero SRT preview/download clutter
+    // Step 8: Completed task exposes its subtitles
     const row1 = page.locator("tr", {
       hasText: "Tap_01_Phong_Van_Chuyen_Sau.mp4",
     });
-    await expect(row1.getByText("Hoàn thành")).toBeVisible({ timeout: 5000 });
-    const driveLink = row1.getByRole("link", {
-      name: /Mở folder đích Google Drive của Tap_01_Phong_Van_Chuyen_Sau\.mp4/i,
-    });
-    await expect(driveLink).toBeVisible();
-    await expect(driveLink).toHaveAttribute("target", "_blank");
-    await expect(driveLink).toHaveAttribute("rel", "noopener noreferrer");
-    await expect(page.getByText("Xem trước SRT")).toHaveCount(0);
-    await expect(page.getByText("Tải ZIP")).toHaveCount(0);
+    await expect(row1.getByText("Đã có SRT")).toBeVisible({ timeout: 5000 });
+    await expect(row1.getByRole("button", { name: /^Xem chi tiết/ })).toBeEnabled();
 
-    // Step 9: Steps 2-4 and Markets/Logs clean empty states + zero emojis + zero errors
-    await page.getByRole("button", { name: "2. Dịch thuật" }).click();
-    await expect(page.getByText("Chưa có phụ đề gốc để dịch")).toBeVisible();
-    await page.getByRole("button", { name: "3. Giọng đọc TTS" }).click();
-    await expect(
-      page.getByText("Chưa có bản dịch để tạo giọng đọc")
-    ).toBeVisible();
-    await page.getByRole("button", { name: "4. Render Video" }).click();
-    await expect(page.getByText("Chưa có âm thanh để xuất video")).toBeVisible();
+    // Step 9: Steps 2-4, Markets and Logs open with zero emojis + zero errors
+    for (const [step, path] of [
+      ["2. Dịch thuật", /\/translate$/],
+      ["3. Giọng đọc TTS", /\/tts$/],
+      ["4. Render Video", /\/render$/],
+    ] as const) {
+      await page.getByRole("button", { name: step }).click();
+      await expect(page).toHaveURL(path);
+      await expect(row1).toBeVisible();
+    }
 
     await sidebar.getByRole("button", { name: /Thị trường/i }).click();
     await expect(
@@ -183,7 +138,7 @@ test.describe("Phase 3 Batch SRT Studio E2E (Real Client + Playwright page.route
     ).toBeVisible();
     await sidebar.getByRole("button", { name: /Nhật ký/i }).click();
     await expect(
-      page.getByRole("heading", { name: "Nhật ký", exact: true })
+      page.getByRole("heading", { name: "Theo dõi công việc" })
     ).toBeVisible();
 
     const bodyText = await page.locator("body").innerText();

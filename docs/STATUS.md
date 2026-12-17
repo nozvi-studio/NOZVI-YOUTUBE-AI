@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-17**, nhánh `chore/ai-workspace-setup` (tách từ `dev` tại `4858ee3`).
+Cập nhật: **2026-12-17**, nhánh `fix/e2e-tests` (tách từ `chore/ai-workspace-setup` tại `437b106`).
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -16,7 +16,7 @@ Tạm xem là công cụ chưa thương mại (quyết định ngày 2026-12-17)
 | Test frontend | 56 đạt, 0 lỗi |
 | TypeScript và Vite build | Đạt, cảnh báo một chunk trên 500 kB |
 | `lint-imports` | Đạt, 2 ngoại lệ đã biết |
-| E2E Playwright | **5 đạt, 4 lỗi** (xem Nợ kỹ thuật) |
+| E2E Playwright | 9 đạt, 0 lỗi (chạy trên nhánh `fix/e2e-tests`) |
 | CI | Chưa có |
 
 Con số này là mốc so sánh: thay đổi mới không được làm giảm.
@@ -46,10 +46,6 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 **Nợ kỹ thuật**
 - Nhiều tiến trình worker (`WORKER_PROCESSES` > 1): mỗi tiến trình tự đếm CPU/GPU, chưa có bộ điều phối chung. Tách nhạc nền sớm bị tắt ở chế độ này.
 - 2 ngoại lệ về tầng trong `.importlinter`: `core.security` dùng `models.profile`, `schemas.market` dùng `speakers.climax_voice`.
-- 4 test E2E đang lỗi, code ứng dụng giống hệt `dev` tại `4858ee3`:
-  - `phase2MockBoundary.spec.ts` (2 test): `GlobalMonitoringBar` gọi `/transvoice/monitoring` trước khi hồ sơ người dùng được xác minh. Backend vẫn kiểm tra quyền ở API này. Nên sửa ở frontend.
-  - `phase3MockBoundary.spec.ts`: test chờ về `/` sau khi nối Drive, còn `router.ts` nay đưa về `/srt`. Có thể còn bước lỗi phía sau.
-  - `speakerNarration.spec.ts`: test tìm ô chọn "Video", còn giao diện nay là danh sách video.
 - `pyflakes` báo vài import và biến thừa. Cảnh báo `pause_err`, `err` trong `srt_translator.py` là báo nhầm.
 - Còn vài docstring nhắc Edge TTS (`tts_engines.py`, `markets/router.py`).
 - `pip check` báo thiếu `onnxruntime` vì máy dùng `onnxruntime-gpu`. Không cài thêm, hai gói ghi đè lên nhau.

@@ -352,6 +352,38 @@ export async function installApiRouteHarness(page: Page) {
     return found.task;
   };
 
+  // 0. Fallback for every other API call, so no request reaches a real backend.
+  // Registered first: Playwright checks the most recently added route first.
+  const emptyReads: Record<string, unknown> = {
+    "/api/v1/markets": [],
+    "/api/v1/markets/config": {
+      ttsProvider: "omnivoice",
+      omnivoiceApiUrl: "",
+      hasOmnivoiceApiKey: false,
+      hasGeminiApiKey: false,
+      geminiTtsModel: "",
+      ttsConcurrency: 3,
+      translationPromptTemplate: "",
+      defaultTranslationPromptTemplate: "",
+      translationProvider: "anthropic",
+      translationModel: "e2e-model",
+      updatedAt: "2026-11-22T09:00:00Z",
+    },
+    "/api/v1/markets/usage/daily": { days: [] },
+    "/api/v1/tts/states": { states: {} },
+    "/api/v1/render/jobs": { jobs: {} },
+    "/api/v1/render/capabilities": { bundledFonts: [] },
+    "/api/v1/auth/me/asr": {},
+  };
+  await page.route("**/api/v1/**", async (route: Route) => {
+    const { pathname } = new URL(route.request().url());
+    const known = route.request().method() === "GET" && pathname in emptyReads;
+    await route.fulfill({
+      status: known ? 200 : 404,
+      json: known ? emptyReads[pathname] : { detail: "Not Found" },
+    });
+  });
+
   // 1. Intercept Supabase GoTrue Auth requests
   await page.route("**/auth/v1/**", async (route: Route) => {
     const req = route.request();
@@ -650,6 +682,16 @@ export async function installApiRouteHarness(page: Page) {
         await route.fulfill({ status: 204, body: "" });
         return;
       }
+    }
+
+    if (pathname.endsWith("/monitoring") && method === "GET") {
+      await route.fulfill({ json: { activeJobs: [] } });
+      return;
+    }
+
+    if (pathname.endsWith("/job-runs") && method === "GET") {
+      await route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 20 } });
+      return;
     }
 
     // List batches

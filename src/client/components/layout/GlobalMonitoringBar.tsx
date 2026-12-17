@@ -77,9 +77,11 @@ function getStepBadge(step: MonitoringActiveJob["step"]): {
 }
 
 export function GlobalMonitoringBar() {
-  const { session, activeWorkspace, setActiveWorkspace } = useAuth();
+  const { session, isProfileVerified, activeWorkspace, setActiveWorkspace } =
+    useAuth();
   const { subscribeMonitoringSignals } = useTransVoiceActions();
-  const accessToken = session?.accessToken || null;
+  // No protected request before the profile is verified.
+  const accessToken = isProfileVerified ? session?.accessToken || null : null;
 
   const [isExpanded, setIsExpanded] = React.useState(false);
   const [data, setData] = React.useState<TransvoiceMonitoringResponse | null>(

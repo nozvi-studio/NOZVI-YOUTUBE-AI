@@ -27,7 +27,20 @@ test("review a flagged cue before submitting narration from /tts", async ({
     {
       id: "batch",
       status: "completed",
-      tasks: [{ id: "video", fileName: "Cuộc họp.mp4", status: "completed" }],
+      tasks: [
+        {
+          id: "video",
+          fileName: "Cuộc họp.mp4",
+          status: "completed",
+          pipelineSteps: ["srt", "translate", "tts"],
+          targetMarketId: "market",
+          targetMarketIds: ["market"],
+          translateStatus: "completed",
+          marketTranslations: {
+            market: { status: "completed", progressPct: 100 },
+          },
+        },
+      ],
     },
   ];
   await page.route("**/api/v1/transvoice/batches?*", (route) =>
@@ -76,18 +89,15 @@ test("review a flagged cue before submitting narration from /tts", async ({
   await expect(page.locator("aside")).toBeVisible();
   await page.goto("/tts");
   await page
-    .getByRole("combobox", { name: "Video", exact: true })
-    .selectOption("video");
-  const generate = page.getByRole("button", { name: "Tạo bản đọc" });
-  await expect(page.getByLabel("Mã giọng nam")).toBeVisible();
-  await expect(page.getByLabel("Mã giọng nữ")).toBeVisible();
+    .getByRole("button", { name: "Xem chi tiết Cuộc họp.mp4" })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const generate = dialog.getByRole("button", { name: "Tạo giọng đọc" });
   await expect(generate).toBeDisabled();
-  await page
-    .getByRole("combobox", { name: "Giọng đọc", exact: true })
-    .selectOption("2");
+  await dialog.getByLabel("Chọn giọng đọc câu 1").selectOption("2");
   await expect(generate).toBeDisabled();
-  await page.getByLabel("Đã nghe và xác nhận").check();
+  await dialog.getByLabel("Đã nghe và xác nhận").check();
   await generate.click();
-  await expect(page.getByText("Đang chờ tạo bản đọc…")).toBeVisible();
+  await expect(dialog.getByText("Đang tạo bản đọc TTS…")).toBeVisible();
   expect(submitted).toBe(true);
 });

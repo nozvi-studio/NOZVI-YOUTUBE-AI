@@ -18,6 +18,17 @@ Mẫu:
 
 ---
 
+## fix/e2e-tests
+- **Trạng thái:** Chờ merge | **Từ:** chore/ai-workspace-setup | **Ngày:** 2026-12-17
+- **Mục tiêu:** sửa 4 test E2E đang chặn việc merge vào `dev`.
+- **Đã xong:**
+  - Thanh theo dõi (`GlobalMonitoringBar`) chỉ gọi API sau khi tài khoản được xác minh. Trước đây tài khoản bị khóa cũng gửi yêu cầu.
+  - `phase3MockBoundary` và `speakerNarration` viết lại theo giao diện hiện tại. Bỏ bước chọn folder đích và mở link folder Drive vì giao diện không còn.
+  - Test E2E chặn mọi API, không còn yêu cầu nào lọt vào backend thật.
+- **Còn lại:** chạy toàn bộ test rồi merge, khi người dùng yêu cầu.
+- **Phạm vi:** 1 file giao diện, 3 file test, 2 tài liệu. Không đổi backend hay API, không có migration.
+- **Kiểm tra:** E2E 9 đạt, `tsc` 0 lỗi, `issue13AuthLifecycle` và `machineStatusPolling` đạt. Chưa chạy lại backend và phần còn lại của frontend.
+
 ## chore/ai-workspace-setup
 - **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-17
 - **Mục tiêu:** AI mở dự án là hiểu ngay, làm việc an toàn, không phụ thuộc Notion.
@@ -28,7 +39,7 @@ Mẫu:
   - Cấu hình GitNexus và quyền an toàn cho Claude Code.
   - Ranh giới test: bình thường chỉ test phần bị ảnh hưởng, có lệnh merge mới test toàn bộ.
   - Sửa README: bỏ Edge TTS và Notion, cập nhật quyền Google Drive.
-- **Còn lại:** merge vào `dev`. Đang dừng vì 4 test E2E lỗi, chờ người dùng quyết định.
+- **Còn lại:** merge vào `dev`. 4 test E2E lỗi đã sửa ở nhánh `fix/e2e-tests`.
 - **Phạm vi:** tài liệu và cấu hình. Không đổi code ứng dụng, không có migration.
 - **Kiểm tra (toàn bộ, trước merge):** backend 378 đạt, frontend 56 đạt, `lint-imports` và build đạt, E2E 5 đạt và 4 lỗi. Chi tiết ở `docs/STATUS.md`.
 
