@@ -19,12 +19,12 @@ Mẫu:
 ---
 
 ## feat/render-mask-select
-- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-17
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-17
 - **Mục tiêu:** người dùng thấy rõ video có bị che chữ gốc không và che kiểu gì. Ô tick "Xóa hardsub" được tick sẵn theo Cài đặt nên dễ hiểu nhầm là đang tắt.
 - **Đã xong:** thay ô tick ở bước 4 bằng ô chọn: "Theo Cài đặt (<chế độ chung>)", "Làm mờ", "Dải đen", "Xóa AI" (khóa khi máy không chạy được, trừ khi video đã chọn sẵn), "Không che".
-- **Còn lại:** merge vào `dev` khi người dùng yêu cầu.
+- **Còn lại:** không.
 - **Phạm vi:** 2 file giao diện, 1 file tiện ích mới, 1 file test mới, 2 tài liệu. Không đổi API hay backend.
-- **Kiểm tra:** `renderMaskOptions.test.js` 4 đạt, `uiCopyGuardrail.test.js` đạt, build (có `tsc`) đạt, E2E `phase3MockBoundary` đạt. Chưa chạy toàn bộ test.
+- **Kiểm tra:** `renderMaskOptions.test.js` 4 đạt, `uiCopyGuardrail.test.js` đạt, build (có `tsc`) đạt, E2E `phase3MockBoundary` đạt. Toàn bộ trước merge: backend 401 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
 
 ## fix/translation-target-language
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-17
