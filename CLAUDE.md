@@ -21,7 +21,7 @@ Chạy từ thư mục gốc. Trên Windows dùng `.venv\Scripts\python`.
 
 | Việc | Lệnh |
 | --- | --- |
-| Mở toàn bộ app | `start-nozvi.bat` (kiểm tra trước: `start-nozvi.bat --check`) |
+| Mở toàn bộ app | `start-nozvi.bat`: một cửa sổ, dịch vụ chạy ẩn, log ở `logs/` (kiểm tra trước: `start-nozvi.bat --check`) |
 | Test phần bị ảnh hưởng (mặc định) | `.venv/Scripts/python -m pytest backend/tests/modules/render -q` |
 | Test một file frontend | `node --test tests/client/<tên>.test.js` |
 | Test toàn bộ backend (chỉ khi merge) | `.venv/Scripts/python -m pytest backend/tests -q` |
