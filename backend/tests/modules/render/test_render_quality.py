@@ -425,3 +425,33 @@ def test_task_overrides_endpoints_roundtrip():
     with pytest.raises(HTTPException) as exc:
         asyncio.run(render_ep.get_task_render_overrides(task.id, stranger, db))
     assert exc.value.status_code == 404
+
+
+def test_preview_and_summary_use_the_subtitle_band(monkeypatch):
+    from backend.app.modules.render import router as render_ep
+
+    band_cfg = {"detectedBand": {"x": 0, "y": 77, "w": 100, "h": 10}}
+    task = SimpleNamespace(
+        id=uuid4(), file_name="a.mp4", resolved_output_folder_id=None,
+        render_overrides=None, ocr_config=band_cfg,
+    )
+    market = SimpleNamespace(id=uuid4())
+    expected = render_config.resolve_render_config(None, None, band_cfg)
+    assert (expected["marginBottomPct"], expected["maskHeightPct"]) == (12.0, 12.0)
+    seen = {}
+
+    async def _preview(_task, _market, _narr, **kw):
+        seen["cfg"] = kw["subtitle_config"]
+        return b"png", "image/png"
+
+    monkeypatch.setattr(render_ep.video_renderer, "render_quick_preview", _preview)
+    asyncio.run(render_ep.preview_render_segment(payload=None, ctx=(_FakeDb(task), task, market)))
+    assert seen["cfg"] == expected
+
+    monkeypatch.setattr(render_ep.vocal_separator, "has_cached_instrumental", lambda *_a: False)
+    job = SimpleNamespace(
+        task_id=task.id, market_id=market.id, state="queued", progress_pct=0, stage=None,
+        output_path=None, file_size=None, message=None, subtitle_config=None, updated_at=None,
+    )
+    summary = render_ep._to_summary(job, task).effective_subtitle_config
+    assert (summary.margin_bottom_pct, summary.mask_height_pct) == (12.0, 12.0)
