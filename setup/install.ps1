@@ -86,10 +86,11 @@ $hasNvidia = $false
 if (-not $CpuOnly) {
     $smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
     if ($null -ne $smi) {
-        $gpuName = (& $smi.Source --query-gpu=name --format=csv,noheader 2>$null | Select-Object -First 1)
-        if ($LASTEXITCODE -eq 0 -and $gpuName) {
+        # Capture all output first: piping into Select-Object -First stops nvidia-smi early (exit -1).
+        $gpuNames = @(& $smi.Source --query-gpu=name --format=csv,noheader 2>$null)
+        if ($LASTEXITCODE -eq 0 -and $gpuNames.Count -gt 0 -and $gpuNames[0]) {
             $hasNvidia = $true
-            Write-Ok ("Card NVIDIA: " + $gpuName.Trim() + ". Se cai ban GPU (OCR, OmniVoice).")
+            Write-Ok ("Card NVIDIA: " + ([string]$gpuNames[0]).Trim() + ". Se cai ban GPU (OCR, OmniVoice).")
         }
     }
 }
