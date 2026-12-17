@@ -1,0 +1,28 @@
+{
+ "engine": "omnivoice",
+ "lang": "vi",
+ "imported": "2026-10-15",
+ "voices": {
+  "vbF1": {
+   "gender": "female",
+   "label": "Female 1",
+   "desc": "",
+   "wav": "vbF1.wav",
+   "text": "Xin lỗi mình đến muộn, hôm nay đường từ công ty về tắc quá.",
+   "sha": "3b934d530f877530fb7741bfebc3171ee79eeb39",
+   "origin": "vbee-clone",
+   "vbee_voice": "hn_female_ngochuyen_full_48k-fhg",
+   "recommended": true,
+   "partner": "",
+   "num": 1,
+   "style": "calm",
+   "edge_pad": [
+    0.1,
+    0.2
+   ],
+   "ref_s": 3.523,
+   "ecapa_vbee": 0.61,
+   "pitch_st_vbee": -0.5
+  }
+ }
+}

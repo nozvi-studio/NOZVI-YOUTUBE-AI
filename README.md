@@ -5,6 +5,102 @@
 
 A translation tool developed by Nozvi and provided to its customers.
 
+
+Ứng dụng web xử lý kịch bản YouTube và trích xuất phụ đề batch SRT qua Google Drive / Local TUS.
+
+- **Tài liệu kiến trúc, đặc tả API, database schema, bảo mật và roadmap:** xem **Notion Master KB (`START HERE`)**.
+- **Quy trình làm việc và quy tắc cho AI coding agent:** xem [GEMINI.md](GEMINI.md).
+
+## Yêu cầu cài đặt
+
+- **Docker (khuyến nghị):** Docker Engine `>= 24` và Docker Compose v2+.
+- **Local Dev:** Python `>= 3.12`, Node.js `>= 22`, npm, `ffmpeg` và `ffprobe` trong `PATH`.
+- **Dịch vụ ngoài:**
+  - **Supabase Cloud:** PostgreSQL + Auth (dùng Session Pooler cổng `5432`).
+  - **Google Cloud Console:** Bật `YouTube Data API v3`, `Google Drive API`, `Google Picker API`; cấu hình OAuth Consent Screen (`External`, `In Production`, chỉ dùng scope `https://www.googleapis.com/auth/drive.file`); tạo OAuth Web Client ID và Browser API Key + Project Number (`VITE_GOOGLE_APP_ID`).
+  - **Groq Cloud:** `GROQ_API_KEY`.
+
+## Thiết lập ban đầu
+
+1. **Supabase Auth:** Tắt đăng ký công khai (`Authentication -> Providers -> Email -> Allow new users to sign up = OFF`), tạo tài khoản quản trị viên đầu tiên trong `Authentication -> Users` và gán `role = 'admin'` trong bảng `public.profiles`.
+2. **Tạo `.env`:** Sao chép mẫu từ `.env.example` (đã chú thích đầy đủ biến bắt buộc và tùy chọn) và sinh `TOKEN_ENCRYPTION_KEY`:
+
+```bash
+cp .env.example .env
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+> Lưu ý: `DATABASE_URL` phải dùng Session Pooler cổng `5432` kèm `?sslmode=require` (không dùng cổng `6543`).
+
+3. **Chạy migration cơ sở dữ liệu:**
+
+```bash
+pip install -r backend/requirements.txt
+alembic -c backend/alembic.ini upgrade head
+```
+
+## Chạy ứng dụng
+
+Chỉ chạy **1 chế độ** tại một thời điểm trên cùng máy để tránh xung đột cổng và hàng đợi job.
+
+### 1. Local Dev (Windows Native)
+
+```bash
+npm install
+pip install -r backend/requirements.txt
+
+# Terminal 1 - Backend API (:8000)
+uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir backend/app
+
+# Terminal 2 - Media Worker
+python -m backend.app.worker
+
+# Terminal 3 - Frontend Vite (:5173)
+npm run dev
+```
+
+- Giao diện: `http://localhost:5173`
+- Swagger API Docs (`APP_ENV=development`): `http://127.0.0.1:8000/api/v1/docs`
+
+#### Phân biệt người nói và tạo bản đọc
+
+Worker tự phân biệt người nói bằng 3D-Speaker CAM++ sau khi cài `backend/requirements.txt`. Lần đầu cần mạng để tải mô hình vào `data/.models/3dspeaker`. Worker kiểm tra SHA-256 trước khi sử dụng. Có thể cài thêm `backend/requirements-diarization.txt` trong môi trường riêng, đặt `DIARIZATION_PYTHON` và cấu hình quyền truy cập [Community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) qua `HF_TOKEN` hoặc `DIARIZATION_MODEL`. Worker ưu tiên Community-1 khi có cấu hình và dùng CAM++ nếu Community-1 gặp lỗi.
+
+Phụ đề có nhãn dùng hai vai đọc «Giọng nam» và «Giọng nữ». Hệ thống ưu tiên lựa chọn đã lưu, sau đó đề xuất vai từ cao độ của mẫu thoại và đo riêng những câu còn mơ hồ. Câu chưa đủ tín hiệu được đánh dấu để nghe lại. Trong `/tts`, đặt mã của hai giọng một lần cho thị trường. Có thể nghe đoạn gốc, sửa vai đọc hoặc tách câu trước khi tạo bản đọc. Khi chuyển bản rà soát cũ, hệ thống giữ lời dịch và mốc tách đã chỉnh.
+
+Sau migration `0010_narrations`, API và worker TTS cần truy cập cùng thư mục `MEDIA_DATA_DIR`. Khi chọn TTS trong danh sách bước, bản dịch hoàn tất sẽ tự vào hàng đợi chuẩn bị lời thoại. Tại `/tts`, chọn video và thị trường, gán giọng và xác nhận cảnh báo trước khi tạo MP3. Edge TTS cần kết nối mạng và mã giọng hợp lệ cho thị trường.
+
+### 2. Local Docker Smoke-Test (`APP_ENV=development`)
+
+```bash
+docker compose config -q
+docker compose up -d --build --remove-orphans
+docker compose ps
+docker compose logs -f web-api media-worker
+docker compose down
+```
+
+- Giao diện: `http://localhost:8000`
+
+### 3. Production VPS Linux (`APP_ENV=production` + Nginx TLS)
+
+```bash
+alembic -c backend/alembic.ini upgrade head
+docker compose up -d --build --remove-orphans
+
+# Cập nhật web-api không ngắt batch đang chạy trên worker
+docker compose up -d --no-deps --build web-api
+```
+
+## Kiểm thử và Build
+
+```bash
+python -m pytest backend/tests -v   # Backend unit, API & worker tests
+npm test                            # Frontend unit tests & guardrails
+npm run build                       # Frontend TypeCheck & production bundle
+npm run test:e2e                    # Playwright Chromium E2E
+```
+
 ## License
 
 This repository is **not open source**. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

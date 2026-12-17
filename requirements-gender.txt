@@ -1,0 +1,9 @@
+# Optional: ECAPA-TDNN voice gender classifier for Male/Female detection
+# (backend/app/modules/speakers/sidecar/gender_id.py, model JaesungHuh/voice-gender-classifier, MIT).
+# The main backend environment usually has these already (torch is used elsewhere);
+# install only into the interpreter given by GENDER_PYTHON when it differs.
+# Without them the backend falls back to the F0 pitch heuristic.
+torch>=2.1
+torchaudio>=2.1
+huggingface_hub>=0.23
+safetensors>=0.4

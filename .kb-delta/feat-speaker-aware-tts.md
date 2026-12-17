@@ -1,0 +1,13 @@
+# Speaker-aware subtitles and narration
+
+Parent: fix/machine-status-polling at c562033. Inherits .kb-delta/fix-machine-status-polling.md and its parent chain.
+
+## Pending main KB updates
+
+- TransVoice / ASR: align Community-1 speech turns to the final proofread SRT timeline for both ASR providers. Store the per-task speaker map and uncertainty flags under MEDIA_DATA_DIR/.narration/<task UUID>/speakers.json. Preserve clean SRT exports. Show mapped speaker and warnings in subtitle comparison. Flag absent speakers, multiple speakers per cue, low segment log probability and detected speech missing a subtitle. Legacy SRTs can be analyzed during narration preparation.
+- Database Schema: 0010_narrations adds public.narrations keyed by task and market with optimistic review version, draft, worker state and media volume ID. Foreign keys cascade, RLS enabled, direct browser role grants revoked.
+- Worker / API: authenticated /api/v1/tts/{task_id}/{market_id} operations prepare, inspect, edit, queue and download narration, and serve original audio excerpts. Successful translations with the TTS pipeline step enqueue preparation. Pending requests are claimed on workers sharing the same media volume. Retrying a failed render keeps the review. Final MP3 is replaced atomically.
+- Frontend Architecture: /tts supports speaker-level male/female voice mapping, per-cue speaker correction, listening to source audio, editing translated text, splitting cues, filtering and confirming warnings, saving drafts and playing/downloading the completed narration.
+- Decision for review: one speaker identity per video turn, reusable voice roles; store review edits per market. Edge TTS synthesizes user-approved translated text through the market voice IDs and rate. Place audio on the subtitle timeline; report overlong lines for correction. Missing Community-1 access leaves speaker assignments pending manual review.
+- Verification: real Edge TTS smoke produced a timed Vietnamese MP3. Client build and 56 tests passed; Chromium tested the warning confirmation gate at /tts. Backend: 171 passed, with the two pre-existing Drive OAuth scope and folder-validation failures. Tests cover speaker overlap, missing speech text, split timing, multiple speakers sharing voices, authorization, retry and download.
+- Local runtime: applied 0010_narrations; API, worker and frontend running. Installed edge-tts and verified import of pyannote.audio 4.1.1 in the isolated worker interpreter. The gated Community-1 weights and HF credentials are absent, so automatic speaker inference on this machine remains unverified. Provide an authorized local model directory or grant the worker model access.

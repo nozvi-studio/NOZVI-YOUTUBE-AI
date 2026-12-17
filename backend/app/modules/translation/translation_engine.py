@@ -1,0 +1,408 @@
+"""Batched LLM translation of SRT cues (fill/condense reflection passes) and single-cue condense."""
+
+import asyncio
+from dataclasses import dataclass, field
+import json
+import logging
+from pathlib import Path
+import time
+from typing import Awaitable, Callable
+
+import httpx
+
+from backend.app.core.config import settings
+from backend.app.modules.translation import translation_providers
+from backend.app.modules.translation.claude_client import SrtTranslationError, build_translation_chain
+from backend.app.modules.translation.translation_batch_cache import _read_cached_batch, _write_cached_batch
+from backend.app.modules.translation.translation_cue_context import compute_cue_slot_sec
+from backend.app.modules.translation.translation_state import TranslationPausedError
+from backend.app.shared.srt_utils import SrtCue
+
+logger = logging.getLogger(__name__)
+
+
+TRANSLATION_BATCH_SIZE = 50
+_PROGRESS_MIN_STEP_PCT = 5
+_PROGRESS_MIN_INTERVAL_SEC = 3.0
+
+
+@dataclass(slots=True)
+class TranslationExecutionResult:
+    cues: list[SrtCue]
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+    model_name: str
+    cache_write_tokens: int = 0
+    cache_read_tokens: int = 0
+    provider_usage: list["translation_providers.ProviderUsage"] = field(default_factory=list)
+
+
+async def translate_srt_cues_with_claude(
+    cues: list[SrtCue],
+    *,
+    system_prompt: str,
+    chars_per_second: float,
+    api_key: str,
+    model_name: str,
+    input_cost_per_mtok: float,
+    output_cost_per_mtok: float,
+    batch_size: int = TRANSLATION_BATCH_SIZE,
+    concurrency: int | None = None,
+    on_progress: Callable[[int], Awaitable[None]] | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+    cache_dir: Path | None = None,
+    should_pause: Callable[[], bool] | None = None,
+    speaker_roles: dict[int, str] | None = None,
+    provider_chain: "translation_providers.TranslationProviderChain | None" = None,
+) -> TranslationExecutionResult:
+    if not cues:
+        return TranslationExecutionResult(
+            cues=[],
+            input_tokens=0,
+            output_tokens=0,
+            cost_usd=0.0,
+            model_name=model_name,
+        )
+    if provider_chain is None:
+        if not api_key:
+            raise SrtTranslationError(
+                "Thiếu ANTHROPIC_API_KEY để gọi Claude API dịch phụ đề."
+            )
+        provider_chain = build_translation_chain(
+            [
+                translation_providers.TranslationProviderConfig(
+                    name=translation_providers.PROVIDER_ANTHROPIC,
+                    api_key=api_key,
+                    model=model_name,
+                    input_cost_per_mtok=input_cost_per_mtok,
+                    output_cost_per_mtok=output_cost_per_mtok,
+                )
+            ]
+        )
+    if provider_chain.primary is None:
+        raise SrtTranslationError(
+            "Chưa cấu hình API key cho nhà cung cấp dịch thuật nào trong chuỗi dự phòng."
+        )
+    chain = provider_chain
+
+    async def _llm_call(user_payload: str) -> tuple[list[dict], int, int, int, int]:
+        try:
+            return await chain.call(
+                client,
+                system_prompt=system_prompt,
+                user_payload=user_payload,
+            )
+        except translation_providers.TranslationProviderError as exc:
+            raise SrtTranslationError(str(exc)) from exc
+
+    translated_map: dict[int, str] = {}
+    total_input_tokens = 0
+    total_cache_write_tokens = 0
+    total_cache_read_tokens = 0
+    total_output_tokens = 0
+    total_batches = max(1, (len(cues) + batch_size - 1) // batch_size)
+    max_concurrency = max(
+        1,
+        min(8, int(concurrency or settings.CLAUDE_TRANSLATION_CONCURRENCY)),
+    )
+    sem = asyncio.Semaphore(max_concurrency)
+    progress_lock = asyncio.Lock()
+    completed_batches = 0
+    last_reported_pct = -1
+    last_reported_at = 0.0
+
+    async def _emit_progress(pct: int, *, force: bool = False) -> None:
+        nonlocal last_reported_pct, last_reported_at
+        if on_progress is None:
+            return
+        now = time.monotonic()
+        if not force:
+            if pct == last_reported_pct:
+                return
+            if (
+                pct < 95
+                and (pct - last_reported_pct) < _PROGRESS_MIN_STEP_PCT
+                and (now - last_reported_at) < _PROGRESS_MIN_INTERVAL_SEC
+            ):
+                return
+        elif pct == last_reported_pct:
+            return
+        try:
+            await on_progress(pct)
+            last_reported_pct = pct
+            last_reported_at = time.monotonic()
+        except Exception as exc:
+            logger.warning(
+                "Translation progress callback skipped (pct=%d): %s",
+                pct,
+                exc,
+            )
+
+    pending_batch_indices: list[int] = []
+    for batch_idx in range(total_batches):
+        if should_pause is not None and should_pause():
+            raise TranslationPausedError("Đã tạm dừng dịch theo yêu cầu người dùng.")
+        cached_batch = _read_cached_batch(cache_dir, batch_idx)
+        if cached_batch is not None:
+            translated_map.update(cached_batch)
+            completed_batches += 1
+        else:
+            pending_batch_indices.append(batch_idx)
+
+    if completed_batches > 0:
+        pct = min(95, int((completed_batches / total_batches) * 90) + 5)
+        await _emit_progress(pct, force=True)
+
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(120.0, connect=15.0),
+        transport=transport,
+    ) as client:
+        async def _translate_batch(batch_idx: int) -> None:
+            nonlocal total_input_tokens, total_cache_write_tokens, total_cache_read_tokens, total_output_tokens, completed_batches
+            if should_pause is not None and should_pause():
+                raise TranslationPausedError("Đã tạm dừng dịch theo yêu cầu người dùng.")
+
+            batch_start = batch_idx * batch_size
+            chunk = cues[batch_start : batch_start + batch_size]
+            items = []
+            has_speaker_tags = False
+            for local_offset, cue in enumerate(chunk):
+                dur = compute_cue_slot_sec(cues, batch_start + local_offset)
+                max_chars = max(1, round(chars_per_second * dur))
+                item_payload: dict[str, object] = {
+                    "index": cue.index,
+                    "duration_sec": dur,
+                    "max_chars": max_chars,
+                    "text": cue.text,
+                }
+                if speaker_roles:
+                    role_label = speaker_roles.get(cue.index)
+                    if role_label:
+                        item_payload["speaker"] = role_label
+                        has_speaker_tags = True
+                items.append(item_payload)
+
+            speaker_hint = (
+                " Trường speaker (Nam/Nữ) cho biết giới tính người nói để chọn xưng hô tự nhiên."
+                if has_speaker_tags
+                else ""
+            )
+            user_message = (
+                "Dịch danh sách khối phụ đề sau và gọi công cụ submit_srt_translations "
+                f"với đầy đủ số lượng và đúng trường index của từng khối.{speaker_hint}\n\n"
+                + json.dumps(items, ensure_ascii=False)
+            )
+
+            # Hold one concurrency slot for the full batch (Pass 1 + optional fill/condense)
+            # so each batch caches and advances progress smoothly instead of stalling at 5%
+            # behind all remaining Pass-1 batches in the FIFO semaphore queue.
+            async with sem:
+                if should_pause is not None and should_pause():
+                    raise TranslationPausedError("Đã tạm dừng dịch theo yêu cầu người dùng.")
+                parsed_items, in_tok, out_tok, cw_tok, cr_tok = await _llm_call(user_message)
+
+                batch_entries: dict[int, str] = {}
+                for entry in parsed_items:
+                    if not isinstance(entry, dict) or "index" not in entry:
+                        continue
+                    try:
+                        idx = int(entry["index"])
+                    except (TypeError, ValueError):
+                        continue
+                    batch_entries[idx] = str(entry.get("text") or "").strip()
+
+                # Reflection loop: fill any missing cues dropped by Claude and condense over-budget cues
+                missing_items = [
+                    item
+                    for item in items
+                    if item["text"].strip() and not batch_entries.get(item["index"], "").strip()
+                ]
+                if missing_items:
+                    missing_message = (
+                        "Các khối phụ đề sau bị bỏ sót chưa được dịch. "
+                        "Hãy dịch đầy đủ sang ngôn ngữ đích theo đúng max_chars và gọi công cụ "
+                        "submit_srt_translations với đúng trường index.\n\n"
+                        + json.dumps(missing_items, ensure_ascii=False)
+                    )
+                    try:
+                        m_items, m_in, m_out, m_cw, m_cr = await _llm_call(missing_message)
+                        in_tok += m_in
+                        out_tok += m_out
+                        cw_tok += m_cw
+                        cr_tok += m_cr
+                        for entry in m_items:
+                            if not isinstance(entry, dict) or "index" not in entry:
+                                continue
+                            try:
+                                idx = int(entry["index"])
+                            except (TypeError, ValueError):
+                                continue
+                            candidate = str(entry.get("text") or "").strip()
+                            if candidate:
+                                batch_entries[idx] = candidate
+                    except Exception as exc:
+                        logger.warning(
+                            "Missing-cue fill pass skipped for batch %d: %s",
+                            batch_idx,
+                            type(exc).__name__,
+                        )
+
+                over_budget_items = [
+                    {
+                        "index": item["index"],
+                        "duration_sec": item["duration_sec"],
+                        "max_chars": item["max_chars"],
+                        "text": batch_entries.get(item["index"], ""),
+                    }
+                    for item in items
+                    if len(batch_entries.get(item["index"], ""))
+                    > max(round(item["max_chars"] * 1.35), item["max_chars"] + 8)
+                ]
+                if over_budget_items:
+                    condense_message = (
+                        "Các khối phụ đề dưới đây đang dài hơn ngân sách ký tự (max_chars) để đọc lồng tiếng khớp hình. "
+                        "Hãy rút gọn từng khối giữ nguyên ngôn ngữ đích, ý chính và sắc thái tự nhiên, "
+                        "bắt buộc độ dài <= max_chars rồi gọi công cụ submit_srt_translations với đúng index.\n\n"
+                        + json.dumps(over_budget_items, ensure_ascii=False)
+                    )
+                    try:
+                        c_items, c_in, c_out, c_cw, c_cr = await _llm_call(condense_message)
+                        in_tok += c_in
+                        out_tok += c_out
+                        cw_tok += c_cw
+                        cr_tok += c_cr
+                        condensed_count = 0
+                        for entry in c_items:
+                            if not isinstance(entry, dict) or "index" not in entry:
+                                continue
+                            try:
+                                idx = int(entry["index"])
+                            except (TypeError, ValueError):
+                                continue
+                            candidate = str(entry.get("text") or "").strip()
+                            current = batch_entries.get(idx, "")
+                            if candidate and len(candidate) < len(current):
+                                batch_entries[idx] = candidate
+                                condensed_count += 1
+                        if condensed_count:
+                            logger.info(
+                                "Auto-condensed %d/%d over-budget cues in translation batch %d",
+                                condensed_count,
+                                len(over_budget_items),
+                                batch_idx,
+                            )
+                    except Exception as exc:
+                        logger.warning(
+                            "Over-budget condensation pass skipped for batch %d: %s",
+                            batch_idx,
+                            type(exc).__name__,
+                        )
+
+            _write_cached_batch(cache_dir, batch_idx, batch_entries)
+
+            async with progress_lock:
+                total_input_tokens += in_tok
+                total_cache_write_tokens += cw_tok
+                total_cache_read_tokens += cr_tok
+                total_output_tokens += out_tok
+                translated_map.update(batch_entries)
+                completed_batches += 1
+                pct = min(95, int((completed_batches / total_batches) * 90) + 5)
+                await _emit_progress(pct, force=(completed_batches == total_batches))
+
+        if pending_batch_indices:
+            await asyncio.gather(*(_translate_batch(i) for i in pending_batch_indices))
+
+    output_cues = [
+        SrtCue(
+            index=cue.index,
+            start=cue.start,
+            end=cue.end,
+            text=translated_map.get(cue.index, cue.text),
+        )
+        for cue in cues
+    ]
+    usage = chain.usage_breakdown()
+    cost_usd = round(sum(u.cost_usd for u in usage), 6)
+    return TranslationExecutionResult(
+        cues=output_cues,
+        input_tokens=total_input_tokens,
+        output_tokens=total_output_tokens,
+        cost_usd=cost_usd,
+        model_name=chain.model_label or model_name,
+        cache_write_tokens=total_cache_write_tokens,
+        cache_read_tokens=total_cache_read_tokens,
+        provider_usage=usage,
+    )
+
+
+async def condense_single_cue_text(
+    text: str,
+    *,
+    max_chars: int,
+    target_language: str | None = None,
+    force_translate: bool = False,
+) -> str | None:
+    """Shorten or translate a single subtitle cue via Claude while preserving core meaning."""
+    cleaned = (text or "").strip()
+    target_limit = max(6, int(max_chars))
+    if not cleaned:
+        return None
+    if not force_translate and len(cleaned) <= target_limit:
+        return None
+    chain = build_translation_chain(
+        translation_providers.resolve_provider_configs(
+            translation_providers.default_provider_chain()
+        )
+    )
+    if chain.primary is None:
+        return None
+
+    lang_hint = f" sang {target_language}" if target_language else ""
+    if force_translate:
+        system_prompt = (
+            "Bạn là biên tập viên lồng tiếng phim chuyên nghiệp. "
+            f"Nhiệm vụ: dịch và chuẩn hóa câu thoại sau{lang_hint} để giọng đọc TTS phát âm tự nhiên, "
+            "không giữ lại chữ ngoại ngữ khó đọc, giữ đúng ý chính và độ dài <= max_chars. "
+            "Luôn trả lời qua công cụ submit_srt_translations."
+        )
+        user_payload = (
+            "Dịch và chuẩn hóa khối phụ đề sau sang ngôn ngữ đích rồi gọi submit_srt_translations:\n\n"
+            + json.dumps(
+                [{"index": 1, "max_chars": target_limit, "text": cleaned}],
+                ensure_ascii=False,
+            )
+        )
+    else:
+        system_prompt = (
+            "Bạn là biên tập viên lồng tiếng phim chuyên nghiệp. "
+            f"Nhiệm vụ: rút gọn câu thoại{lang_hint} sao cho thật tự nhiên, dễ đọc, giữ đúng ý chính "
+            "và tuyệt đối không vượt quá số ký tự max_chars. Luôn trả lời qua công cụ submit_srt_translations."
+        )
+        user_payload = (
+            "Rút gọn khối phụ đề sau xuống tối đa max_chars ký tự rồi gọi submit_srt_translations:\n\n"
+            + json.dumps(
+                [{"index": 1, "max_chars": target_limit, "text": cleaned}],
+                ensure_ascii=False,
+            )
+        )
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            parsed_items, *_ = await chain.call(
+                client,
+                system_prompt=system_prompt,
+                user_payload=user_payload,
+            )
+        for entry in parsed_items:
+            if isinstance(entry, dict):
+                candidate = str(entry.get("text") or "").strip()
+                if not candidate:
+                    continue
+                if force_translate and candidate != cleaned:
+                    return candidate
+                if not force_translate and len(candidate) < len(cleaned):
+                    return candidate
+    except Exception as exc:
+        logger.warning("Single-cue auto-condense/translate failed: %s", type(exc).__name__)
+    return None

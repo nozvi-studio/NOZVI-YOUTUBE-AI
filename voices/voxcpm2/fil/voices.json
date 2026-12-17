@@ -1,0 +1,16 @@
+{
+ "engine": "voxcpm2",
+ "lang": "fil",
+ "voices": {},
+ "imported": "2026-09-27",
+ "min_cer": 0.2,
+ "retired": [
+  "F1",
+  "F2",
+  "F3",
+  "M1",
+  "M2",
+  "M3"
+ ],
+ "retired_at": "2026-10-14"
+}

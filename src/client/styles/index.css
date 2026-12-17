@@ -1,0 +1,74 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Warm Editorial Light Studio — Semantic Design Tokens */
+  --bg-canvas: #FAF8F5;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #F3F1EC;
+  --bg-selected: #EEF2FF;
+
+  --text-primary: #111827;
+  --text-secondary: #4B5563;
+  --text-muted: #6B7280;
+
+  --border-subtle: #E5E2DC;
+  --border-strong: #D1CEC7;
+  --border-focus: #4F46E5;
+
+  --accent-primary: #4F46E5;
+  --accent-hover: #4338CA;
+
+  --metric-velocity-bg: #ECFDF5;
+  --metric-velocity-text: #047857;
+  --metric-velocity-border: #A7F3D0;
+
+  --metric-engagement-bg: #FFFBEB;
+  --metric-engagement-text: #B45309;
+  --metric-engagement-border: #FDE68A;
+
+  --badge-ai-bg: #F5F3FF;
+  --badge-ai-text: #6D28D9;
+  --badge-ai-border: #DDD6FE;
+
+  --highlight-mark: #FEF08A;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Custom subtle editorial scrollbar */
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--bg-elevated);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--text-muted);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

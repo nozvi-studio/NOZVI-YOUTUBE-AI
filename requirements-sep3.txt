@@ -1,0 +1,13 @@
+# Optional isolated virtualenv dependencies for scripts/audio_sep3_server.py
+# Install in a separate venv (e.g. .venv-gpu-audio) to keep the main worker 0-PyTorch.
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.7.0
+python-multipart>=0.0.9
+numpy>=1.26.0
+soundfile>=0.12.1
+# Uncomment on CUDA GPU host for MelBand-RoFormer / BandIt v2 cinematic 3-stem separation:
+# audio-separator[gpu]>=0.24.0
+# Optional deep clean (deepClean=true): DeepFilterNet dialogue denoise + PANNs CNN14 speech-bleed gate
+# deepfilternet>=0.5.6
+# panns-inference>=0.1.1

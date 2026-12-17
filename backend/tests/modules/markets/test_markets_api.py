@@ -1,0 +1,388 @@
+from datetime import datetime, timedelta, timezone
+import uuid
+
+from fastapi.testclient import TestClient
+
+from backend.app.core.config import settings
+from backend.app.core.database import get_db
+from backend.app.core.security import get_current_profile
+from backend.app.main import app
+from backend.app.models.market import ApiUsageLog, Market, MarketGlobalConfig
+from backend.app.models.profile import Profile
+from backend.app.modules.translation.translation_prompt import (
+    DEFAULT_TRANSLATION_PROMPT_TEMPLATE,
+    build_budget_table,
+    estimate_claude_cost_usd,
+    render_market_translation_prompt,
+)
+
+
+def _make_profile(email: str = "member@nozvi.test", role: str = "member") -> Profile:
+    return Profile(
+        id=uuid.uuid4(),
+        email=email,
+        full_name="Test User",
+        role=role,
+        is_active=True,
+    )
+
+
+class _FakeResult:
+    def __init__(self, rows: list):
+        self._rows = rows
+
+    def scalars(self):
+        return self
+
+    def all(self) -> list:
+        return list(self._rows)
+
+    def scalar_one_or_none(self):
+        return self._rows[0] if self._rows else None
+
+
+class _InMemoryMarketSession:
+    """Minimal async session double supporting Market, MarketGlobalConfig, and ApiUsageLog queries."""
+
+    def __init__(self):
+        self.markets: list[Market] = []
+        self.configs: list[MarketGlobalConfig] = []
+        self.usage_logs: list[ApiUsageLog] = []
+
+    def add(self, obj) -> None:
+        now = datetime.now(timezone.utc)
+        if isinstance(obj, MarketGlobalConfig):
+            if obj.updated_at is None:
+                obj.updated_at = now
+            self.configs = [c for c in self.configs if c.id != obj.id]
+            self.configs.append(obj)
+            return
+
+        if isinstance(obj, ApiUsageLog):
+            if obj.id is None:
+                obj.id = uuid.uuid4()
+            if obj.created_at is None:
+                obj.created_at = now
+            self.usage_logs.append(obj)
+            return
+
+        if obj.id is None:
+            obj.id = uuid.uuid4()
+        if obj.created_at is None:
+            obj.created_at = now
+        if obj.updated_at is None:
+            obj.updated_at = now
+        # A real flush fills Python-side scalar column defaults (e.g. tts_ref_* = "").
+        for column in Market.__table__.columns:
+            default = column.default
+            if default is not None and default.is_scalar and getattr(obj, column.key) is None:
+                setattr(obj, column.key, default.arg)
+        self.markets.append(obj)
+
+    async def get(self, model, key, **kwargs):
+        if model is MarketGlobalConfig:
+            return next((c for c in self.configs if c.id == key), None)
+        if model is Market:
+            return next((m for m in self.markets if m.id == key), None)
+        return None
+
+    async def flush(self) -> None:
+        return None
+
+    async def commit(self) -> None:
+        return None
+
+    async def refresh(self, obj) -> None:
+        if hasattr(obj, "updated_at"):
+            obj.updated_at = datetime.now(timezone.utc)
+
+    async def delete(self, obj) -> None:
+        if isinstance(obj, Market):
+            self.markets = [m for m in self.markets if m.id != obj.id]
+
+    async def execute(self, stmt):
+        compiled = stmt.compile()
+        params = compiled.params
+        sql_text = str(compiled)
+
+        if "market_global_config" in sql_text:
+            return _FakeResult(list(self.configs))
+
+        if "api_usage_logs" in sql_text:
+            rows = list(self.usage_logs)
+            for key, val in params.items():
+                if "user_id" in key:
+                    rows = [r for r in rows if r.user_id == val]
+                elif "created_at" in key and isinstance(val, datetime):
+                    rows = [r for r in rows if r.created_at >= val]
+            rows.sort(key=lambda r: r.created_at, reverse=True)
+            return _FakeResult(rows)
+
+        rows = list(self.markets)
+
+        for key, val in params.items():
+            if "user_id" in key:
+                rows = [m for m in rows if m.user_id == val]
+
+        if "markets.id = :" in sql_text:
+            for key, val in params.items():
+                if key.startswith("id_"):
+                    rows = [m for m in rows if m.id == val]
+        if "markets.id != :" in sql_text:
+            for key, val in params.items():
+                if key.startswith("id_"):
+                    rows = [m for m in rows if m.id != val]
+
+        if "markets.code = :" in sql_text:
+            for key, val in params.items():
+                if key.startswith("code_"):
+                    rows = [m for m in rows if m.code == val]
+
+        if "markets.is_active = :" in sql_text or "markets.is_active IS" in sql_text:
+            for key, val in params.items():
+                if "is_active" in key and isinstance(val, bool):
+                    rows = [m for m in rows if m.is_active is val]
+
+        if "ILIKE" in sql_text.upper():
+            pattern = None
+            for val in params.values():
+                if isinstance(val, str) and val.startswith("%") and val.endswith("%"):
+                    pattern = val.strip("%").lower()
+                    break
+            if pattern:
+                rows = [
+                    m
+                    for m in rows
+                    if pattern in m.code.lower()
+                    or pattern in m.name.lower()
+                    or pattern in m.target_language.lower()
+                ]
+
+        return _FakeResult(rows)
+
+
+def test_translation_prompt_renderer_and_budget_table():
+    table = build_budget_table(15.0)
+    assert "1 giây: tối đa 15 ký tự" in table
+    assert "5 giây: tối đa 75 ký tự" in table
+
+    template_with_braces = (
+        'Dịch sang {lang}, tối đa {K} × T. JSON mẫu: {"speaker": "A"}\n'
+        "{budget_table}\n{lang_notes}"
+    )
+    rendered = render_market_translation_prompt(
+        template_with_braces,
+        target_language="Tiếng Việt",
+        chars_per_second=14.5,
+        lang_notes="Giữ xưng hô cổ trang.",
+    )
+    assert "Dịch sang Tiếng Việt, tối đa 14.5 × T." in rendered
+    assert '{"speaker": "A"}' in rendered
+    assert "1 giây: tối đa 14 ký tự" in rendered or "1 giây: tối đa 15 ký tự" in rendered
+    assert "Giữ xưng hô cổ trang." in rendered
+
+    cost = estimate_claude_cost_usd(
+        100_000,
+        20_000,
+        input_cost_per_mtok=3.0,
+        output_cost_per_mtok=15.0,
+    )
+    assert cost == 0.6
+
+
+def test_markets_global_config_and_daily_usage():
+    profile = _make_profile("owner@nozvi.test")
+    other_profile = _make_profile("other@nozvi.test")
+    fake_db = _InMemoryMarketSession()
+    current_user = {"profile": profile}
+
+    now = datetime.now(timezone.utc)
+    fake_db.add(
+        ApiUsageLog(
+            id=uuid.uuid4(),
+            user_id=profile.id,
+            service_type="translation",
+            provider="anthropic",
+            model_name=settings.CLAUDE_TRANSLATION_MODEL,
+            input_tokens=50_000,
+            output_tokens=10_000,
+            characters_count=0,
+            cost_usd=0.3,
+            created_at=now,
+        )
+    )
+    fake_db.add(
+        ApiUsageLog(
+            id=uuid.uuid4(),
+            user_id=profile.id,
+            service_type="translation",
+            provider="anthropic",
+            model_name=settings.CLAUDE_TRANSLATION_MODEL,
+            input_tokens=20_000,
+            output_tokens=5_000,
+            characters_count=0,
+            cost_usd=0.135,
+            created_at=now - timedelta(days=1),
+        )
+    )
+    fake_db.add(
+        ApiUsageLog(
+            id=uuid.uuid4(),
+            user_id=other_profile.id,
+            service_type="translation",
+            provider="anthropic",
+            model_name="claude-haiku-3-5",
+            input_tokens=10_000,
+            output_tokens=2_000,
+            characters_count=0,
+            cost_usd=0.99,
+            created_at=now,
+        )
+    )
+
+    async def _override_db():
+        yield fake_db
+
+    async def _override_profile():
+        return current_user["profile"]
+
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_current_profile] = _override_profile
+    try:
+        client = TestClient(app)
+
+        # 1. Read default shared config
+        cfg_res = client.get("/api/v1/markets/config")
+        assert cfg_res.status_code == 200, cfg_res.text
+        cfg = cfg_res.json()
+        assert cfg["ttsProvider"] == "omnivoice"
+        assert cfg["translationModel"] == settings.CLAUDE_TRANSLATION_MODEL
+        assert "{budget_table}" in cfg["translationPromptTemplate"]
+        assert cfg["defaultTranslationPromptTemplate"] == DEFAULT_TRANSLATION_PROMPT_TEMPLATE
+
+        # 2. Update shared TTS provider & prompt
+        patch_cfg = client.patch(
+            "/api/v1/markets/config",
+            json={
+                "ttsProvider": "elevenlabs",
+                "translationPromptTemplate": "Prompt chung {lang} {K} {budget_table} {lang_notes}",
+            },
+        )
+        assert patch_cfg.status_code == 200, patch_cfg.text
+        updated_cfg = patch_cfg.json()
+        assert updated_cfg["ttsProvider"] == "elevenlabs"
+        assert updated_cfg["translationPromptTemplate"].startswith("Prompt chung")
+
+        # 3. Daily API usage summary (isolated to owner)
+        usage_res = client.get("/api/v1/markets/usage/daily?days=7")
+        assert usage_res.status_code == 200, usage_res.text
+        usage = usage_res.json()
+        assert usage["translationModel"] == settings.CLAUDE_TRANSLATION_MODEL
+        assert usage["todayCostUsd"] == 0.3
+        assert usage["periodTotalCostUsd"] == 0.435
+        assert len(usage["days"]) == 7
+        assert usage["days"][0]["totalCostUsd"] == 0.3
+        assert usage["days"][0]["byModel"][0]["modelName"] == settings.CLAUDE_TRANSLATION_MODEL
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_profile, None)
+
+
+def test_markets_crud_lifecycle_and_duplicate_code():
+    profile = _make_profile("owner@nozvi.test")
+    other_profile = _make_profile("other@nozvi.test")
+    fake_db = _InMemoryMarketSession()
+    current_user = {"profile": profile}
+
+    async def _override_db():
+        yield fake_db
+
+    async def _override_profile():
+        return current_user["profile"]
+
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_current_profile] = _override_profile
+    try:
+        client = TestClient(app)
+
+        # 1. Create market with male/female voices, K, and langNotes
+        create_res = client.post(
+            "/api/v1/markets",
+            json={
+                "code": "vi",
+                "name": "Việt Nam",
+                "targetLanguage": "Tiếng Việt",
+                "charsPerSecond": 14.5,
+                "langNotes": "Xưng hô tự nhiên, giữ tên riêng.",
+                "ttsVoiceMale": "Puck",
+                "ttsVoiceFemale": "Kore",
+                "ttsSpeakingRate": 1.05,
+                "isActive": True,
+            },
+        )
+        assert create_res.status_code == 201, create_res.text
+        created = create_res.json()
+        assert created["code"] == "VI"
+        assert created["name"] == "Việt Nam"
+        assert created["charsPerSecond"] == 14.5
+        assert created["langNotes"] == "Xưng hô tự nhiên, giữ tên riêng."
+        assert created["ttsVoiceMale"] == "Puck"
+        assert created["ttsVoiceFemale"] == "Kore"
+        assert created["ttsSpeakingRate"] == 1.05
+        market_id = created["id"]
+
+        # 2. Duplicate code returns 409
+        dup_res = client.post(
+            "/api/v1/markets",
+            json={
+                "code": "VI",
+                "name": "Trùng mã",
+                "targetLanguage": "Tiếng Việt",
+            },
+        )
+        assert dup_res.status_code == 409
+
+        # 3. List & search
+        list_res = client.get("/api/v1/markets?isActive=true&search=Việt")
+        assert list_res.status_code == 200
+        assert len(list_res.json()) == 1
+        assert list_res.json()[0]["id"] == market_id
+
+        # 4. Ownership isolation
+        current_user["profile"] = other_profile
+        other_list = client.get("/api/v1/markets")
+        assert other_list.status_code == 200
+        assert other_list.json() == []
+        other_patch = client.patch(
+            f"/api/v1/markets/{market_id}", json={"name": "Hijacked"}
+        )
+        assert other_patch.status_code == 404
+        other_delete = client.delete(f"/api/v1/markets/{market_id}")
+        assert other_delete.status_code == 404
+
+        # 5. Owner updates market
+        current_user["profile"] = profile
+        patch_res = client.patch(
+            f"/api/v1/markets/{market_id}",
+            json={
+                "name": "Việt Nam (Miền Nam)",
+                "charsPerSecond": 16.0,
+                "ttsVoiceMale": "voice-male-2",
+                "isActive": False,
+            },
+        )
+        assert patch_res.status_code == 200
+        updated = patch_res.json()
+        assert updated["name"] == "Việt Nam (Miền Nam)"
+        assert updated["charsPerSecond"] == 16.0
+        assert updated["ttsVoiceMale"] == "voice-male-2"
+        assert updated["isActive"] is False
+
+        # 6. Owner deletes market
+        del_res = client.delete(f"/api/v1/markets/{market_id}")
+        assert del_res.status_code == 200
+        assert del_res.json() == {"deleted": True, "marketId": market_id}
+        assert client.get("/api/v1/markets").json() == []
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_profile, None)
