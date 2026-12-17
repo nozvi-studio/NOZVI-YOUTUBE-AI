@@ -362,6 +362,8 @@ async def _execute_task_translation(
             should_pause=lambda: run_key in _PAUSED_TRANSLATION_KEYS,
             speaker_roles=speaker_roles or None,
             provider_chain=build_translation_chain(provider_configs),
+            target_language=market.target_language,
+            market_code=market.code,
         )
 
         translated_srt_text = render_srt_cues(result.cues)

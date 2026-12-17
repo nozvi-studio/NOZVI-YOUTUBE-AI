@@ -71,8 +71,13 @@ def render_market_translation_prompt(
     rendered = _PLACEHOLDER_PATTERN.sub(
         lambda match: replacements[match.group(1)],
         source,
-    )
-    return rendered.strip()
+    ).strip()
+    language = replacements["lang"]
+    if language:
+        # Custom templates may drop {lang}; the prompt itself is Vietnamese, so name the target
+        # explicitly or the model may answer in Vietnamese.
+        rendered = f"{rendered}\n\nNGÔN NGỮ ĐÍCH: {language}. Mọi bản dịch phải viết bằng {language}."
+    return rendered
 
 
 def estimate_claude_cost_usd(

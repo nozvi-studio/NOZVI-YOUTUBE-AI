@@ -11,7 +11,7 @@ from typing import Awaitable, Callable
 import httpx
 
 from backend.app.core.config import settings
-from backend.app.modules.translation import translation_providers
+from backend.app.modules.translation import translation_language, translation_providers
 from backend.app.modules.translation.claude_client import SrtTranslationError, build_translation_chain
 from backend.app.modules.translation.translation_batch_cache import _read_cached_batch, _write_cached_batch
 from backend.app.modules.translation.translation_cue_context import compute_cue_slot_sec
@@ -55,6 +55,8 @@ async def translate_srt_cues_with_claude(
     should_pause: Callable[[], bool] | None = None,
     speaker_roles: dict[int, str] | None = None,
     provider_chain: "translation_providers.TranslationProviderChain | None" = None,
+    target_language: str = "",
+    market_code: str | None = None,
 ) -> TranslationExecutionResult:
     if not cues:
         return TranslationExecutionResult(
@@ -85,6 +87,23 @@ async def translate_srt_cues_with_claude(
             "Chưa cấu hình API key cho nhà cung cấp dịch thuật nào trong chuỗi dự phòng."
         )
     chain = provider_chain
+    target = translation_language.resolve_target_language(market_code, target_language)
+    lang_label = target.name or "ngôn ngữ đích"
+
+    def _wrong_language(entries: dict[int, str]) -> bool:
+        return translation_language.batch_language_mismatch(list(entries.values()), target)
+
+    def _entries(parsed: list[dict]) -> dict[int, str]:
+        entries: dict[int, str] = {}
+        for entry in parsed:
+            if not isinstance(entry, dict) or "index" not in entry:
+                continue
+            try:
+                idx = int(entry["index"])
+            except (TypeError, ValueError):
+                continue
+            entries[idx] = str(entry.get("text") or "").strip()
+        return entries
 
     async def _llm_call(user_payload: str) -> tuple[list[dict], int, int, int, int]:
         try:
@@ -144,7 +163,7 @@ async def translate_srt_cues_with_claude(
         if should_pause is not None and should_pause():
             raise TranslationPausedError("Đã tạm dừng dịch theo yêu cầu người dùng.")
         cached_batch = _read_cached_batch(cache_dir, batch_idx)
-        if cached_batch is not None:
+        if cached_batch is not None and not _wrong_language(cached_batch):
             translated_map.update(cached_batch)
             completed_batches += 1
         else:
@@ -189,7 +208,7 @@ async def translate_srt_cues_with_claude(
                 else ""
             )
             user_message = (
-                "Dịch danh sách khối phụ đề sau và gọi công cụ submit_srt_translations "
+                f"Dịch danh sách khối phụ đề sau sang {lang_label} và gọi công cụ submit_srt_translations "
                 f"với đầy đủ số lượng và đúng trường index của từng khối.{speaker_hint}\n\n"
                 + json.dumps(items, ensure_ascii=False)
             )
@@ -201,16 +220,26 @@ async def translate_srt_cues_with_claude(
                 if should_pause is not None and should_pause():
                     raise TranslationPausedError("Đã tạm dừng dịch theo yêu cầu người dùng.")
                 parsed_items, in_tok, out_tok, cw_tok, cr_tok = await _llm_call(user_message)
+                batch_entries = _entries(parsed_items)
 
-                batch_entries: dict[int, str] = {}
-                for entry in parsed_items:
-                    if not isinstance(entry, dict) or "index" not in entry:
-                        continue
-                    try:
-                        idx = int(entry["index"])
-                    except (TypeError, ValueError):
-                        continue
-                    batch_entries[idx] = str(entry.get("text") or "").strip()
+                if _wrong_language(batch_entries):
+                    logger.warning(
+                        "Translation batch %d came back outside %s; translating it again",
+                        batch_idx,
+                        lang_label,
+                    )
+                    retry_message = (
+                        f"Bản dịch trước không viết bằng {lang_label}. Dịch lại toàn bộ các khối sau "
+                        f"sang {lang_label}, chỉ dùng {lang_label}, rồi gọi công cụ "
+                        "submit_srt_translations với đầy đủ số lượng và đúng trường index.\n\n"
+                        + json.dumps(items, ensure_ascii=False)
+                    )
+                    r_items, r_in, r_out, r_cw, r_cr = await _llm_call(retry_message)
+                    in_tok += r_in
+                    out_tok += r_out
+                    cw_tok += r_cw
+                    cr_tok += r_cr
+                    batch_entries = _entries(r_items)
 
                 # Reflection loop: fill any missing cues dropped by Claude and condense over-budget cues
                 missing_items = [
@@ -221,7 +250,7 @@ async def translate_srt_cues_with_claude(
                 if missing_items:
                     missing_message = (
                         "Các khối phụ đề sau bị bỏ sót chưa được dịch. "
-                        "Hãy dịch đầy đủ sang ngôn ngữ đích theo đúng max_chars và gọi công cụ "
+                        f"Hãy dịch đầy đủ sang {lang_label} theo đúng max_chars và gọi công cụ "
                         "submit_srt_translations với đúng trường index.\n\n"
                         + json.dumps(missing_items, ensure_ascii=False)
                     )
@@ -262,7 +291,7 @@ async def translate_srt_cues_with_claude(
                 if over_budget_items:
                     condense_message = (
                         "Các khối phụ đề dưới đây đang dài hơn ngân sách ký tự (max_chars) để đọc lồng tiếng khớp hình. "
-                        "Hãy rút gọn từng khối giữ nguyên ngôn ngữ đích, ý chính và sắc thái tự nhiên, "
+                        f"Hãy rút gọn từng khối, giữ nguyên {lang_label}, ý chính và sắc thái tự nhiên, "
                         "bắt buộc độ dài <= max_chars rồi gọi công cụ submit_srt_translations với đúng index.\n\n"
                         + json.dumps(over_budget_items, ensure_ascii=False)
                     )
@@ -299,6 +328,11 @@ async def translate_srt_cues_with_claude(
                             type(exc).__name__,
                         )
 
+            if _wrong_language(batch_entries):
+                raise SrtTranslationError(
+                    f"Lô câu {chunk[0].index}-{chunk[-1].index} vẫn bị dịch sai ngôn ngữ, "
+                    f"không phải {lang_label}, sau khi dịch lại. Hãy chạy dịch lại."
+                )
             _write_cached_batch(cache_dir, batch_idx, batch_entries)
 
             async with progress_lock:
