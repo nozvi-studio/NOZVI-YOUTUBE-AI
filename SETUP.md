@@ -31,9 +31,9 @@ Nếu quên bước này, bước 3 vẫn cài xong mọi thứ. Cuối cùng n�
 
 ## Bước 3: Bấm đúp `setup-nozvi.bat`
 
+- Trước khi tải, script kiểm tra ổ đĩa còn đủ chỗ (20 GB cho lần đầu với card NVIDIA, 10 GB nếu không có card), có kết nối tới các trang cần tải, và driver NVIDIA đủ mới (từ 570.65). Thiếu điều kiện nào thì dừng ngay và báo cách xử lý. Driver cũ thì vẫn cài, nhưng cài bản CPU.
 - Lần đầu mất khoảng 10 đến 30 phút, tùy tốc độ mạng. Máy có card NVIDIA tải thêm khoảng 3 GB.
-- Cài xong, app tự khởi động. Một vài cửa sổ đen sẽ mở ra, mỗi cửa sổ chạy một phần của app. Đừng tắt chúng.
-- Mở trình duyệt và vào `http://localhost:5173`.
+- Cài xong, app tự khởi động trong **một cửa sổ** tên "NOZVI Studio", và trình duyệt tự mở `http://localhost:5173`.
 
 Nếu Windows hiện cảnh báo "Windows protected your PC", bấm **More info** rồi **Run anyway**. Cảnh báo này xuất hiện vì file tải từ Internet về.
 
@@ -41,9 +41,12 @@ Nếu Windows hiện cảnh báo "Windows protected your PC", bấm **More info*
 
 | Việc | Làm gì |
 | --- | --- |
-| Mở app | Bấm đúp `start-nozvi.bat` |
+| Mở app | Bấm đúp `start-nozvi.bat`. Chỉ có một cửa sổ, các phần khác chạy ẩn, trình duyệt tự mở |
 | Vừa cập nhật mã nguồn mới | Bấm đúp lại `setup-nozvi.bat`. Phần đã cài sẽ được bỏ qua, chỉ cài phần thay đổi |
-| Tắt app | Đóng các cửa sổ đen mà app đã mở |
+| Tắt app | Nhấn Q trong cửa sổ "NOZVI Studio", hoặc đóng cửa sổ đó. Mọi phần chạy ẩn tắt theo |
+| Xem log khi có lỗi | Thư mục `logs`: mỗi phần một file (`backend.log`, `worker.log`, `frontend.log`...). Lần chạy trước nằm ở file `.prev.log` |
+
+Nếu một phần của app dừng giữa chừng, cửa sổ chính báo tên phần đó và in vài dòng cuối của log.
 
 Lần đầu xử lý video, app tải thêm các model (nhận dạng giọng nói, giọng đọc, phân biệt người nói), nên bước đầu tiên sẽ chậm hơn các lần sau.
 
@@ -67,11 +70,14 @@ Bước cài đặt không đọc hay sửa `.env`, không đụng tới cơ s�
 | Thông báo | Cách xử lý |
 | --- | --- |
 | `CON THIEU FILE .env` | Làm bước 2, rồi bấm đúp lại `setup-nozvi.bat` |
+| `O C: con ... GB trong, can it nhat ...` | Dọn bớt ổ đĩa, hoặc chuyển thư mục dự án sang ổ khác còn trống, rồi chạy lại |
+| `Khong ket noi duoc: ...` | Mạng, proxy hoặc tường lửa đang chặn trang được nêu. Mở cho các trang đó rồi chạy lại |
+| `... co driver ..., can tu 570.65` | Cập nhật driver NVIDIA, rồi bấm đúp lại `setup-nozvi.bat` để chuyển sang bản GPU |
 | `Checksum ... khong khop` | File tải về bị hỏng hoặc bị chặn. Kiểm tra mạng hoặc phần mềm diệt virus, rồi chạy lại |
 | Lỗi khi tải (timeout, không kết nối được) | Kiểm tra mạng rồi chạy lại. Phần đã tải xong được giữ lại |
 | `ONNX Runtime chua chay duoc tren CUDA` | Cập nhật driver NVIDIA bản mới. App vẫn chạy, nhưng đọc chữ dùng CPU |
 | App mở nhưng không đăng nhập được | File `.env` sai hoặc đã cũ. Xin lại bản mới từ quản trị viên |
-| Cổng 5173 hoặc 8000 đang bận | Một bản app khác đang chạy. Đóng các cửa sổ cũ rồi mở lại |
+| Cửa sổ ghi `dang chay san (khong do cua so nay quan ly)` | Một bản app khác đang chạy và giữ cổng đó. Cửa sổ này không tắt được bản kia. Tắt bản kia (hoặc khởi động lại máy) rồi mở lại |
 
 Muốn cài lại từ đầu thì xóa thư mục `.runtime`, `.venv` và `node_modules`, rồi bấm đúp `setup-nozvi.bat`.
 
