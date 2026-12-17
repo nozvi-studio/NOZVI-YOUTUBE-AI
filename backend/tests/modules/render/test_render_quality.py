@@ -102,12 +102,16 @@ def test_no_band_keeps_legacy_mask():
     assert render_config.resolve_render_config(base, None, {"bands": []}) == base
 
 
-def test_tall_band_keeps_bottom_edge_and_top_band_clamps():
+def test_tall_band_keeps_bottom_edge_and_high_band_falls_back():
     base = render_config.normalize_subtitle_config(None)
     tall = render_config.apply_subtitle_band(base, ocr_quality.Band(0.0, 40.0, 100.0, 50.0))
     assert (tall["marginBottomPct"], tall["maskHeightPct"]) == (9.0, 35.0)
-    top = render_config.apply_subtitle_band(base, ocr_quality.Band(0.0, 2.0, 100.0, 8.0))
-    assert top["marginBottomPct"] == 40.0
+    # The mask cannot sit more than 40% above the bottom: keep the settings instead of
+    # blurring the middle of the picture.
+    assert render_config.apply_subtitle_band(base, ocr_quality.Band(0.0, 2.0, 100.0, 8.0)) == base
+    assert render_config.apply_subtitle_band(base, ocr_quality.Band(0.0, 45.0, 100.0, 12.0)) == base
+    edge = render_config.apply_subtitle_band(base, ocr_quality.Band(0.0, 50.0, 100.0, 9.0))
+    assert edge["marginBottomPct"] == 40.0
 
 
 def test_mask_filter_covers_detected_band():

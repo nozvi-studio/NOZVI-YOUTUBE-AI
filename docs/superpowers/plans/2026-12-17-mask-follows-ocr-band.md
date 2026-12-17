@@ -34,7 +34,7 @@
 ## Review Focus
 
 1. Video processed before this change (no `detectedBand`, no user band): render must be byte-identical to today (14% / 6%). Pinned in Task 2.
-2. User band at the very top of the frame (y = 2): the existing 40% limit on `marginBottomPct` means the mask cannot reach it; the config must clamp to 40 without error. Known limit, recorded in STATUS. Pinned in Task 2.
+2. User band at the very top of the frame (y = 2): the existing 40% limit on `marginBottomPct` means the mask cannot reach it; render falls back to the settings (changed after the final review: clamping blurred mid-frame). Known limit, recorded in STATUS. Pinned in Task 2.
 3. `ocr_config` JSON written by the worker must not change `isDefault` in the OCR config API, or the UI would show the video as "Đã khoanh OCR". Pinned in Task 1.
 4. Preview (`/preview`) and full render must give the same mask for the same video. Pinned in Task 3.
 5. Detected band on a video where OCR fell back to ASR must not be saved. Pinned in Task 1.

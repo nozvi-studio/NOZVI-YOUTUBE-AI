@@ -174,13 +174,20 @@ def apply_task_render_overrides(
 MASK_PAD_PCT = 1.0
 MAX_MASK_HEIGHT_PCT = 35.0
 MIN_MASK_HEIGHT_PCT = 4.0
+MAX_MASK_MARGIN_BOTTOM_PCT = 40.0
 
 
 def apply_subtitle_band(cfg: dict[str, object], band: Band | None) -> dict[str, object]:
-    """Place the hardsub mask over `band` (percent of the source frame), keeping its bottom edge."""
+    """Place the hardsub mask over `band` (percent of the source frame), keeping its bottom edge.
+
+    A band too high for the mask (more than 40% above the bottom) keeps `cfg`: clamping it
+    would blur the middle of the picture and move the new subtitles there.
+    """
     if band is None:
         return cfg
     bottom = min(100.0, band.y + band.h + MASK_PAD_PCT)
+    if 100.0 - bottom > MAX_MASK_MARGIN_BOTTOM_PCT:
+        return cfg
     top = max(0.0, band.y - MASK_PAD_PCT)
     height = max(MIN_MASK_HEIGHT_PCT, min(MAX_MASK_HEIGHT_PCT, bottom - top))
     return normalize_subtitle_config(
