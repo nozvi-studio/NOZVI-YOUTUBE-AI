@@ -3,9 +3,12 @@ import type {
   AspectPreset,
   RenderCapabilitiesResponse,
   RenderSubtitleConfig,
-  SubtitleMaskMode,
   TaskRenderOverrides,
 } from "../../../../types/render.ts";
+import {
+  buildMaskModeOptions,
+  maskOverrideFromSelect,
+} from "../../../../utils/renderMaskOptions.ts";
 import type { DubTask } from "../../../../types/transvoice.ts";
 
 interface RenderQueueOverrideControlsProps {
@@ -15,7 +18,6 @@ interface RenderQueueOverrideControlsProps {
   taskOverrides: TaskRenderOverrides | null;
   isSavingOverride: boolean;
   hasAnyActive: boolean;
-  hardsubChecked: boolean;
   overrideAspect: AspectPreset | "";
   overrideFit: AspectFit;
   saveTaskOverrides: (
@@ -31,55 +33,42 @@ export function RenderQueueOverrideControls({
   taskOverrides,
   isSavingOverride,
   hasAnyActive,
-  hardsubChecked,
   overrideAspect,
   overrideFit,
   saveTaskOverrides,
 }: RenderQueueOverrideControlsProps) {
   return (
     <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-subtle/60 text-[11px]">
-      <label
-        className={`inline-flex items-center gap-1 select-none ${
+      <select
+        aria-label={`Che chữ gốc cho ${task.fileName}`}
+        title="Cách che chữ gốc của video này khi render"
+        value={taskOverrides?.maskMode ?? ""}
+        disabled={
           !subtitleConfig.enabled ||
           isSavingOverride ||
           hasAnyActive
-            ? "opacity-50 cursor-not-allowed"
-            : "cursor-pointer text-secondary hover:text-primary"
-        }`}
-        title={
-          hardsubChecked
-            ? "Đang bật xóa/che chữ gốc cho video này"
-            : "Đang tắt xóa/che chữ gốc cho video này"
         }
+        onChange={(e) => {
+          void saveTaskOverrides(task, {
+            ...(taskOverrides ?? {}),
+            maskMode: maskOverrideFromSelect(e.target.value),
+          });
+        }}
+        className="px-1.5 py-0.5 rounded border border-subtle bg-canvas text-[11px] text-primary disabled:opacity-50"
       >
-        <input
-          type="checkbox"
-          aria-label={`Bật tắt xóa Hardsub cho ${task.fileName}`}
-          checked={hardsubChecked}
-          disabled={
-            !subtitleConfig.enabled ||
-            isSavingOverride ||
-            hasAnyActive
-          }
-          onChange={(e) => {
-            const checked = e.target.checked;
-            const nextMask: SubtitleMaskMode | null =
-              !checked
-                ? "none"
-                : subtitleConfig.maskMode !== "none"
-                  ? null
-                  : capabilities?.inpaintAvailable
-                    ? "inpaint"
-                    : "blur";
-            void saveTaskOverrides(task, {
-              ...(taskOverrides ?? {}),
-              maskMode: nextMask,
-            });
-          }}
-          className="w-3 h-3 rounded border-subtle accent-indigo-600"
-        />
-        <span>Xóa hardsub</span>
-      </label>
+        {buildMaskModeOptions(subtitleConfig.maskMode, {
+          inpaintAvailable: Boolean(capabilities?.inpaintAvailable),
+          current: taskOverrides?.maskMode ?? null,
+        }).map((option) => (
+          <option
+            key={option.value || "default"}
+            value={option.value}
+            disabled={option.disabled}
+          >
+            {option.label}
+          </option>
+        ))}
+      </select>
 
       <select
         aria-label={`Tỷ lệ khung hình riêng cho ${task.fileName}`}

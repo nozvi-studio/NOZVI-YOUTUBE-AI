@@ -18,6 +18,14 @@ Mẫu:
 
 ---
 
+## feat/render-mask-select
+- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-17
+- **Mục tiêu:** người dùng thấy rõ video có bị che chữ gốc không và che kiểu gì. Ô tick "Xóa hardsub" được tick sẵn theo Cài đặt nên dễ hiểu nhầm là đang tắt.
+- **Đã xong:** thay ô tick ở bước 4 bằng ô chọn: "Theo Cài đặt (<chế độ chung>)", "Làm mờ", "Dải đen", "Xóa AI" (khóa khi máy không chạy được, trừ khi video đã chọn sẵn), "Không che".
+- **Còn lại:** merge vào `dev` khi người dùng yêu cầu.
+- **Phạm vi:** 2 file giao diện, 1 file tiện ích mới, 1 file test mới, 2 tài liệu. Không đổi API hay backend.
+- **Kiểm tra:** `renderMaskOptions.test.js` 4 đạt, `uiCopyGuardrail.test.js` đạt, build (có `tsc`) đạt, E2E `phase3MockBoundary` đạt. Chưa chạy toàn bộ test.
+
 ## fix/translation-target-language
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-17
 - **Mục tiêu:** bản dịch luôn đúng ngôn ngữ của thị trường. TT122421 (KR) có 8 lô tiếng Việt và 1 lô chưa dịch lọt vào video.

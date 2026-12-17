@@ -110,9 +110,6 @@ export function RenderQueueRow({
   const isSavingOverride = Boolean(
     savingOverrideTaskIds[task.id]
   );
-  const effectiveMaskMode =
-    taskOverrides?.maskMode ?? subtitleConfig.maskMode;
-  const hardsubChecked = effectiveMaskMode !== "none";
   const overrideAspect = taskOverrides?.aspectPreset ?? "";
   const overrideFit =
     taskOverrides?.aspectFit ??
@@ -204,7 +201,6 @@ export function RenderQueueRow({
               taskOverrides={taskOverrides}
               isSavingOverride={isSavingOverride}
               hasAnyActive={hasAnyActive}
-              hardsubChecked={hardsubChecked}
               overrideAspect={overrideAspect}
               overrideFit={overrideFit}
               saveTaskOverrides={saveTaskOverrides}
