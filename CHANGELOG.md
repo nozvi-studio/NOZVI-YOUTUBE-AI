@@ -19,15 +19,15 @@ Mẫu:
 ---
 
 ## feat/single-window-launcher
-- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-17
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-17
 - **Mục tiêu:** mở app bằng một cửa sổ, và cài đặt dừng sớm khi máy thiếu điều kiện.
 - **Đã xong:**
   - `start-nozvi.bat` gọi `setup\launch.ps1`. Backend, worker, OmniVoice, sidecar 3-stem (nếu bật) và frontend chạy ẩn, log ghi vào `logs\<tên>.log` (lần trước ở `.prev.log`). Frontend sẵn sàng thì tự mở trình duyệt.
   - Cửa sổ chính gắn các dịch vụ nó mở vào một Job Object của Windows: nhấn Q hoặc đóng cửa sổ thì tắt hết. Dịch vụ đang chạy sẵn từ trước thì bỏ qua và không tắt. Dịch vụ nào dừng giữa chừng thì báo và in cuối log.
   - `setup\install.ps1` kiểm tra trước khi cài: driver NVIDIA từ 570.65 (thấp hơn thì cài bản CPU và báo cập nhật), dung lượng ổ trống (20 GB lần đầu có GPU, 10 GB không GPU, 5 GB khi cập nhật), và kết nối tới đúng các trang mà bước còn lại cần tải.
-- **Còn lại:** merge vào `dev` khi người dùng yêu cầu.
+- **Còn lại:** thử trên một máy Windows trắng thật.
 - **Phạm vi:** 1 script mới, sửa `install.ps1`, `start-nozvi.bat`, `.gitignore` (`logs/`), 3 tài liệu. Không đổi code app.
-- **Kiểm tra:** clone sạch, ẩn Node.js của máy. Lần 1: nhận driver 616.56, ổ 866 GB, mạng tới 6 trang, cài xong trong 3,7 phút. Lần 2: "không cần tải thêm", bỏ qua mọi phần. Giả lập driver cũ (cài bản CPU), ổ thiếu chỗ và một trang không truy cập được: đều dừng trước khi tải. Khởi động thật bằng `start-nozvi.bat` mới: backend, worker, OmniVoice, frontend lên đủ, log ghi vào `logs/`. Dừng tiến trình cửa sổ chính thì không còn tiến trình con nào và các cổng đều trống.
+- **Kiểm tra:** clone sạch, ẩn Node.js của máy. Lần 1: nhận driver 616.56, ổ 866 GB, mạng tới 6 trang, cài xong trong 3,7 phút. Lần 2: "không cần tải thêm", bỏ qua mọi phần. Giả lập driver cũ (cài bản CPU), ổ thiếu chỗ và một trang không truy cập được: đều dừng trước khi tải. Khởi động thật bằng `start-nozvi.bat` mới: backend, worker, OmniVoice, frontend lên đủ, log ghi vào `logs/`. Dừng tiến trình cửa sổ chính thì không còn tiến trình con nào và các cổng đều trống. Toàn bộ trước merge: backend 403 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
 
 ## feat/one-click-setup
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-17
