@@ -1,0 +1,224 @@
+<#
+.SYNOPSIS
+    One-click install of everything NOZVI Studio needs on a fresh Windows machine.
+
+.DESCRIPTION
+    Called by setup-nozvi.bat. Safe to run again: finished parts are skipped.
+    1. Node.js: uses Node >= 22 from PATH, otherwise downloads a pinned portable build into
+       .runtime\node (SHA-256 verified).
+    2. Python: setup\bootstrap.ps1 (isolated CPython, .venv, backend + OCR requirements, fonts).
+       With an NVIDIA GPU it also installs CUDA PyTorch, OmniVoice and the GPU ONNX Runtime.
+    3. Frontend packages: npm ci from package-lock.json.
+    4. FFmpeg: scripts\setup_ffmpeg.py into tools\ffmpeg.
+    5. Checks that .env exists (it holds secrets and is never in git).
+    Exit code 0: ready to start. 2: everything installed but .env is missing. 1: failed.
+
+    Compatible with Windows PowerShell 5.1 and PowerShell 7+.
+#>
+[CmdletBinding()]
+param(
+    [switch]$Force,
+    [switch]$CpuOnly
+)
+
+Set-StrictMode -Version 2.0
+$ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+
+$NodeVersion = "26.15.0"
+# From https://nodejs.org/dist/v26.15.0/SHASUMS256.txt (node-v26.15.0-win-x64.zip, checked 2026-12-17).
+$NodeSha256 = "879421a4c4fc4c77a55c8e12ac1e1dadb3c4d4a52292d89d86a853468ba97f53"
+$NodeMinMajor = 22
+$TorchVersion = "2.11.0"
+$TorchIndexUrl = "https://download.pytorch.org/whl/cu128"
+
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$RuntimeRoot = Join-Path $RepoRoot ".runtime"
+$NodeDir = Join-Path $RuntimeRoot "node"
+$Downloads = Join-Path $RuntimeRoot "downloads"
+$StampPath = Join-Path $RuntimeRoot "setup-state.json"
+$VenvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
+
+function Write-Step([string]$Message) { Write-Host ("[NOZVI] " + $Message) -ForegroundColor Cyan }
+function Write-Ok([string]$Message) { Write-Host ("[OK] " + $Message) -ForegroundColor Green }
+function Write-Warn2([string]$Message) { Write-Host ("[CANH BAO] " + $Message) -ForegroundColor Yellow }
+function Stop-Setup([string]$Message) {
+    Write-Host ("[LOI] " + $Message) -ForegroundColor Red
+    exit 1
+}
+function Get-Sha256([string]$Path) {
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+function Invoke-Native([string]$Exe, [string[]]$Arguments, [string]$What) {
+    & $Exe @Arguments
+    if ($LASTEXITCODE -ne 0) { Stop-Setup ($What + " that bai (exit " + $LASTEXITCODE + ").") }
+}
+function Get-InputHash([string[]]$RelativePaths) {
+    $parts = foreach ($rel in $RelativePaths) {
+        $path = Join-Path $RepoRoot $rel
+        if (Test-Path -LiteralPath $path) { $rel + "=" + (Get-Sha256 $path) } else { $rel + "=missing" }
+    }
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes(($parts -join "`n"))
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    return ([System.BitConverter]::ToString($sha.ComputeHash($bytes)) -replace "-", "").ToLowerInvariant()
+}
+
+$state = @{}
+if ((Test-Path -LiteralPath $StampPath) -and -not $Force) {
+    $loaded = Get-Content -LiteralPath $StampPath -Raw | ConvertFrom-Json
+    foreach ($p in $loaded.PSObject.Properties) { $state[$p.Name] = $p.Value }
+}
+function Save-State {
+    New-Item -ItemType Directory -Force -Path $RuntimeRoot | Out-Null
+    ($state | ConvertTo-Json) | Set-Content -LiteralPath $StampPath -Encoding UTF8
+}
+
+Write-Host "============================================================"
+Write-Host "  NOZVI Studio - Cai dat lan dau"
+Write-Host ("  Thu muc: " + $RepoRoot)
+Write-Host "  Lan dau can mang Internet, tai khoang vai GB, mat 10-30 phut."
+Write-Host "============================================================"
+
+# ---------------------------------------------------------------------------
+# 0. GPU
+# ---------------------------------------------------------------------------
+$hasNvidia = $false
+if (-not $CpuOnly) {
+    $smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+    if ($null -ne $smi) {
+        # Capture all output first: piping into Select-Object -First stops nvidia-smi early (exit -1).
+        $gpuNames = @(& $smi.Source --query-gpu=name --format=csv,noheader 2>$null)
+        if ($LASTEXITCODE -eq 0 -and $gpuNames.Count -gt 0 -and $gpuNames[0]) {
+            $hasNvidia = $true
+            Write-Ok ("Card NVIDIA: " + ([string]$gpuNames[0]).Trim() + ". Se cai ban GPU (OCR, OmniVoice).")
+        }
+    }
+}
+if (-not $hasNvidia) {
+    Write-Warn2 "Khong dung card NVIDIA. OCR chay bang CPU, khong cai OmniVoice (giong doc dung Gemini neu co khoa)."
+}
+
+# ---------------------------------------------------------------------------
+# 1. Node.js
+# ---------------------------------------------------------------------------
+$npmCmd = $null
+$systemNode = Get-Command node.exe -ErrorAction SilentlyContinue
+if ($null -ne $systemNode) {
+    $major = 0
+    $versionText = (& $systemNode.Source --version 2>$null)
+    if ($versionText -match "^v(\d+)\.") { $major = [int]$Matches[1] }
+    $systemNpm = Join-Path (Split-Path $systemNode.Source -Parent) "npm.cmd"
+    if ($major -ge $NodeMinMajor -and (Test-Path -LiteralPath $systemNpm)) {
+        $npmCmd = $systemNpm
+        Write-Ok ("Dung Node.js co san: " + $versionText)
+    }
+}
+if ($null -eq $npmCmd) {
+    $nodeExe = Join-Path $NodeDir "node.exe"
+    $nodeReady = (Test-Path -LiteralPath $nodeExe) -and ($state["node"] -eq $NodeVersion)
+    if (-not $nodeReady) {
+        New-Item -ItemType Directory -Force -Path $Downloads | Out-Null
+        $zipName = "node-v" + $NodeVersion + "-win-x64.zip"
+        $zipPath = Join-Path $Downloads $zipName
+        if (-not ((Test-Path -LiteralPath $zipPath) -and ((Get-Sha256 $zipPath) -eq $NodeSha256))) {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+            $url = "https://nodejs.org/dist/v" + $NodeVersion + "/" + $zipName
+            Write-Step ("Dang tai Node.js " + $NodeVersion)
+            Invoke-WebRequest -Uri $url -OutFile ($zipPath + ".part") -UseBasicParsing
+            $actual = Get-Sha256 ($zipPath + ".part")
+            if ($actual -ne $NodeSha256) {
+                Remove-Item -LiteralPath ($zipPath + ".part") -Force
+                Stop-Setup ("Checksum Node.js khong khop. Can " + $NodeSha256 + ", nhan " + $actual)
+            }
+            Move-Item -LiteralPath ($zipPath + ".part") -Destination $zipPath -Force
+        }
+        $extract = Join-Path $Downloads "node-extract"
+        if (Test-Path -LiteralPath $extract) { Remove-Item -LiteralPath $extract -Recurse -Force }
+        Expand-Archive -LiteralPath $zipPath -DestinationPath $extract -Force
+        if (Test-Path -LiteralPath $NodeDir) { Remove-Item -LiteralPath $NodeDir -Recurse -Force }
+        Move-Item -LiteralPath (Join-Path $extract ("node-v" + $NodeVersion + "-win-x64")) -Destination $NodeDir
+        Remove-Item -LiteralPath $extract -Recurse -Force
+        $state["node"] = $NodeVersion
+        Save-State
+        Write-Ok ("Da cai Node.js " + $NodeVersion + " vao " + $NodeDir)
+    } else {
+        Write-Ok ("Node.js portable da san sang: " + $NodeDir)
+    }
+    $npmCmd = Join-Path $NodeDir "npm.cmd"
+}
+$env:PATH = (Split-Path $npmCmd -Parent) + ";" + $env:PATH
+
+# ---------------------------------------------------------------------------
+# 2. Python + backend packages
+# ---------------------------------------------------------------------------
+$pyInputs = @(
+    "setup\bootstrap.ps1", "backend\requirements.txt", "requirements-ocr.txt",
+    "backend\requirements-omnivoice.txt", "requirements-onnx-gpu.txt"
+)
+$pyKey = (Get-InputHash $pyInputs) + "|gpu=" + $hasNvidia
+$bootstrap = Join-Path $PSScriptRoot "bootstrap.ps1"
+if ((Test-Path -LiteralPath $VenvPython) -and ($state["python"] -eq $pyKey)) {
+    Write-Ok "Python va thu vien da cai, bo qua."
+} else {
+    Write-Step "Cai Python va thu vien backend"
+    & $bootstrap -Extras @("ocr")
+    if ($LASTEXITCODE -ne 0) { Stop-Setup "Cai Python that bai." }
+    if ($hasNvidia) {
+        Write-Step ("Cai PyTorch " + $TorchVersion + " ban CUDA (khoang 3 GB)")
+        Invoke-Native $VenvPython @(
+            "-m", "pip", "--disable-pip-version-check", "install",
+            ("torch==" + $TorchVersion), ("torchaudio==" + $TorchVersion), "--index-url", $TorchIndexUrl
+        ) "Cai PyTorch CUDA"
+        Write-Step "Cai OmniVoice va ONNX Runtime GPU"
+        & $bootstrap -Extras @("ocr", "omnivoice", "onnx-gpu") -SkipFonts
+        if ($LASTEXITCODE -ne 0) { Stop-Setup "Cai goi GPU that bai." }
+    }
+    $state["python"] = $pyKey
+    Save-State
+}
+
+# ---------------------------------------------------------------------------
+# 3. Frontend packages
+# ---------------------------------------------------------------------------
+$npmKey = Get-InputHash @("package-lock.json")
+$vite = Join-Path $RepoRoot "node_modules\.bin\vite.cmd"
+if ((Test-Path -LiteralPath $vite) -and ($state["npm"] -eq $npmKey)) {
+    Write-Ok "Goi giao dien da cai, bo qua."
+} else {
+    Write-Step "Cai goi giao dien (npm ci)"
+    Push-Location $RepoRoot
+    & $npmCmd ci --no-audit --no-fund
+    $npmExit = $LASTEXITCODE
+    Pop-Location
+    if ($npmExit -ne 0) { Stop-Setup "npm ci that bai." }
+    $state["npm"] = $npmKey
+    Save-State
+}
+
+# ---------------------------------------------------------------------------
+# 4. FFmpeg
+# ---------------------------------------------------------------------------
+if ((Test-Path -LiteralPath (Join-Path $RepoRoot "tools\ffmpeg\ffmpeg.exe")) -and
+    (Test-Path -LiteralPath (Join-Path $RepoRoot "tools\ffmpeg\ffprobe.exe"))) {
+    Write-Ok "FFmpeg da co trong tools\ffmpeg."
+} else {
+    Write-Step "Cai FFmpeg vao tools\ffmpeg"
+    Invoke-Native $VenvPython @((Join-Path $RepoRoot "scripts\setup_ffmpeg.py")) "Cai FFmpeg"
+}
+
+# ---------------------------------------------------------------------------
+# 5. .env
+# ---------------------------------------------------------------------------
+Write-Host ""
+if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot ".env"))) {
+    Write-Host "============================================================" -ForegroundColor Yellow
+    Write-Host "  DA CAI XONG, CON THIEU FILE .env" -ForegroundColor Yellow
+    Write-Host "  File .env chua khoa bi mat nen khong co tren GitHub." -ForegroundColor Yellow
+    Write-Host "  Xin file .env tu quan tri vien, chep vao:" -ForegroundColor Yellow
+    Write-Host ("    " + (Join-Path $RepoRoot ".env")) -ForegroundColor Yellow
+    Write-Host "  roi bam dup lai setup-nozvi.bat (hoac start-nozvi.bat)." -ForegroundColor Yellow
+    Write-Host "============================================================" -ForegroundColor Yellow
+    exit 2
+}
+Write-Ok "Da co file .env. Cai dat hoan tat."
+exit 0

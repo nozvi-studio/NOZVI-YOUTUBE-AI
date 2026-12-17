@@ -18,6 +18,19 @@ Mẫu:
 
 ---
 
+## feat/one-click-setup
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-17
+- **Mục tiêu:** máy Windows mới chỉ cần clone, chép `.env` và bấm đúp một file là chạy được app.
+- **Đã xong:**
+  - `setup-nozvi.bat` gọi `setup\install.ps1`. Script này cài Node.js portable (ghim SHA-256, bỏ qua nếu máy đã có Node 22 trở lên), Python và thư viện qua `bootstrap.ps1`, gói giao diện bằng `npm ci`, FFmpeg và font. Máy có card NVIDIA thì cài thêm PyTorch CUDA 2.11.0, OmniVoice và ONNX Runtime GPU. Chạy lại thì bỏ qua phần đã cài, nhận biết thay đổi qua mã băm của các file requirements và `package-lock.json`.
+  - Thiếu `.env` thì báo rõ chỗ cần chép file, không khởi động app. Đủ thì mở `start-nozvi.bat`.
+  - `start-nozvi.bat` dùng Node.js portable nếu có, và chỉ sang `setup-nozvi.bat` khi máy chưa cài.
+  - `.gitattributes`: `.bat`, `.cmd`, `.ps1` luôn checkout với CRLF.
+  - `SETUP.md`: hướng dẫn cho người không gõ lệnh.
+- **Còn lại:** thử trên một máy Windows trắng thật.
+- **Phạm vi:** 2 script mới, `start-nozvi.bat`, `.gitattributes`, 3 tài liệu. Không đổi code app.
+- **Kiểm tra:** clone sạch nhánh này với `core.autocrlf=false` và ẩn Node.js của máy. Lần 1 cài Node portable, Python, thư viện, `npm ci`, FFmpeg, font trong khoảng 2 phút (pip có cache sẵn), dừng đúng ở thông báo thiếu `.env`. Lần 2 (đã sửa lỗi nhận card NVIDIA) cài PyTorch CUDA, OmniVoice, ONNX Runtime GPU, chạy được CUDA, bỏ qua phần đã cài, mất khoảng 4 phút. `start-nozvi.bat --check` qua đủ điều kiện với Node portable. Chưa thử trên máy Windows trắng thật.
+
 ## perf/render-video-loading
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-17
 - **Mục tiêu:** video thành phẩm mở, tua và tải về nhanh hơn.
