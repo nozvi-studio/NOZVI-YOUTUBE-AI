@@ -14,6 +14,29 @@ import {
   requestAuthorizedJson,
 } from "./httpClient.ts";
 
+const STREAM_URL_SAFETY_MARGIN_MS = 30_000;
+const streamUrlCache = new Map<string, { url: string; expiresAt: number }>();
+
+function streamCacheKey(taskId: string, marketId: string): string {
+  return `${taskId}:${marketId}`;
+}
+
+export function invalidateRenderedVideoStreamUrl(
+  taskId: string,
+  marketId?: string
+): void {
+  if (marketId) {
+    streamUrlCache.delete(streamCacheKey(taskId, marketId));
+    return;
+  }
+  const prefix = `${taskId}:`;
+  for (const key of streamUrlCache.keys()) {
+    if (key.startsWith(prefix)) {
+      streamUrlCache.delete(key);
+    }
+  }
+}
+
 export async function listRenderJobs(
   accessToken: string
 ): Promise<RenderJobsMapResponse> {
@@ -33,6 +56,7 @@ export async function startRenderJob(
   force?: boolean
 ): Promise<RenderJobSummary> {
   const query = force ? "?force=true" : "";
+  invalidateRenderedVideoStreamUrl(taskId, marketId);
   return requestAuthorizedJson<RenderJobSummary>(
     `/api/v1/render/tasks/${taskId}/markets/${marketId}${query}`,
     accessToken,
@@ -50,6 +74,7 @@ export async function startRenderBatchForTask(
   taskId: string,
   subtitleConfig?: RenderSubtitleConfig
 ): Promise<RenderJobsMapResponse> {
+  invalidateRenderedVideoStreamUrl(taskId);
   return requestAuthorizedJson<RenderJobsMapResponse>(
     `/api/v1/render/tasks/${taskId}/batch`,
     accessToken,
@@ -80,8 +105,16 @@ export async function fetchRenderedVideoStreamUrl(
   accessToken: string,
   taskId: string,
   marketId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: { forceRefresh?: boolean }
 ): Promise<string> {
+  const key = streamCacheKey(taskId, marketId);
+  if (!options?.forceRefresh) {
+    const cached = streamUrlCache.get(key);
+    if (cached && cached.expiresAt > Date.now() + STREAM_URL_SAFETY_MARGIN_MS) {
+      return cached.url;
+    }
+  }
   const res = await requestAuthorizedJson<{
     streamToken: string;
     expiresInSeconds: number;
@@ -92,7 +125,10 @@ export async function fetchRenderedVideoStreamUrl(
     "Không thể khởi tạo luồng phát video thành phẩm."
   );
   const qs = new URLSearchParams({ token: res.streamToken });
-  return `/api/v1/render/tasks/${encodeURIComponent(taskId)}/markets/${encodeURIComponent(marketId)}/stream?${qs.toString()}`;
+  const url = `/api/v1/render/tasks/${encodeURIComponent(taskId)}/markets/${encodeURIComponent(marketId)}/stream?${qs.toString()}`;
+  const ttlMs = Math.max(30, Number(res.expiresInSeconds) || 300) * 1000;
+  streamUrlCache.set(key, { url, expiresAt: Date.now() + ttlMs });
+  return url;
 }
 
 export async function fetchRenderedVideoBlob(
@@ -230,17 +266,16 @@ export async function downloadRenderedVideo(
   marketId: string,
   fallbackFileName?: string
 ): Promise<void> {
-  const { blob, fileName } = await fetchRenderedVideoBlob(
+  const streamUrl = await fetchRenderedVideoStreamUrl(
     accessToken,
     taskId,
     marketId
   );
-  const url = URL.createObjectURL(blob);
+  const separator = streamUrl.includes("?") ? "&" : "?";
   const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fallbackFileName || fileName;
+  anchor.href = `${streamUrl}${separator}download=1`;
+  anchor.download = fallbackFileName || "video-dubbed.mp4";
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -360,9 +361,15 @@ async def get_render_capabilities(
 ):
     """Report bundled fonts, 3-stem / deep clean sidecar and hardsub inpainting readiness."""
     sep3_configured = audio_separator_3stem.is_sep3_configured()
-    sep3_health = await audio_separator_3stem.probe_sep3_health() if sep3_configured else None
     inpaint_configured = video_inpaint.is_inpaint_configured()
-    inpaint_health = await video_inpaint.probe_inpaint_health() if inpaint_configured else None
+
+    async def _noop() -> None:
+        return None
+
+    sep3_health, inpaint_health = await asyncio.gather(
+        audio_separator_3stem.probe_sep3_health() if sep3_configured else _noop(),
+        video_inpaint.probe_inpaint_health() if inpaint_configured else _noop(),
+    )
     gpu_caps = hardware_policy.probe_gpu_capabilities()
     inpaint_engines = (inpaint_health or {}).get("engines") or {}
     return {
@@ -439,6 +446,9 @@ async def create_render_stream_token(ctx=Depends(_load_context)):
     path = Path(job.output_path) if job.output_path else video_renderer.resolve_render_output_path(task, market)
     if not path.is_file():
         raise HTTPException(404, "Không tìm thấy tệp video thành phẩm trên ổ đĩa.")
+    if not job.output_path:
+        job.output_path = str(path)
+        await db.commit()
     token = _create_stream_token(task.id, market.id)
     return {
         "streamToken": token,
@@ -451,28 +461,28 @@ async def stream_rendered_video(
     task_id: UUID,
     market_id: UUID,
     token: str = Query(..., min_length=16),
+    download: bool = Query(False),
     db: AsyncSession = Depends(get_local_db),
-    cloud_db: AsyncSession = Depends(get_db),
 ):
-    """Stream a rendered MP4 with HTTP Range (206) support using a short-lived signed token."""
+    """Stream a rendered MP4 with HTTP Range (206) support using a short-lived signed token.
+
+    Reads only from local DB (no cloud round-trip per Range chunk) so playback and seeking stay instant.
+    """
     if not _verify_stream_token(token, task_id, market_id):
         raise HTTPException(401, "Liên kết phát video đã hết hạn hoặc không hợp lệ.")
-    task = await db.get(DubTask, task_id)
-    market = await cloud_db.get(Market, market_id)
-    if not task or not market:
-        raise HTTPException(404, "Không tìm thấy video hoặc thị trường.")
-    job = await db.get(RenderJob, (task.id, market.id))
-    if job is None or job.state != "ready":
+    job = await db.get(RenderJob, (task_id, market_id))
+    if job is None or job.state != "ready" or not job.output_path:
         raise HTTPException(404, "Video thành phẩm chưa sẵn sàng.")
-    path = Path(job.output_path) if job.output_path else video_renderer.resolve_render_output_path(task, market)
+    path = Path(job.output_path)
     if not path.is_file():
         raise HTTPException(404, "Không tìm thấy tệp video thành phẩm trên ổ đĩa.")
     return FileResponse(
         path,
         media_type="video/mp4",
+        filename=path.name if download else None,
         headers={
             "Accept-Ranges": "bytes",
-            "Cache-Control": "private, max-age=60",
+            "Cache-Control": f"private, max-age={_STREAM_TOKEN_TTL_SECONDS}",
         },
     )
 
