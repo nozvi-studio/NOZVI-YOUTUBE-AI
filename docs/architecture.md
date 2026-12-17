@@ -1,0 +1,81 @@
+# Kiến trúc
+
+Bản đồ để tìm đúng chỗ. Chi tiết xử lý từng bước: [nozvi-pipeline.md](nozvi-pipeline.md). Lý do chọn: [decisions.md](decisions.md).
+
+## Tổng quan
+
+```mermaid
+flowchart LR
+    FE["React :5173"] -->|REST, SSE, TUS| API["FastAPI :8000"]
+    API --> LDB[("SQLite<br/>data/.nozvi_local.db")]
+    WK["Media worker"] --> LDB
+    WK -->|tiến độ| API
+    API --> SB[("Supabase<br/>tài khoản, thị trường, log")]
+    WK --> SB
+    WK --> FS["data/&lt;video&gt;/"]
+    API --> FS
+    WK -.-> OV["OmniVoice :8880"]
+    WK -.-> SEP["Tách âm 3 lớp :8882"]
+    WK -.-> INP["Xóa chữ AI :8883"]
+```
+
+Ví dụ: API là quầy nhận đơn, worker là bếp. Quầy ghi đơn vào sổ (SQLite), bếp lấy đơn ra làm và báo tiến độ về quầy.
+
+- API và worker là hai tiến trình riêng, phải dùng chung `MEDIA_DATA_DIR`.
+- Nét đứt là server GPU tùy chọn, nằm trong `scripts/`.
+
+## Dữ liệu nằm ở đâu
+
+| Nơi | Nội dung |
+| --- | --- |
+| SQLite trên máy | `dub_batches`, `dub_tasks`, `dub_task_chunks`, `narrations`, `render_jobs` |
+| Supabase | `profiles`, `user_drive_credentials`, `markets`, `market_global_config`, glossary, `api_usage_logs`, `transvoice_event_logs`, `worker_machines`, `job_runs` |
+| `data/<video>/` | `<video>.mp4`, `<video>.srt`, `<video>.<MARKET>.srt`, `.mp3`, `.mp4` |
+| `data/.narration`, `.translation-cache`, `.models`, `.voices` | Cache, model và giọng mẫu |
+
+`LOCAL_STATE_MODE=postgres` đưa cả nhóm đầu lên Postgres.
+
+## Backend: `backend/app`
+
+Tầng trên được gọi tầng dưới, không ngược lại:
+`main` > `api`, `worker` > `modules` > `shared` > `schemas` > `models` > `core`
+
+| Module | Việc |
+| --- | --- |
+| `pipeline` | Batch, task, tải file, quét `data/`, log, theo dõi |
+| `asr`, `ocr` | Bước 1: nghe lời thoại, đọc chữ trên hình |
+| `speakers` | Tách người nói, vai nam/nữ, câu cao trào. `sidecar/` chạy ở tiến trình con |
+| `translation` | Bước 2: dịch, glossary, cache theo lô, so sánh SRT |
+| `narration`, `tts` | Bước 3: duyệt lời đọc và tổng hợp, các engine giọng và kiểm tra chất lượng |
+| `render` | Bước 4: tách nhạc nền, trộn âm, phụ đề, mã hóa |
+| `markets` | Thị trường, giọng mẫu, cấu hình chung, chi phí |
+| `drive`, `research` | Google Drive, YouTube |
+| `auth`, `storage`, `system` | Tài khoản, dọn ổ đĩa, health và máy worker |
+
+- `api/v1/router.py` gom các router. `worker/runner.py` là vòng lặp nhận việc, `worker/stages/` là từng chặng của bước 1.
+- `shared/resource_lanes.py` chia lượt GPU, CPU, bộ mã hóa và mạng.
+- `video_renderer.py`, `drive_client.py`, `tts_engines.py`, `srt_translator.py`, `ocr_hardsub.py`, `narration.py` re-export tên từ các file cùng module. Tìm code thật ở file cạnh nó.
+
+## Frontend: `src/client`
+
+| Thư mục | Nội dung |
+| --- | --- |
+| `features/<tên>/` | `auth`, `research`, `transvoice` (4 bước), `markets`, `logs`, `settings`. Mỗi nơi có `components/`, `hooks/`, `services/` khi cần |
+| `services/`, `types/` | Gọi API và kiểu dữ liệu dùng chung |
+| `contexts/` | Đăng nhập, upload và trạng thái realtime |
+| `components/` | Layout và thành phần dùng chung |
+
+Tất cả realtime dùng **một** kết nối SSE trong `TransVoiceUploadContext`. Không mở thêm kết nối hay polling riêng.
+
+## Muốn sửa gì thì tới đâu
+
+| Muốn | Bắt đầu từ |
+| --- | --- |
+| Thêm trường vào API | `schemas/`, router của module, `src/client/types/`, `services/`, rồi cập nhật snapshot OpenAPI |
+| Thêm cột cho task, narration, render | `models/`, migration mới, `core/local_db.py` |
+| Thêm nhà cung cấp dịch | `translation/translation_providers.py` |
+| Thêm engine giọng | `tts/`, `narration/narration_render.py`, `markets/` |
+| Đổi cách nhận diện phụ đề | `ocr/ocr_quality.py`, `ocr/ocr_roi_detect.py` |
+| Đổi bộ lọc hoặc mã hóa video | `render/render_filters.py`, `render/render_encoders.py` |
+| Thêm biến cấu hình | `core/config_defaults.py`, `core/config.py`, `.env.example` |
+| Đổi bảng danh sách video | `VideoListShared.tsx`, ảnh hưởng cả 4 bước |

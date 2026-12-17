@@ -1,8 +1,6 @@
 .superpowers/
 .agent/
 .agents/
-docs/*
-!docs/nozvi-pipeline.md
 node_modules/
 __pycache__/
 *.py[cod]
@@ -34,8 +32,12 @@ backend/assets/fonts/*.otf
 .import_linter_cache/
 .grimp_cache/
 
-# Claude Code local state (agent worktrees)
-.claude/
+# Claude Code: share project settings, ignore local state
+.claude/*
+!.claude/settings.json
+
+# GitNexus local index
+.gitnexus/
 
 # Local tooling
 .token-ledger/
