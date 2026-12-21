@@ -255,6 +255,7 @@ export function MarketsWorkspace() {
       {/* Market List */}
       <MarketList
         markets={markets}
+        setMarkets={setMarkets}
         isLoading={isLoading}
         setCurrentPage={setCurrentPage}
         setPreviewMarket={setPreviewMarket}
@@ -267,7 +268,21 @@ export function MarketsWorkspace() {
         openEditModal={openEditModal}
         handleToggleActive={handleToggleActive}
         handleUseInTransVoice={handleUseInTransVoice}
-        sharedProviderLabel={sharedProviderLabel}
+        globalConfig={globalConfig}
+        draftTtsProvider={draftTtsProvider}
+        editingMarket={editingMarket}
+        setEditingMarket={setEditingMarket}
+        formState={formState}
+        setFormState={setFormState}
+        formError={formError}
+        isSubmitting={isSubmitting}
+        showFormPromptPreview={showFormPromptPreview}
+        setShowFormPromptPreview={setShowFormPromptPreview}
+        closeModal={closeModal}
+        formBudgetPreview={formBudgetPreview}
+        formPromptPreview={formPromptPreview}
+        handleSubmitForm={handleSubmitForm}
+        activeModelName={activeModelName}
       />
 
       {/* Create / Edit Modal */}

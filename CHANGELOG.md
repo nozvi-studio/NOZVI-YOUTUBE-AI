@@ -18,6 +18,14 @@ Mẫu:
 
 ---
 
+## feat/market-form-redesign
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
+- **Mục tiêu:** làm lại biểu mẫu và danh sách trang Thị trường.
+- **Đã xong:** biểu mẫu sửa thị trường làm lại; danh sách nhận trạng thái biểu mẫu; ngưỡng cao trào và mức tăng âm lượng đổi sang thanh kéo có hiện giá trị; bỏ ô tải giọng mẫu cao trào (người dùng xác nhận không cần).
+- **Còn lại:** chưa thử trên trình duyệt. Phần `variant="climax"` trong `VoiceSampleEditor.tsx` và API tải giọng mẫu cao trào không còn chỗ dùng trên giao diện, có thể dọn sau.
+- **Phạm vi:** 5 file trong `src/client/features/markets`. Không đổi backend, API hay DB.
+- **Kiểm tra:** `npm run build` đạt; `uiCopyGuardrail`, `router`, `roadmapV15Refactor`: 9 đạt. Toàn bộ trước merge: backend 470 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
+
 ## feat/natural-pacing
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
 - **Mục tiêu:** giọng đọc tự nhiên hơn: chỉ tăng tốc câu thật sự quá dài.

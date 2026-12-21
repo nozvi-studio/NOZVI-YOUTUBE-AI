@@ -56,11 +56,18 @@ export function useMarketFormActions(
   };
 
   const openEditModal = (market: Market) => {
+    if (editingMarket?.id === market.id) {
+      if (isSubmitting) return;
+      setEditingMarket(null);
+      setFormError("");
+      setShowFormPromptPreview(false);
+      return;
+    }
+    setIsModalOpen(false);
     setEditingMarket(market);
     setFormState(marketToForm(market));
     setFormError("");
     setShowFormPromptPreview(false);
-    setIsModalOpen(true);
   };
 
   const closeModal = () => {
