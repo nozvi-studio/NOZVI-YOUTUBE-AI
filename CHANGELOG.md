@@ -18,6 +18,17 @@ Mẫu:
 
 ---
 
+## fix/setup-model-download
+- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-21
+- **Mục tiêu:** máy mới cài bằng setup có sẵn đúng model giọng đọc, thiếu model thì báo rõ cách sửa.
+- **Đã xong:**
+  - `scripts/fetch_models.py`: tải model OmniVoice (`k2-fsa/OmniVoice`, phiên bản `3fc979d`) vào `models/omnivoice`, kiểm SHA-256 3 file lớn, khớp bản đang chạy tốt trên máy dev. Có `--check` để chỉ kiểm.
+  - `install.ps1`: máy có card NVIDIA tải model sau bước cài OmniVoice, bỏ qua khi đã có. Kiểm tra mạng thêm `huggingface.co`, ổ đĩa thêm 4 GB.
+  - Server OmniVoice: `OMNIVOICE_MODEL_ID` dạng đường dẫn mà không có thư mục thì ghi một dòng hướng dẫn và thoát, thay vì lỗi `HFValidationError`.
+- **Còn lại:** thử trên máy mới. Tải sẵn model tách 3 lớp sau khi `fix/sep3-long-video` vào `dev`. Chưa giải thích được thông báo "Không nhận được âm thanh cho câu đã chọn" trên máy mới.
+- **Phạm vi:** 1 script mới, sửa `omnivoice_server.py`, `install.ps1`, 2 file test mới, `SETUP.md`, `.env.example`, 3 tài liệu. Không đổi API, DB hay code app chính.
+- **Kiểm tra:** xem mục của nhánh trong `docs/STATUS.md` và báo cáo cuối.
+
 ## feat/single-window-launcher
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-17
 - **Mục tiêu:** mở app bằng một cửa sổ, và cài đặt dừng sớm khi máy thiếu điều kiện.

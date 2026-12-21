@@ -52,6 +52,8 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
+| Setup tải sẵn model OmniVoice vào `models/omnivoice`, ghim phiên bản `3fc979d` và kiểm SHA-256 | Máy mới không có model, server dừng ngay khi mở app. Tải khi dùng lần đầu thì dễ lỗi mạng và có thể nhận bản khác bản đã thử | `fix/setup-model-download` |
+| `OMNIVOICE_MODEL_ID` dạng đường dẫn cục bộ mà không có thì server báo lỗi rõ, không coi là tên kho | Trước đây chuỗi `./models/omnivoice` bị gửi lên HuggingFace như tên kho, báo lỗi không liên quan | `fix/setup-model-download` |
 | Giữ `onnxruntime-gpu==1.26.0` | Từ 1.28 cần CUDA 13 | `refactor-modular` |
 | Kiểm tra CUDA bằng `cuda_ready()`, không dùng `get_available_providers()` | Hàm có sẵn báo có CUDA ngay cả khi thực tế chạy bằng CPU | `refactor-modular` |
 | MDX chạy batch 1 | Cùng tốc độ, VRAM 2,8 GB thay vì 9,2 GB | `refactor-modular` |

@@ -7,7 +7,8 @@
     1. Node.js: uses Node >= 22 from PATH, otherwise downloads a pinned portable build into
        .runtime\node (SHA-256 verified).
     2. Python: setup\bootstrap.ps1 (isolated CPython, .venv, backend + OCR requirements, fonts).
-       With an NVIDIA GPU it also installs CUDA PyTorch, OmniVoice and the GPU ONNX Runtime.
+       With an NVIDIA GPU it also installs CUDA PyTorch, OmniVoice, the GPU ONNX Runtime
+       and the pinned OmniVoice voice model (models\omnivoice, checked with SHA-256).
     3. Frontend packages: npm ci from package-lock.json.
     4. FFmpeg: scripts\setup_ffmpeg.py into tools\ffmpeg.
     5. Checks that .env exists (it holds secrets and is never in git).
@@ -36,6 +37,8 @@ $MinNvidiaDriver = [System.Version]"570.65"
 $MinFreeGbFresh = 20
 $MinFreeGbFreshCpu = 10
 $MinFreeGbUpdate = 5
+# OmniVoice voice model (pinned in scripts\fetch_models.py), about 3.3 GB on disk.
+$MinFreeGbOmniModel = 4
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $RuntimeRoot = Join-Path $RepoRoot ".runtime"
@@ -132,11 +135,16 @@ $needNode = (-not $hasSystemNode) -and -not ((Test-Path -LiteralPath (Join-Path 
 $hasFfmpeg = (Test-Path -LiteralPath (Join-Path $RepoRoot "tools\ffmpeg\ffmpeg.exe")) -or
     ($null -ne (Get-Command ffmpeg -ErrorAction SilentlyContinue))
 $needFfmpeg = -not $hasFfmpeg
+# OmniVoice voice model: only GPU installs run OmniVoice. The key changes when the pin changes.
+$modelsKey = Get-InputHash @("scripts\fetch_models.py")
+$hasOmniModel = Test-Path -LiteralPath (Join-Path $RepoRoot "models\omnivoice\config.json")
+$needModels = $hasNvidia -and -not ($hasOmniModel -and ($state["models"] -eq $modelsKey))
 
 # Disk space.
 $requiredGb = 0
 if ($needPython -and -not $venvExists) { $requiredGb = if ($hasNvidia) { $MinFreeGbFresh } else { $MinFreeGbFreshCpu } }
 elseif ($needPython -or $needNpm -or $needNode -or $needFfmpeg) { $requiredGb = $MinFreeGbUpdate }
+if ($needModels -and -not $hasOmniModel) { $requiredGb += $MinFreeGbOmniModel }
 if ($requiredGb -gt 0) {
     $drive = Get-PSDrive -Name ($RepoRoot.Substring(0, 1))
     $freeGb = [math]::Floor($drive.Free / 1GB)
@@ -155,6 +163,7 @@ if ($needPython) {
 }
 if ($needNpm) { $hosts.Add("https://registry.npmjs.org/") }
 if ($needFfmpeg) { $hosts.Add("https://www.gyan.dev/ffmpeg/builds/") }
+if ($needModels) { $hosts.Add("https://huggingface.co/") }
 if ($hosts.Count -gt 0) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $unreachable = @()
@@ -248,6 +257,20 @@ if ((Test-Path -LiteralPath $VenvPython) -and ($state["python"] -eq $pyKey)) {
     }
     $state["python"] = $pyKey
     Save-State
+}
+
+# ---------------------------------------------------------------------------
+# 2b. OmniVoice voice model ($needModels is computed in the pre-install checks)
+# ---------------------------------------------------------------------------
+if ($hasNvidia) {
+    if (-not $needModels) {
+        Write-Ok "Model giong doc OmniVoice da co, bo qua."
+    } else {
+        Write-Step "Tai model giong doc OmniVoice (khoang 3,3 GB) va kiem tra ma SHA-256"
+        Invoke-Native $VenvPython @((Join-Path $RepoRoot "scripts\fetch_models.py"), "omnivoice") "Tai model OmniVoice"
+        $state["models"] = $modelsKey
+        Save-State
+    }
 }
 
 # ---------------------------------------------------------------------------
