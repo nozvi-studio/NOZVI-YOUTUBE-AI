@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-18**, nhánh `fix/sep3-long-video` (tách từ `dev`).
+Cập nhật: **2026-12-21**, nhánh `fix/sep3-long-video` (đã gộp `dev` sau `fix/setup-model-download`).
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -59,6 +59,8 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 - Tách 3 lớp giữ lượt GPU suốt quá trình (khoảng 40 giây cho mỗi phút video), giọng đọc phải chờ. Sidecar ở máy khác vẫn dùng đường tải lên cũ, chưa chia đoạn phía backend.
 - Lần đầu chạy, sidecar tải model RoFormer (610 MB) và, nếu bật làm sạch sâu, PANNs (320 MB). Mỗi giai đoạn được tính riêng, nhưng một lần tải lâu hơn `AUDIO_SEP3_TIMEOUT_SECONDS` (mặc định 900 giây) vẫn bị hủy và render dùng 2 lớp.
 - Hủy render thì việc tách 3 lớp dừng ở lần hỏi tiến độ kế tiếp, sidecar dừng trước đoạn kế tiếp (tối đa khoảng 3 phút).
+- Setup chỉ tải sẵn model OmniVoice. Faster-Whisper, phân biệt người nói và model tách 3 lớp vẫn tải khi dùng lần đầu.
+- Máy mới (2026-12-21) từng báo "Không nhận được âm thanh cho câu đã chọn" khi tạo giọng. Nguyên nhân tìm được là server OmniVoice dừng vì thiếu model, nhưng lỗi đó lẽ ra phải báo "Không thể kết nối máy chủ OmniVoice". Chưa tái hiện được đúng thông báo trên. Cần xem `logs\worker.log` của máy đó.
 - Kiểm tra ngôn ngữ bản dịch chỉ dựa vào chữ viết. Với ngôn ngữ chữ Latin (Anh, Tây Ban Nha, Indonesia...), nó bắt được lô bị dịch sang tiếng Việt nhưng không phân biệt được hai ngôn ngữ Latin với nhau. Tiếng Nhật cần chữ kana, câu chỉ có chữ Hán được tính là sai.
 - Video đã dịch trước 2026-12-17 có thể lẫn lô sai ngôn ngữ. TT122421 (KR) có 8 lô tiếng Việt và 1 lô còn nguyên tiếng Trung (câu 3351-3400), cần dịch lại, lồng tiếng và render lại.
 - Khung che chữ gốc lấy theo vùng phụ đề của từng video. "Cách đáy" và "Cao vùng che" trong Cài đặt chỉ áp dụng cho video không có vùng (chạy ASR, video dưới 60 giây, hoặc không tự dò được). Vùng có cạnh dưới cao hơn 40% tính từ đáy thì không dùng được, render quay về Cài đặt.

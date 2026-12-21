@@ -28,9 +28,20 @@ Mẫu:
   - PANNs tải model bằng Python, không cần `wget`. Bỏ biến model Demucs không dùng tới.
   - Sau review: hủy render thì hủy luôn việc tách và trả GPU. Thời gian xếp hàng và các giai đoạn trước đoạn đầu (tải model, tách WAV) không bị tính là đứng yên. Sidecar dọn thư mục tạm của tiến trình bị tắt ngang khi khởi động.
   - `requirements-sep3.txt` ghim PyTorch 2.11 cu128, torchvision 0.26, audio-separator 0.49.1, audioread, onnxruntime-gpu 1.26. `install.ps1 -Sep3` cài vào `.venv-gpu-audio`.
-- **Còn lại:** người dùng nghe duyệt chỗ ghép và render thử TT142422 bằng 3 lớp trong app. Chưa chạy `install.ps1 -Sep3` trọn vẹn trên máy trắng.
+- **Còn lại:** người dùng nghe duyệt chỗ ghép và render thử TT142422 bằng 3 lớp trong app. Chưa chạy `install.ps1 -Sep3` trọn vẹn trên máy trắng. Tải sẵn model RoFormer và PANNs khi cài `-Sep3`. Đã gộp `dev` (2026-12-21), chưa merge vào `dev`.
 - **Phạm vi:** 2 file mới (`scripts/sep3_chunking.py`, `src/client/utils/sep3Status.ts`), sửa sidecar, client tách âm, router render, 2 file giao diện, kiểu dữ liệu, cài đặt (`requirements-sep3.txt`, `install.ps1`, `.gitignore`, `.env.example`, `SETUP.md`), 4 file test, 4 tài liệu. Có thêm trường API `sep3AiReady`, không đổi DB, không có migration.
 - **Kiểm tra:** `backend/tests/modules/render` và `backend/tests/contracts` 91 đạt (gồm `test_sep3_sidecar.py` 18 đạt), `lint-imports` đạt, `sep3Status.test.js` và `uiCopyGuardrail.test.js` 8 đạt, `tsc` 0 lỗi. Cài lại `.venv-gpu-audio` từ đầu: 165 giây, CUDA dùng được, `pip check` sạch. Chạy thật TT142422 (88 phút): 18 đoạn, 3657 giây, RAM 4,6 GB (cấp phát 7,9 GB), VRAM 4,7 GB, 3 file đầu ra dài đúng bằng nguồn. Nhạc nền ở 15/17 chỗ ghép nhảy âm lượng giống hệt bản 2 lớp không có ghép. Chỗ 4 và 5 cần nghe.
+
+## fix/setup-model-download
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
+- **Mục tiêu:** máy mới cài bằng setup có sẵn đúng model giọng đọc, thiếu model thì báo rõ cách sửa.
+- **Đã xong:**
+  - `scripts/fetch_models.py`: tải model OmniVoice (`k2-fsa/OmniVoice`, phiên bản `3fc979d`) vào `models/omnivoice`, kiểm SHA-256 3 file lớn, khớp bản đang chạy tốt trên máy dev. Có `--check` để chỉ kiểm.
+  - `install.ps1`: máy có card NVIDIA tải model sau bước cài OmniVoice, bỏ qua khi đã có. Kiểm tra mạng thêm `huggingface.co`, ổ đĩa thêm 4 GB.
+  - Server OmniVoice: `OMNIVOICE_MODEL_ID` dạng đường dẫn mà không có thư mục thì ghi một dòng hướng dẫn và thoát, thay vì lỗi `HFValidationError`.
+- **Còn lại:** thử trên máy mới. Tải sẵn model tách 3 lớp sau khi `fix/sep3-long-video` vào `dev`. Chưa giải thích được thông báo "Không nhận được âm thanh cho câu đã chọn" trên máy mới.
+- **Phạm vi:** 1 script mới, sửa `omnivoice_server.py`, `install.ps1`, 2 file test mới, `SETUP.md`, `.env.example`, 3 tài liệu. Không đổi API, DB hay code app chính.
+- **Kiểm tra:** `backend/tests/scripts` 19 đạt. Server với đường dẫn model thiếu: in dòng hướng dẫn, thoát mã 1. Tải thật model vào thư mục tạm: 717 giây, mã băm khớp, server nạp bản đó và tạo được 2 câu thử. Toàn bộ trước merge: backend 422 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
 
 ## feat/single-window-launcher
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-17

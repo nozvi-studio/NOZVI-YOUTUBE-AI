@@ -52,6 +52,8 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
+| Setup tải sẵn model OmniVoice vào `models/omnivoice`, ghim phiên bản `3fc979d` và kiểm SHA-256 | Máy mới không có model, server dừng ngay khi mở app. Tải khi dùng lần đầu thì dễ lỗi mạng và có thể nhận bản khác bản đã thử | `fix/setup-model-download` |
+| `OMNIVOICE_MODEL_ID` dạng đường dẫn cục bộ mà không có thì server báo lỗi rõ, không coi là tên kho | Trước đây chuỗi `./models/omnivoice` bị gửi lên HuggingFace như tên kho, báo lỗi không liên quan | `fix/setup-model-download` |
 | Tách 3 lớp thiếu AI gỡ lời thoại thì sidecar từ chối (`ai_unavailable`), render dùng cách 2 lớp | Bộ lọc không gỡ được lời thoại gốc, giọng cũ lẫn vào giọng lồng tiếng. Cách 2 lớp vẫn gỡ được | `fix/sep3-long-video` |
 | Tách nhạc với tiếng động bằng bộ lọc hài âm / xung, không dùng model | Không có model sẵn nào tách thoại, nhạc, tiếng động. Demucs chỉ tách trống, bass, giọng, phần còn lại | `fix/sep3-long-video` |
 | Sidecar tách theo đoạn 300 giây, chồng 2 giây, ghép crossfade | Cả bài trong RAM cần khoảng 0,56 GB mỗi phút. Đoạn 600 giây vẫn cấp phát 10,5 GB, đoạn 300 giây còn 7,9 GB | `fix/sep3-long-video` |

@@ -32,7 +32,7 @@ Nếu quên bước này, bước 3 vẫn cài xong mọi thứ. Cuối cùng n�
 ## Bước 3: Bấm đúp `setup-nozvi.bat`
 
 - Trước khi tải, script kiểm tra ổ đĩa còn đủ chỗ (20 GB cho lần đầu với card NVIDIA, 10 GB nếu không có card), có kết nối tới các trang cần tải, và driver NVIDIA đủ mới (từ 570.65). Thiếu điều kiện nào thì dừng ngay và báo cách xử lý. Driver cũ thì vẫn cài, nhưng cài bản CPU.
-- Lần đầu mất khoảng 10 đến 30 phút, tùy tốc độ mạng. Máy có card NVIDIA tải thêm khoảng 3 GB.
+- Lần đầu mất khoảng 10 đến 30 phút, tùy tốc độ mạng. Máy có card NVIDIA tải thêm khoảng 3 GB thư viện và 3,3 GB model giọng đọc OmniVoice.
 - Cài xong, app tự khởi động trong **một cửa sổ** tên "NOZVI Studio", và trình duyệt tự mở `http://localhost:5173`.
 
 Nếu Windows hiện cảnh báo "Windows protected your PC", bấm **More info** rồi **Run anyway**. Cảnh báo này xuất hiện vì file tải từ Internet về.
@@ -48,7 +48,7 @@ Nếu Windows hiện cảnh báo "Windows protected your PC", bấm **More info*
 
 Nếu một phần của app dừng giữa chừng, cửa sổ chính báo tên phần đó và in vài dòng cuối của log.
 
-Lần đầu xử lý video, app tải thêm các model (nhận dạng giọng nói, giọng đọc, phân biệt người nói), nên bước đầu tiên sẽ chậm hơn các lần sau.
+Model giọng đọc OmniVoice được tải sẵn khi cài. Lần đầu xử lý video, app tải thêm các model còn lại (nhận dạng giọng nói, phân biệt người nói), nên bước đầu tiên sẽ chậm hơn các lần sau.
 
 ## Bước cài đặt làm những gì
 
@@ -62,6 +62,7 @@ Mọi thứ được cài **bên trong thư mục dự án**. Máy không bị c
 | Gói giao diện | `node_modules` | Cài đúng phiên bản theo `package-lock.json` |
 | FFmpeg | `tools\ffmpeg` | Lấy từ máy nếu đã có, nếu không thì tải về và kiểm tra mã SHA-256 |
 | Font phụ đề | `backend\assets\fonts` | Có kiểm tra mã SHA-256 |
+| Model giọng đọc OmniVoice | `models\omnivoice` | Chỉ máy có card NVIDIA. Đúng phiên bản đã thử, có kiểm tra mã SHA-256 |
 
 Bước cài đặt không đọc hay sửa `.env`, không đụng tới cơ sở dữ liệu, không chạy migration.
 
@@ -95,6 +96,8 @@ Có dòng này, `start-nozvi.bat` tự bật phần tách 3 lớp cùng với ap
 | `Checksum ... khong khop` | File tải về bị hỏng hoặc bị chặn. Kiểm tra mạng hoặc phần mềm diệt virus, rồi chạy lại |
 | Lỗi khi tải (timeout, không kết nối được) | Kiểm tra mạng rồi chạy lại. Phần đã tải xong được giữ lại |
 | `ONNX Runtime chua chay duoc tren CUDA` | Cập nhật driver NVIDIA bản mới. App vẫn chạy, nhưng đọc chữ dùng CPU |
+| `Khong tim thay thu muc model OmniVoice` (trong log OmniVoice) | Thiếu model giọng đọc. Bấm đúp lại `setup-nozvi.bat` để tải. Nếu máy không có card NVIDIA, xóa dòng `OMNIVOICE_MODEL_ID` trong `.env` |
+| `Model omnivoice tai ve khong khop ma kiem tra` | File tải về bị hỏng. Chạy lại `setup-nozvi.bat`, phần đã đúng được giữ lại |
 | App mở nhưng không đăng nhập được | File `.env` sai hoặc đã cũ. Xin lại bản mới từ quản trị viên |
 | Cửa sổ ghi `dang chay san (khong do cua so nay quan ly)` | Một bản app khác đang chạy và giữ cổng đó. Cửa sổ này không tắt được bản kia. Tắt bản kia (hoặc khởi động lại máy) rồi mở lại |
 
