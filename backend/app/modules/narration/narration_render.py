@@ -169,13 +169,23 @@ async def render(
                 voice_ids: dict[str, str] = {}
                 if client is not None and effective_url:
                     for role, ref_path in resolved_refs.items():
-                        voice_ids[role] = await tts_omnivoice.register_omnivoice_voice(
-                            client=client,
-                            api_url=effective_url,
-                            api_key=effective_key,
-                            ref_audio_path=ref_path,
-                            ref_text=(ref_text_cfg.get(role) or "").strip(),
-                        )
+                        # Without a voice_id the server would read every cue in a random
+                        # voice (and the cue cache would keep it), so a failed registration
+                        # stops the render.
+                        try:
+                            voice_ids[role] = await tts_omnivoice.register_omnivoice_voice(
+                                client=client,
+                                api_url=effective_url,
+                                api_key=effective_key,
+                                ref_audio_path=ref_path,
+                                ref_text=(ref_text_cfg.get(role) or "").strip(),
+                            )
+                        except tts_common.TtsEngineError as err:
+                            raise ReviewError(str(err)) from err
+                        if not voice_ids[role]:
+                            raise ReviewError(
+                                "Không nạp được giọng mẫu lên máy chủ OmniVoice. Vui lòng thử lại."
+                            )
 
                 # Pre-compute effective slot window for each spoken cue (harmonized with Step 2 slot budget)
                 market_max_atempo = tts_qc.resolve_max_natural_atempo(

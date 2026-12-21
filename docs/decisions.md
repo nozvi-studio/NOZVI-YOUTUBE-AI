@@ -43,6 +43,8 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 | Bỏ chú thích trong ngoặc, nốt nhạc và dấu kéo dài `ー` trước khi đọc | Không phải lời nói. Với giọng nhân bản, OmniVoice trả 0 byte cho các dòng này và cả video bị dừng | `fix/narration-empty-audio` |
 | Câu không có âm thanh sau khi thử lại thì để im lặng và gắn cảnh báo, không dừng cả video | Seed cố định theo giọng nên thử lại vẫn lỗi y nguyên. Một câu không được làm hỏng cả nghìn câu | `fix/narration-empty-audio` |
 | Báo cáo cảnh báo giọng đọc được giữ lại khi dọn bộ nhớ đệm sau khi render | Trước đây bị xóa cùng bộ nhớ đệm nên màn hình duyệt không thấy cảnh báo nào | `fix/narration-empty-audio` |
+| Không nạp được giọng mẫu thì dừng tạo giọng, máy chủ đang khởi động thì chờ tối đa 180 giây | Trước đây lỗi bị bỏ qua: video 5.168 câu được đọc bằng giọng ngẫu nhiên, 2.249 câu bị kiểm tra chất lượng đánh dấu và tạo lại từng câu, chậm gấp nhiều lần | `fix/omnivoice-voice-ready` |
+| Thêm số phiên bản vào khóa bộ nhớ đệm từng câu (`v2`) | Bỏ âm thanh có thể đã tạo bằng giọng sai ở bản cũ. Video đang dở phải tạo giọng lại một lần | `fix/omnivoice-voice-ready` |
 | Dịch theo chuỗi nhà cung cấp có dự phòng | Một dịch vụ lỗi không làm hỏng cả video | `feat-phase1-backend` |
 | Ghi rõ ngôn ngữ đích trong mọi câu gửi mô hình và kiểm tra chữ viết của từng lô | Lời nhắc viết bằng tiếng Việt, mô hình đôi khi trả cả lô bằng tiếng Việt. Lô sai lọt thẳng tới lồng tiếng và video | `fix/translation-target-language` |
 | Lô sai ngôn ngữ chỉ dịch lại một lần rồi báo lỗi | Tránh tốn tiền lặp vô hạn. Các lô đúng đã vào cache nên chạy lại rẻ | `fix/translation-target-language` |

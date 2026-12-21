@@ -8,6 +8,7 @@ from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager, nullcontext
 import logging
 from pathlib import Path
+import time
 from typing import Any
 
 import httpx
@@ -21,6 +22,10 @@ from backend.app.modules.tts.tts_omnivoice_local import _LOCAL_OMNIVOICE
 logger = logging.getLogger(__name__)
 
 GpuSlot = Callable[[], AbstractAsyncContextManager[Any]]
+
+# How long a render waits for a starting OmniVoice server (model load) before giving up.
+OMNIVOICE_READY_TIMEOUT_S = 180.0
+_OMNIVOICE_NOT_READY_STATUSES = frozenset({502, 503, 504})
 
 
 async def synthesize_omnivoice_remote_pcm(
@@ -108,8 +113,16 @@ async def register_omnivoice_voice(
     api_key: str,
     ref_audio_path: Path,
     ref_text: str,
+    ready_timeout_s: float = OMNIVOICE_READY_TIMEOUT_S,
+    retry_interval_s: float = 3.0,
 ) -> str:
-    """Upload a reference voice once to the remote OmniVoice GPU server and return its voice_id."""
+    """Upload a reference voice to the remote OmniVoice server and return its voice_id.
+
+    A worker that resumes a job right after launch can get here before the server has
+    loaded its model, so connection errors and 502/503/504 are retried until
+    `ready_timeout_s`. Any other failure raises at once: synthesizing without the
+    reference voice would give every cue a random voice.
+    """
     endpoint = f"{api_url.rstrip('/')}/v1/voices/register"
     headers: dict[str, str] = {}
     if api_key:
@@ -117,21 +130,43 @@ async def register_omnivoice_voice(
     ref_bytes = await asyncio.to_thread(ref_audio_path.read_bytes)
     files = {"ref_audio": (ref_audio_path.name, ref_bytes, "audio/wav")}
     data = {"ref_text": ref_text} if ref_text else {}
-    try:
-        resp = await client.post(
-            endpoint,
-            data=data,
-            files=files,
-            headers=headers,
-            timeout=60.0,
-        )
-        if resp.status_code == 200:
-            body = resp.json()
-            if isinstance(body, dict) and body.get("voice_id"):
-                return str(body["voice_id"])
-    except Exception:
-        pass
-    return ""
+    deadline = time.monotonic() + max(0.0, ready_timeout_s)
+    while True:
+        try:
+            resp = await client.post(
+                endpoint,
+                data=data,
+                files=files,
+                headers=headers,
+                timeout=60.0,
+            )
+        except httpx.TransportError as exc:
+            not_ready = f"{type(exc).__name__}: {exc}"
+        else:
+            if resp.status_code == 200:
+                try:
+                    body = resp.json()
+                except ValueError:
+                    body = None
+                if isinstance(body, dict) and body.get("voice_id"):
+                    return str(body["voice_id"])
+                raise TtsEngineError(
+                    "Máy chủ OmniVoice không trả về mã giọng mẫu. Vui lòng thử lại."
+                )
+            if resp.status_code not in _OMNIVOICE_NOT_READY_STATUSES:
+                detail = resp.text.strip()[:240]
+                raise TtsEngineError(
+                    f"Máy chủ OmniVoice không nạp được giọng mẫu ({resp.status_code}): "
+                    f"{detail or 'không xác định'}"
+                )
+            not_ready = f"HTTP {resp.status_code}"
+        if time.monotonic() >= deadline:
+            logger.warning("event=omnivoice_not_ready url=%s last_error=%s", api_url, not_ready)
+            raise TtsEngineError(
+                f"Máy chủ OmniVoice tại {api_url} chưa sẵn sàng sau {int(ready_timeout_s)} giây "
+                "nên chưa nạp được giọng mẫu. Kiểm tra máy chủ giọng rồi chạy lại."
+            )
+        await asyncio.sleep(retry_interval_s)
 
 
 _MIN_VALID_RETRY_PCM_BYTES = BYTES_PER_MS * 60  # 60ms minimum valid retry audio
