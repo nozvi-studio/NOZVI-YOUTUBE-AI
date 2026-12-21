@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 from pathlib import Path
+import shutil
 
 from backend.app.modules.narration.narration_draft import output_path
 from backend.app.modules.tts import tts_qc
@@ -119,6 +120,22 @@ def _write_qc_report(task, market, records: list[dict], checked: int) -> None:
         tmp.replace(path)
     except OSError as exc:
         logger.debug("Could not write TTS QC report for task %s: %s", getattr(task, "id", "?"), exc)
+
+
+def clear_cue_cache_keep_qc_report(cache_root: Path) -> None:
+    """Drop cached cue audio after a finished render, keeping the QC report for the review UI."""
+    if not cache_root.is_dir():
+        return
+    for child in cache_root.iterdir():
+        if child.name == QC_REPORT_FILENAME:
+            continue
+        if child.is_dir():
+            shutil.rmtree(child, ignore_errors=True)
+        else:
+            with suppress(OSError):
+                child.unlink()
+    with suppress(OSError):
+        cache_root.rmdir()  # only succeeds when no report was kept
 
 
 def _clear_qc_report(task, market) -> None:

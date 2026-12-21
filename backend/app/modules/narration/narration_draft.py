@@ -2,6 +2,8 @@
 
 from collections import defaultdict
 from pathlib import Path
+import re
+import unicodedata
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -393,7 +395,30 @@ def export_path(task, market) -> Path | None:
     return src.with_name(f"{Path(file_name).stem}.{market_code}.mp3")
 
 
+# Subtitle annotations that describe sound instead of speech: "(Cười)", "[Nhạc]", "（笑）", "【BGM】".
+_CAPTION_ANNOTATION_RE = re.compile(r"\([^()]*\)|（[^（）]*）|\[[^\[\]]*\]|［[^［］]*］|【[^【】]*】")
+_MUSIC_NOTE_RE = re.compile(r"[♩♪♫♬]")
+_WHITESPACE_RE = re.compile(r"\s+")
+
+
+def _is_speech_char(ch: str) -> bool:
+    # Letters and digits, except modifier letters such as the kana prolonged sound mark "ー"
+    # (category Lm), which TTS engines cannot voice on their own.
+    category = unicodedata.category(ch)
+    return (category.startswith("L") and category != "Lm") or category.startswith("N")
+
+
+def speakable_text(text: str | None) -> str:
+    """Return the part of a subtitle line that should be read aloud, or "" when nothing is.
+
+    Sound annotations in brackets and music notes are removed; a line left without any letter or
+    digit (e.g. "-", "...", "ー") is not speech. TTS engines return no audio for such lines.
+    """
+    clean = _CAPTION_ANNOTATION_RE.sub(" ", text or "")
+    clean = _WHITESPACE_RE.sub(" ", _MUSIC_NOTE_RE.sub(" ", clean)).strip()
+    return clean if any(_is_speech_char(ch) for ch in clean) else ""
+
+
 def _has_speakable_text(text: str | None) -> bool:
-    """Return True if text contains at least one alphanumeric/letter character (skip '-', '...', '?!')."""
-    clean = (text or "").strip()
-    return bool(clean) and any(ch.isalnum() for ch in clean)
+    """Return True if the line has anything to read aloud (see `speakable_text`)."""
+    return bool(speakable_text(text))

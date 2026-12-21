@@ -18,6 +18,18 @@ Mẫu:
 
 ---
 
+## fix/narration-empty-audio
+- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-21
+- **Mục tiêu:** tạo giọng không còn dừng cả video với lỗi "Không nhận được âm thanh cho câu đã chọn".
+- **Nguyên nhân:** dòng chú thích như `(Cười)` hay `ー` vẫn được gửi đi đọc. Với giọng nhân bản, OmniVoice đôi khi trả 0 byte, kể cả sau 4 lần thử lại, và render ném lỗi cho cả video. Tái hiện trên máy dev: 2/72 lần chạy qua đường của app vẫn rỗng.
+- **Đã xong:**
+  - `speakable_text`: bỏ chú thích trong `()`, `[]`, `（）`, `【】`, nốt nhạc, và dòng không còn chữ hay số (kể cả `ー`). Cả OmniVoice và Gemini chỉ đọc phần còn lại.
+  - Câu không có âm thanh: để im lặng, ghi log `event=tts_cue_no_audio`, gắn cảnh báo `empty` ở màn hình duyệt.
+  - Báo cáo cảnh báo không còn bị xóa sau khi render xong.
+- **Còn lại:** lỗi đăng ký giọng mẫu không có lời thoại (cần Whisper khi không có mạng).
+- **Phạm vi:** `narration_draft.py`, `narration_render.py`, `narration_cache.py`, 1 file test mới, 3 tài liệu. Không đổi API, DB hay giao diện.
+- **Kiểm tra:** narration, tts, worker và 2 test tích hợp: 146 đạt, `lint-imports` đạt. Chạy thật với OmniVoice: 6 dòng phụ đề còn 3 câu được đọc, ra MP3, báo cáo cảnh báo còn sau khi xong.
+
 ## fix/setup-model-download
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
 - **Mục tiêu:** máy mới cài bằng setup có sẵn đúng model giọng đọc, thiếu model thì báo rõ cách sửa.

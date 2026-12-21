@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-21**, nhánh `fix/setup-model-download` (tách từ `dev`).
+Cập nhật: **2026-12-21**, nhánh `fix/narration-empty-audio` (tách từ `dev`).
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -55,7 +55,9 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 
 **Giới hạn đã biết**
 - Setup chỉ tải sẵn model OmniVoice. Faster-Whisper, phân biệt người nói và model tách 3 lớp vẫn tải khi dùng lần đầu.
-- Máy mới (2026-12-21) từng báo "Không nhận được âm thanh cho câu đã chọn" khi tạo giọng. Nguyên nhân tìm được là server OmniVoice dừng vì thiếu model, nhưng lỗi đó lẽ ra phải báo "Không thể kết nối máy chủ OmniVoice". Chưa tái hiện được đúng thông báo trên. Cần xem `logs\worker.log` của máy đó.
+- Dòng phụ đề chỉ là chú thích (`(Cười)`, `[Nhạc]`, `ー`) không được đọc. Lời bài hát giữa hai dấu `♪` vẫn được đọc, chỉ bỏ ký hiệu nốt nhạc.
+- Câu mà OmniVoice không trả âm thanh sau khi thử lại sẽ để im lặng và hiện cảnh báo "empty" ở màn hình duyệt, không dừng cả video.
+- Giọng mẫu tự tải lên mà không có lời thoại thì OmniVoice cần model Whisper để tự chép lời. Server chạy chế độ không mạng nên không tải được, đăng ký giọng thất bại trong im lặng và câu được đọc bằng giọng mặc định. Chưa sửa.
 - Kiểm tra ngôn ngữ bản dịch chỉ dựa vào chữ viết. Với ngôn ngữ chữ Latin (Anh, Tây Ban Nha, Indonesia...), nó bắt được lô bị dịch sang tiếng Việt nhưng không phân biệt được hai ngôn ngữ Latin với nhau. Tiếng Nhật cần chữ kana, câu chỉ có chữ Hán được tính là sai.
 - Video đã dịch trước 2026-12-17 có thể lẫn lô sai ngôn ngữ. TT122421 (KR) có 8 lô tiếng Việt và 1 lô còn nguyên tiếng Trung (câu 3351-3400), cần dịch lại, lồng tiếng và render lại.
 - Khung che chữ gốc lấy theo vùng phụ đề của từng video. "Cách đáy" và "Cao vùng che" trong Cài đặt chỉ áp dụng cho video không có vùng (chạy ASR, video dưới 60 giây, hoặc không tự dò được). Vùng có cạnh dưới cao hơn 40% tính từ đáy thì không dùng được, render quay về Cài đặt.
