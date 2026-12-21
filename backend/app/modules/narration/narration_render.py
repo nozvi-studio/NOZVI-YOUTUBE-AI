@@ -23,10 +23,12 @@ from backend.app.modules.narration.narration_cache import (
     _write_cached_pcm,
     _write_cached_qc,
     _write_qc_report,
+    clear_cue_cache_keep_qc_report,
     cue_cache_dir,
 )
 from backend.app.modules.narration.narration_draft import (
     _has_speakable_text,
+    speakable_text,
     auto_split_long_lines,
     export_path,
     output_path,
@@ -98,6 +100,18 @@ async def render(
         _clear_qc_report(task, market)
 
     climax_cfg = draft.get("climax") or {}
+
+    def _flag_no_audio(entry: dict) -> None:
+        # The engine returned nothing even after its own retries: keep this cue silent and
+        # flag it for review instead of failing the whole video.
+        logger.warning(
+            "event=tts_cue_no_audio task_id=%s market=%s cue=%s text=%r",
+            getattr(task, "id", ""),
+            getattr(market, "code", ""),
+            entry.get("cue_index"),
+            str(entry.get("text") or "")[:80],
+        )
+        _collect_qc(entry, tts_qc.summarize_qc_outcome(tts_qc.QcReport(ok=False, reason="empty")))
 
     def _collect_qc(entry: dict, record: dict | None) -> None:
         if record and str(entry.get("role", "")).endswith(climax_voice.CLIMAX_SUFFIX):
@@ -193,7 +207,7 @@ async def render(
                         "cue_index": idx,
                         "line": line,
                         "role": role,
-                        "text": (line.get("text") or "").strip(),
+                        "text": speakable_text(line.get("text")),
                         "max_duration_ms": max(cue_ms, int(max_allowed_end - line["start"])),
                     })
 
@@ -221,7 +235,8 @@ async def render(
                                 in_flight.popleft()
                         for entry, samples in zip(chunk, clips):
                             if not samples:
-                                raise ReviewError("Không nhận được âm thanh cho câu đã chọn.")
+                                _flag_no_audio(entry)
+                                continue
                             if entry["role"] != climax_voice.base_role(entry["role"]):
                                 samples = climax_voice.apply_gain_pcm(samples, float(climax_cfg.get("gainDb") or 0.0))
                             _write_cached_pcm(cache_root, entry["cache_key"], samples)
@@ -364,15 +379,17 @@ async def render(
                                 except tts_common.TtsEngineError as err:
                                     raise ReviewError(str(err)) from err
                                 if not samples:
-                                    raise ReviewError("Không nhận được âm thanh cho câu đã chọn.")
-                                if role != base:
+                                    _flag_no_audio(entry)
+                                if samples and role != base:
                                     samples = climax_voice.apply_gain_pcm(samples, float(climax_cfg.get("gainDb") or 0.0))
-                                _write_cached_pcm(cache_root, ckey, samples)
-                                qc_record = cue_qc.get(int(entry["cue_index"]))
-                                if qc_record:
-                                    _write_cached_qc(cache_root, ckey, qc_record)
-                                _collect_qc(entry, qc_record)
-                            _mix_into_track(audio, entry["line"]["start"] * 48, samples)
+                                if samples:
+                                    _write_cached_pcm(cache_root, ckey, samples)
+                                    qc_record = cue_qc.get(int(entry["cue_index"]))
+                                    if qc_record:
+                                        _write_cached_qc(cache_root, ckey, qc_record)
+                                    _collect_qc(entry, qc_record)
+                            if samples:
+                                _mix_into_track(audio, entry["line"]["start"] * 48, samples)
                             completed += 1
                             if on_progress is not None:
                                 await on_progress(completed, total_spoken, "synthesizing")
@@ -418,7 +435,7 @@ async def render(
                             if climax_voice.is_climax_line(line, climax_cfg)
                             else ""
                         )
-                        spoken_text = (line.get("text") or "").strip()
+                        spoken_text = speakable_text(line.get("text"))
                         cue_ms = max(200, int(line["end"] - line["start"]))
                         if pos + 1 < len(spoken_indices):
                             next_start = int(lines[spoken_indices[pos + 1]]["start"])
@@ -661,4 +678,4 @@ async def render(
                 tmp_export.replace(readable_dest)
             except OSError:
                 logger.warning("Failed to export readable narration MP3 to %s", readable_dest)
-        shutil.rmtree(cache_root, ignore_errors=True)
+        clear_cue_cache_keep_qc_report(cache_root)
