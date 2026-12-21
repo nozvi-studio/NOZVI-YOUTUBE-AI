@@ -8,7 +8,7 @@ Mẫu:
 
 ```markdown
 ## <tên-nhánh>
-- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** YYYY-MM-DD
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** YYYY-MM-DD
 - **Mục tiêu:** một câu dễ hiểu
 - **Đã xong:** ...
 - **Còn lại:** ...
@@ -17,6 +17,15 @@ Mẫu:
 ```
 
 ---
+
+## fix/narration-mp3-bitrate
+- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-21
+- **Mục tiêu:** giọng đọc trong video cuối không còn rè.
+- **Nguyên nhân:** lệnh xuất file giọng đọc không đặt chất lượng, FFmpeg nén MP3 ở 32 kbps. Render dùng file này và nén tiếp sang AAC. Đã loại trừ bằng đo: bộ giữ âm lượng từng câu, trộn nhạc và ghép câu hầu như không chạm ngưỡng. Người dùng nghe bộ file so sánh: giọng gốc và bản 128 kbps sạch, bản 32 kbps và bản giống video cuối bị rè.
+- **Đã xong:** nén file giọng đọc ở 128 kbps (`NARRATION_MP3_BITRATE`).
+- **Còn lại:** video cũ phải tạo giọng lại rồi render lại.
+- **Phạm vi:** `narration_render.py`, 1 file test mới, 3 tài liệu. Không đổi API, DB hay giao diện.
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. narration, tts, worker, render và 2 test tích hợp: 221 đạt, `lint-imports` đạt. Đo thật: nén giọng 88 phút mất 6,7 s ở 128 kbps so với 7,0 s ở 32 kbps, file 85 MB so với 21 MB. Toàn bộ trước merge: backend 451 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
 
 ## fix/omnivoice-voice-ready
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21

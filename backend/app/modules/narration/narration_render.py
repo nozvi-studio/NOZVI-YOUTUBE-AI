@@ -50,6 +50,7 @@ logger = logging.getLogger(__name__)
 
 SLOT_MAX_SPILLOVER_MS = 1200
 LOCAL_GPU_BATCHES_IN_FLIGHT = 3
+NARRATION_MP3_BITRATE = "128k"
 
 
 def _mix_into_track(audio, offset: int, samples: bytes) -> None:
@@ -675,6 +676,10 @@ async def render(
             *hardware_policy.ffmpeg_thread_args(),
             "-c:a",
             "libmp3lame",
+            # FFmpeg's default for 24 kHz mono is 32 kbps, which sounds harsh once the
+            # render re-encodes this file to AAC.
+            "-b:a",
+            NARRATION_MP3_BITRATE,
             output,
             timeout=900,
         )
