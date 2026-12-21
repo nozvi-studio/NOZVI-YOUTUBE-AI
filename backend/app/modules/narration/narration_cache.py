@@ -12,6 +12,9 @@ from backend.app.modules.tts import tts_qc
 
 logger = logging.getLogger(__name__)
 
+# v2: builds before it could cache OmniVoice cues synthesized without the reference voice.
+_CUE_CACHE_VERSION = "v2"
+
 
 def cue_cache_dir(task, market) -> Path:
     """Persistent per-cue PCM cache directory enabling resume after interruption or error."""
@@ -28,7 +31,8 @@ def _cue_cache_key(
     max_duration_ms: int,
     ref_hash: str = "",
 ) -> str:
-    raw = f"{provider}|{model}|{voice}|{rate}|{max_duration_ms}|{ref_hash}|{text}"
+    # Bump _CUE_CACHE_VERSION when cached audio from older builds must not be reused.
+    raw = f"{_CUE_CACHE_VERSION}|{provider}|{model}|{voice}|{rate}|{max_duration_ms}|{ref_hash}|{text}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
 
 
