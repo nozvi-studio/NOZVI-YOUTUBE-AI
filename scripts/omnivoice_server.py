@@ -21,6 +21,7 @@ import inspect
 import io
 import logging
 import os
+import sys
 import tempfile
 import wave
 from pathlib import Path
@@ -40,25 +41,54 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(REPO_ROOT / ".env", override=False)
 
 
-def _resolve_model_id() -> str:
-    raw = os.getenv("OMNIVOICE_MODEL_ID", "").strip()
-    local_default = REPO_ROOT / "models" / "omnivoice"
-    if not raw or raw == "k2-fsa/OmniVoice":
+HUB_MODEL_ID = "k2-fsa/OmniVoice"
+
+
+class ModelNotFound(RuntimeError):
+    """OMNIVOICE_MODEL_ID names a local folder that does not exist."""
+
+
+def _looks_like_local_path(raw: str) -> bool:
+    return (
+        Path(raw).is_absolute()
+        or raw.startswith((".", "/", "\\"))
+        or "\\" in raw
+        or raw.replace("\\", "/").startswith("models/")
+    )
+
+
+def resolve_model_id(raw: str, repo_root: Path) -> str:
+    """Map OMNIVOICE_MODEL_ID to a local model folder or a HuggingFace repo id.
+
+    A value that looks like a local path must exist: passing a missing path on would make
+    from_pretrained treat it as a repo id and fail with an unrelated validation error.
+    """
+    raw = (raw or "").strip()
+    local_default = repo_root / "models" / "omnivoice"
+    if not raw or raw == HUB_MODEL_ID:
         if (local_default / "config.json").is_file():
             return str(local_default.resolve())
-        return raw or "k2-fsa/OmniVoice"
-    candidate = Path(raw)
-    if not candidate.is_absolute():
-        rel_candidate = (REPO_ROOT / candidate).resolve()
-        if rel_candidate.is_dir():
-            return str(rel_candidate)
-    elif candidate.is_dir():
-        return str(candidate.resolve())
+        return HUB_MODEL_ID
+    if _looks_like_local_path(raw):
+        candidate = Path(raw.replace("\\", "/"))
+        if not candidate.is_absolute():
+            candidate = repo_root / candidate
+        if candidate.is_dir():
+            return str(candidate.resolve())
+        raise ModelNotFound(
+            f"Khong tim thay thu muc model OmniVoice: {candidate.resolve()}. "
+            "Chay setup-nozvi.bat de tai model, hoac xoa dong OMNIVOICE_MODEL_ID trong .env."
+        )
     return raw
 
 
 SAMPLE_RATE = 24000
-MODEL_ID = _resolve_model_id()
+MODEL_ERROR: ModelNotFound | None = None
+try:
+    MODEL_ID = resolve_model_id(os.getenv("OMNIVOICE_MODEL_ID", ""), REPO_ROOT)
+except ModelNotFound as _exc:
+    MODEL_ID = ""
+    MODEL_ERROR = _exc
 DEVICE_PREF = os.getenv("OMNIVOICE_DEVICE", "auto").strip().lower() or "auto"
 DEFAULT_NUM_STEP = max(4, min(64, int(os.getenv("OMNIVOICE_NUM_STEP", "16"))))
 API_KEY = os.getenv("OMNIVOICE_API_KEY", "").strip()
@@ -83,6 +113,8 @@ def _load_model() -> Any:
     global _model, _device_label
     if _model is not None:
         return _model
+    if MODEL_ERROR is not None:
+        raise MODEL_ERROR
 
     # Hub kernels (liger-kernels/activation) need triton, which Windows lacks; disable globally
     # so both the main model and the audio tokenizer skip kernelize().
@@ -478,7 +510,11 @@ def main() -> None:
     parser.add_argument("--preload", action="store_true", help="Load model at startup")
     args = parser.parse_args()
     if args.preload:
-        _load_model()
+        try:
+            _load_model()
+        except ModelNotFound as exc:
+            logger.error("%s", exc)
+            sys.exit(1)
     uvicorn.run(app, host=args.host, port=args.port)
 
 
