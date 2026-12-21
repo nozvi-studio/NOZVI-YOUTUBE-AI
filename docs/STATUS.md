@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-17**, nhánh `dev` (sau khi merge `fix/e2e-tests`).
+Cập nhật: **2026-12-18**, nhánh `fix/sep3-long-video` (tách từ `dev`).
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -32,7 +32,8 @@ Con số này là mốc so sánh: thay đổi mới không được làm giảm.
 | Bước 3, giọng đọc: OmniVoice (mặc định), Gemini TTS | `/tts` | Có |
 | Bước 4, render: tách nhạc nền, che chữ gốc, ghi phụ đề | `/render` | Có |
 | Thị trường, nhật ký, cài đặt, dọn ổ đĩa | `/markets`, `/logs`, `/settings` | Có |
-| Tách âm 3 lớp, xóa chữ bằng AI | Sidecar GPU riêng | Có code, **chưa chạy thử với model thật** (ProPainter, STTN, DeepFilterNet, PANNs) |
+| Tách âm 3 lớp (thoại, nhạc, tiếng động) | Sidecar GPU `.venv-gpu-audio`, cài bằng `setup\install.ps1 -Sep3` | Có. Chạy thật 2026-12-18: video 88 phút xong trong 61 phút, RAM 4,6 GB, VRAM 4,7 GB. Chưa nghe duyệt chỗ ghép |
+| Xóa chữ bằng AI | Sidecar GPU riêng | Có code, **chưa chạy thử với model thật** (ProPainter, STTN) |
 
 Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 
@@ -54,6 +55,10 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 `SrtCompareModal.tsx` 1183, `transvoice_service.py` 975, `transVoiceApi.ts` 956, `SystemLogsWorkspace.tsx` 949, `BatchQueueTable.tsx` 928, `market_service.py` 915, `config.py` 906.
 
 **Giới hạn đã biết**
+- Tách 3 lớp: AI chỉ gỡ lời thoại. Tách nhạc với tiếng động vẫn là bộ lọc, vì chưa có model nào làm việc này. Không có DeepFilterNet trên Windows (cần Rust). Cổng tiếng nói PANNs chạy trên video 88 phút nhưng không giảm âm đoạn nào, chưa kiểm chứng là nó bắt được tiếng nói lọt vào nhạc.
+- Tách 3 lớp giữ lượt GPU suốt quá trình (khoảng 40 giây cho mỗi phút video), giọng đọc phải chờ. Sidecar ở máy khác vẫn dùng đường tải lên cũ, chưa chia đoạn phía backend.
+- Lần đầu chạy, sidecar tải model RoFormer (610 MB) và, nếu bật làm sạch sâu, PANNs (320 MB). Mỗi giai đoạn được tính riêng, nhưng một lần tải lâu hơn `AUDIO_SEP3_TIMEOUT_SECONDS` (mặc định 900 giây) vẫn bị hủy và render dùng 2 lớp.
+- Hủy render thì việc tách 3 lớp dừng ở lần hỏi tiến độ kế tiếp, sidecar dừng trước đoạn kế tiếp (tối đa khoảng 3 phút).
 - Kiểm tra ngôn ngữ bản dịch chỉ dựa vào chữ viết. Với ngôn ngữ chữ Latin (Anh, Tây Ban Nha, Indonesia...), nó bắt được lô bị dịch sang tiếng Việt nhưng không phân biệt được hai ngôn ngữ Latin với nhau. Tiếng Nhật cần chữ kana, câu chỉ có chữ Hán được tính là sai.
 - Video đã dịch trước 2026-12-17 có thể lẫn lô sai ngôn ngữ. TT122421 (KR) có 8 lô tiếng Việt và 1 lô còn nguyên tiếng Trung (câu 3351-3400), cần dịch lại, lồng tiếng và render lại.
 - Khung che chữ gốc lấy theo vùng phụ đề của từng video. "Cách đáy" và "Cao vùng che" trong Cài đặt chỉ áp dụng cho video không có vùng (chạy ASR, video dưới 60 giây, hoặc không tự dò được). Vùng có cạnh dưới cao hơn 40% tính từ đáy thì không dùng được, render quay về Cài đặt.

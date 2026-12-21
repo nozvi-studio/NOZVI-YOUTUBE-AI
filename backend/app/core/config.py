@@ -665,6 +665,8 @@ class Settings:
         self.RENDER_FONTS_DIR: str = os.getenv("RENDER_FONTS_DIR", "").strip()
         self.AUDIO_SEP3_API_URL: str = os.getenv("AUDIO_SEP3_API_URL", "").strip().rstrip("/")
         self.AUDIO_SEP3_API_KEY: str = os.getenv("AUDIO_SEP3_API_KEY", "").strip()
+        # Seconds a local sidecar job may go without progress before it is cancelled
+        # (remote sidecars: total request timeout).
         self.AUDIO_SEP3_TIMEOUT_SECONDS: int = max(
             60,
             int(os.getenv("AUDIO_SEP3_TIMEOUT_SECONDS", "900")),

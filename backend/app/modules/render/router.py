@@ -378,6 +378,7 @@ async def get_render_capabilities(
         "sep3Configured": sep3_configured,
         "sep3Available": bool(sep3_health and sep3_health.get("ok")),
         "sep3Cuda": bool(sep3_health and sep3_health.get("cuda")),
+        "sep3AiReady": bool(sep3_health and sep3_health.get("aiReady")),
         "sep3DeepClean": bool(sep3_health and sep3_health.get("supportsDeepClean")),
         "sep3DialogueStem": bool(sep3_health and sep3_health.get("supportsDialogueStem")),
         "supportsGpuInpaint": bool(gpu_caps.supports_gpu_inpaint),

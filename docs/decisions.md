@@ -52,6 +52,11 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
+| Tách 3 lớp thiếu AI gỡ lời thoại thì sidecar từ chối (`ai_unavailable`), render dùng cách 2 lớp | Bộ lọc không gỡ được lời thoại gốc, giọng cũ lẫn vào giọng lồng tiếng. Cách 2 lớp vẫn gỡ được | `fix/sep3-long-video` |
+| Tách nhạc với tiếng động bằng bộ lọc hài âm / xung, không dùng model | Không có model sẵn nào tách thoại, nhạc, tiếng động. Demucs chỉ tách trống, bass, giọng, phần còn lại | `fix/sep3-long-video` |
+| Sidecar tách theo đoạn 300 giây, chồng 2 giây, ghép crossfade | Cả bài trong RAM cần khoảng 0,56 GB mỗi phút. Đoạn 600 giây vẫn cấp phát 10,5 GB, đoạn 300 giây còn 7,9 GB | `fix/sep3-long-video` |
+| Tách chạy thành việc nền, chỉ dừng khi quá `AUDIO_SEP3_TIMEOUT_SECONDS` không có tiến độ | Video 88 phút cần khoảng 1 giờ. Giới hạn tổng thời gian làm app bỏ cuộc trong khi sidecar vẫn chiếm GPU | `fix/sep3-long-video` |
+| Tách 3 lớp dùng môi trường riêng `.venv-gpu-audio`, ghim PyTorch 2.11 cu128 và torchvision 0.26 | Cài không ghim thì pip thay PyTorch GPU bằng bản CPU. Gộp vào môi trường chính dễ làm hỏng OmniVoice | `fix/sep3-long-video` |
 | Giữ `onnxruntime-gpu==1.26.0` | Từ 1.28 cần CUDA 13 | `refactor-modular` |
 | Kiểm tra CUDA bằng `cuda_ready()`, không dùng `get_available_providers()` | Hàm có sẵn báo có CUDA ngay cả khi thực tế chạy bằng CPU | `refactor-modular` |
 | MDX chạy batch 1 | Cùng tốc độ, VRAM 2,8 GB thay vì 9,2 GB | `refactor-modular` |

@@ -65,6 +65,25 @@ Mọi thứ được cài **bên trong thư mục dự án**. Máy không bị c
 
 Bước cài đặt không đọc hay sửa `.env`, không đụng tới cơ sở dữ liệu, không chạy migration.
 
+## Cài thêm: tách giọng, nhạc và tiếng động (3 lớp)
+
+Phần này không có sẵn khi bấm đúp `setup-nozvi.bat`, vì nặng và chỉ chạy được trên máy có card NVIDIA. Cần thêm vài GB ổ đĩa trống. Máy không có card NVIDIA (hoặc driver quá cũ) thì script báo và bỏ qua.
+
+1. Mở PowerShell trong thư mục dự án, chạy:
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File setup\install.ps1 -Sep3
+   ```
+
+2. Chờ cài xong. Phần này nằm riêng trong thư mục `.venv-gpu-audio`, không ảnh hưởng `.venv`. Chạy lại lệnh trên thì phần đã cài được bỏ qua.
+3. Mở file `.env`, thêm một dòng:
+
+   ```
+   AUDIO_SEP3_API_URL=http://127.0.0.1:8882
+   ```
+
+Có dòng này, `start-nozvi.bat` tự bật phần tách 3 lớp cùng với app. Lần đầu tách, app tải thêm model AI nên sẽ chậm hơn các lần sau.
+
 ## Khi gặp lỗi
 
 | Thông báo | Cách xử lý |

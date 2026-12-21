@@ -1,13 +1,21 @@
-# Optional isolated virtualenv dependencies for scripts/audio_sep3_server.py
-# Install in a separate venv (e.g. .venv-gpu-audio) to keep the main worker 0-PyTorch.
+--extra-index-url https://download.pytorch.org/whl/cu128
+# Isolated virtualenv for scripts/audio_sep3_server.py (3-stem separation, CUDA GPU required).
+# Install with: setup\install.ps1 -Sep3  (keeps the main worker free of PyTorch).
+# The torch trio must stay on the cu128 build: without these pins pip swaps in a CPU-only torch.
 fastapi>=0.115.0
 uvicorn[standard]>=0.30.0
 pydantic>=2.7.0
 python-multipart>=0.0.9
 numpy>=1.26.0
 soundfile>=0.12.1
-# Uncomment on CUDA GPU host for MelBand-RoFormer / BandIt v2 cinematic 3-stem separation:
-# audio-separator[gpu]>=0.24.0
-# Optional deep clean (deepClean=true): DeepFilterNet dialogue denoise + PANNs CNN14 speech-bleed gate
-# deepfilternet>=0.5.6
-# panns-inference>=0.1.1
+torch==2.11.0+cu128
+torchvision==0.26.0+cu128
+torchaudio==2.11.0+cu128
+audio-separator[gpu]==0.49.1
+# librosa 1.0.1 no longer pulls audioread, and audio_separator fails to import without it.
+audioread==3.1.0
+# CUDA 12 build, same pin as requirements-onnx-gpu.txt (1.32 is CUDA 13).
+onnxruntime-gpu==1.26.0
+# Deep clean (deepClean=true): PANNs CNN14 speech-bleed gate. Model files are fetched by the sidecar at runtime.
+panns-inference==0.1.1
+# DeepFilterNet is not installed: no Windows wheel for Python 3.12, building it needs Rust/Cargo.

@@ -17,6 +17,7 @@ import { getRoleLabel } from "../../../services/authLifecycle.ts";
 import { requestAuthorizedJson } from "../../../services/httpClient.ts";
 import { listMarkets } from "../../../services/marketApi.ts";
 import { fetchRenderCapabilities } from "../../../services/renderApi.ts";
+import { describeSep3Status } from "../../../utils/sep3Status.ts";
 import type { Market } from "../../../types/market.ts";
 import type {
   RenderCapabilitiesResponse,
@@ -205,30 +206,18 @@ export function SettingsWorkspace() {
 
   const renderSep3Status = React.useMemo(() => {
     if (!renderCapabilities) return null;
-    if (!renderCapabilities.sep3Configured) {
-      return {
-        selectable: false,
-        badgeLabel: "Chưa cài đặt",
-        badgeClass: BADGE_NEUTRAL,
-        warning: "",
-      };
-    }
-    if (!renderCapabilities.sep3Available) {
-      return {
-        selectable: true,
-        badgeLabel: "Chưa chạy",
-        badgeClass: BADGE_ROSE,
-        warning: "",
-      };
-    }
-    return {
-      selectable: true,
-      badgeLabel: renderCapabilities.sep3Cuda
-        ? "Sẵn sàng (GPU)"
-        : "Sẵn sàng (CPU)",
-      badgeClass: renderCapabilities.sep3Cuda ? BADGE_EMERALD : BADGE_AMBER,
-      warning: "",
-    };
+    const { state, selectable, badgeLabel } =
+      describeSep3Status(renderCapabilities);
+    const badgeClass =
+      state === "not_installed"
+        ? BADGE_NEUTRAL
+        : state === "not_running"
+          ? BADGE_ROSE
+          : state === "ready_gpu"
+            ? BADGE_EMERALD
+            : BADGE_AMBER;
+    // The settings page shows no warning text, only the badge.
+    return { selectable, badgeLabel, badgeClass, warning: "" };
   }, [renderCapabilities]);
 
   const renderInpaintStatus = React.useMemo(() => {

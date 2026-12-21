@@ -274,6 +274,11 @@ async def process_next(
         want_deep_clean = bool(sub_cfg.get("deepClean"))
         # Deep clean only re-runs separation when the sidecar can be reached; otherwise the
         # existing (not deep-cleaned) 3-stem cache is reused as before.
+        async def _render_cancelled() -> bool:
+            async with local_db.LocalAsyncSessionLocal() as check_db:
+                job_row = await check_db.get(RenderJob, (task_id, market_id))
+            return job_row is None or job_row.state not in ("queued", "separating", "mixing")
+
         if want_3stem and (
             audio_separator_3stem.has_cached_3stem(task.file_name, task.resolved_output_folder_id)
             or audio_separator_3stem.is_sep3_configured()
@@ -289,9 +294,13 @@ async def process_next(
                         "separating",
                         2 + int(p * 0.68),
                     ),
+                    should_stop=_render_cancelled,
                 )
                 instrumental_path = three_stems.music_path
                 sfx_path = three_stems.sfx_path
+            except audio_separator_3stem.AudioSep3Cancelled:
+                logger.info("Render cancelled during 3-stem separation: task=%s market=%s", task_id, market.code)
+                return True
             except Exception as sep3_err:
                 three_stems = None
                 logger.warning(

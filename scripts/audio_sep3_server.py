@@ -1,21 +1,18 @@
-"""Standalone GPU Sidecar Server for Phase 3 Cinematic 3-Stem Audio Separation.
+"""Standalone GPU sidecar for cinematic 3-stem audio separation (dialogue / music / SFX).
 
-Runs in an isolated Python environment (e.g. `.venv-gpu-audio`) on `127.0.0.1:8882`
-so the main NOZVI media-worker remains 0-PyTorch.
+Runs in an isolated Python environment (`.venv-gpu-audio`) on `127.0.0.1:8882` so the main
+NOZVI media worker stays free of these packages.
 
-Pipeline:
-1. Extract 44.1 kHz stereo WAV from input video via FFmpeg.
-2. Stage A (Vocal Removal): Uses `audio-separator` (MelBand-RoFormer) when installed
-   on CUDA GPU, or falls back to FFmpeg center-channel/vocal-band reduction.
-3. Stage B (Music vs SFX Split): Uses BandIt v2 / Demucs (`audio-separator` multi-stem)
-   when available, or harmonic-percussive spectral separation (median filter HPSS) so
-   `music.m4a` (harmonic bed) and `sfx.m4a` (transients/effects) are always cleanly produced.
-4. Optional `dialogue.m4a`: the original dialogue stem (only when Stage A really separated vocals).
-5. Optional deep clean (`deepClean: true`):
-   - DeepFilterNet (`deepfilternet` package) denoises the dialogue stem.
-   - PANNs CNN14 sound event detection (`panns_inference` package) finds frames where the music
-     and SFX stems still carry speech (vocal bleed) and ducks them.
-   Each step runs only when its package is installed; the response reports what actually ran.
+Pipeline, per overlapping chunk of `AUDIO_SEP3_CHUNK_SECONDS` (default 300 s):
+1. BS-RoFormer (`audio-separator`) removes the original dialogue: instrumental + vocals.
+2. A harmonic/percussive filter splits the instrumental into music (harmonic) and SFX (transients).
+   No available model separates music from effects, so this split stays a filter by design.
+3. Optional deep clean: PANNs ducks speech bleed in music/SFX, DeepFilterNet denoises dialogue
+   (DeepFilterNet has no Windows wheel and needs Rust, so it is normally absent there).
+Chunks are crossfaded back together and streamed to disk, so memory does not grow with length.
+
+Without the AI vocal remover the sidecar refuses to separate (`ai_unavailable`): the filter alone
+would keep the original dialogue in the music bed, which is worse than the backend's 2-stem path.
 
 Usage:
     uvicorn scripts.audio_sep3_server:app --host 127.0.0.1 --port 8882
@@ -24,16 +21,27 @@ Usage:
 from __future__ import annotations
 
 import base64
+from collections.abc import Callable
+from contextlib import asynccontextmanager
 import hmac
+import importlib.util
 import logging
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import queue
 import tempfile
+import threading
+import time
+from typing import Protocol
+import uuid
+import urllib.request
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
+
+from scripts.sep3_chunking import OverlapJoiner, plan_chunks
 
 logger = logging.getLogger("audio_sep3_server")
 logging.basicConfig(level=logging.INFO)
@@ -43,19 +51,56 @@ ROFORMER_MODEL = os.getenv(
     "AUDIO_SEP3_VOCAL_MODEL",
     "model_bs_roformer_ep_317_sdr_12.9755.ckpt",
 ).strip()
-BANDIT_MODEL = os.getenv(
-    "AUDIO_SEP3_STEM_MODEL",
-    "htdemucs_ft.yaml",
-).strip()
 MODEL_DIR = os.getenv("AUDIO_SEP3_MODEL_DIR", "./models/audio-sep3").strip()
 FFMPEG_BIN = os.getenv("FFMPEG_PATH", "").strip() or "ffmpeg"
+CHUNK_SEC = float(os.getenv("AUDIO_SEP3_CHUNK_SECONDS", "300"))
+OVERLAP_SEC = float(os.getenv("AUDIO_SEP3_OVERLAP_SECONDS", "2"))
 SPEECH_GATE_THRESHOLD = float(os.getenv("AUDIO_SEP3_SPEECH_GATE_THRESHOLD", "0.35"))
 SPEECH_GATE_DEPTH_DB = float(os.getenv("AUDIO_SEP3_SPEECH_GATE_DEPTH_DB", "18"))
 PANNS_SPEECH_CLASS_INDEX = 0  # AudioSet ontology: index 0 = "Speech"
 PANNS_SAMPLE_RATE = 32000
 PANNS_FRAMES_PER_SECOND = 100.0
+# panns_inference reads its label file from this fixed directory at import time.
+PANNS_DIR = Path.home() / "panns_data"
+PANNS_LABELS_URL = "http://storage.googleapis.com/us_audioset/youtube_corpus/v1/csv/class_labels_indices.csv"
+PANNS_SED_URL = "https://zenodo.org/record/3987831/files/Cnn14_DecisionLevelMax_mAP%3D0.385.pth?download=1"
+PANNS_SED_MIN_BYTES = 3e8
+SAMPLE_RATE = 44100
+TEMP_PREFIX = "nozvi_sep3_"
+# Held open for the whole life of a temp dir: on Windows an open file cannot be deleted, which is
+# how a new sidecar process tells a live job's dir from one orphaned by a killed process.
+LOCK_NAME = ".nozvi_sep3.lock"
 
-app = FastAPI(title="NOZVI 3-Stem Audio Separation Sidecar", version="1.0.0")
+
+def cleanup_orphan_temp_dirs(base: Path | None = None) -> int:
+    """Delete temp dirs left by killed sidecar processes; return how many were removed."""
+    root = Path(base) if base is not None else Path(tempfile.gettempdir())
+    removed = 0
+    try:
+        candidates = [d for d in root.iterdir() if d.is_dir() and d.name.startswith(TEMP_PREFIX)]
+    except OSError:
+        return 0
+    for folder in candidates:
+        lock = folder / LOCK_NAME
+        try:
+            lock.unlink(missing_ok=True)
+        except OSError:
+            continue  # lock held open: a live job owns this dir
+        shutil.rmtree(folder, ignore_errors=True)
+        if not folder.exists():
+            removed += 1
+    return removed
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    removed = cleanup_orphan_temp_dirs()
+    if removed:
+        logger.info("Removed %d orphaned 3-stem temp dirs", removed)
+    yield
+
+
+app = FastAPI(title="NOZVI 3-Stem Audio Separation Sidecar", version="2.0.0", lifespan=_lifespan)
 
 
 class LocalSeparateRequest(BaseModel):
@@ -68,33 +113,25 @@ class LocalSeparateRequest(BaseModel):
     deep_clean: bool = Field(default=False, alias="deepClean")
 
 
+class AiUnavailable(RuntimeError):
+    """The AI vocal remover cannot run on this host."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class JobCancelled(RuntimeError):
+    """Separation was cancelled between two chunks."""
+
+
 def _verify_key(x_api_key: str | None) -> None:
     if API_KEY and not hmac.compare_digest(x_api_key or "", API_KEY):
         raise HTTPException(status_code=401, detail="Invalid API key")
 
 
-def _has_audio_separator() -> bool:
-    try:
-        import audio_separator.separator  # noqa: F401
-        return True
-    except Exception:
-        return False
-
-
-def _has_deepfilternet() -> bool:
-    try:
-        import df.enhance  # noqa: F401
-        return True
-    except Exception:
-        return False
-
-
-def _has_panns() -> bool:
-    try:
-        import panns_inference  # noqa: F401
-        return True
-    except Exception:
-        return False
+def _ai_unavailable_http(exc: AiUnavailable) -> HTTPException:
+    return HTTPException(status_code=503, detail={"code": "ai_unavailable", "reason": exc.reason})
 
 
 def _has_cuda() -> bool:
@@ -103,6 +140,75 @@ def _has_cuda() -> bool:
         return bool(torch.cuda.is_available())
     except Exception:
         return False
+
+
+def ai_status() -> tuple[bool, str]:
+    """Whether BS-RoFormer can run here, and why not when it cannot."""
+    try:
+        import audio_separator.separator  # noqa: F401
+    except Exception as exc:
+        return False, f"audio_separator import failed: {exc.__class__.__name__}: {exc}"[:240]
+    if not _has_cuda():
+        return False, "torch has no CUDA"
+    return True, ""
+
+
+def _has_deepfilternet() -> bool:
+    return importlib.util.find_spec("df") is not None
+
+
+def _has_panns() -> bool:
+    # Importing panns_inference without its label file shells out to `wget`; only look it up.
+    return importlib.util.find_spec("panns_inference") is not None
+
+
+def _download(url: str, target: Path) -> None:
+    tmp = target.with_name(f"{target.name}.{os.getpid()}.part")
+    with urllib.request.urlopen(url, timeout=60) as resp, tmp.open("wb") as fh:
+        shutil.copyfileobj(resp, fh, length=1024 * 1024)
+    os.replace(tmp, target)
+
+
+def ensure_panns_files() -> Path | None:
+    """Fetch the PANNs label file and SED checkpoint once; return the checkpoint or None on failure."""
+    labels = PANNS_DIR / "class_labels_indices.csv"
+    ckpt = PANNS_DIR / "Cnn14_DecisionLevelMax.pth"
+    try:
+        PANNS_DIR.mkdir(parents=True, exist_ok=True)
+        if not labels.is_file() or labels.stat().st_size == 0:
+            _download(PANNS_LABELS_URL, labels)
+        if not ckpt.is_file() or ckpt.stat().st_size < PANNS_SED_MIN_BYTES:
+            _download(PANNS_SED_URL, ckpt)
+        return ckpt
+    except Exception as exc:
+        logger.warning("PANNs files unavailable, speech gate disabled: %s", exc)
+        return None
+
+
+class VocalRemover(Protocol):
+    def split(self, chunk_wav: Path, work_dir: Path) -> tuple[Path, Path | None]:
+        """Return (instrumental, vocals) WAV paths for one chunk."""
+
+
+class RoformerRemover:
+    """BS-RoFormer vocal remover; the model is loaded once and reused for every chunk."""
+
+    def __init__(self, model_dir: Path, model_name: str, output_dir: Path) -> None:
+        from audio_separator.separator import Separator
+
+        model_dir.mkdir(parents=True, exist_ok=True)
+        self.engine = f"roformer:{model_name}"
+        self._output_dir = output_dir
+        self._sep = Separator(output_dir=str(output_dir), model_file_dir=str(model_dir), output_format="WAV")
+        self._sep.load_model(model_filename=model_name)
+
+    def split(self, chunk_wav: Path, work_dir: Path) -> tuple[Path, Path | None]:
+        outputs = [Path(p) if Path(p).is_absolute() else self._output_dir / p for p in self._sep.separate(str(chunk_wav))]
+        inst = [p for p in outputs if "instrumental" in p.name.lower() or "no_vocals" in p.name.lower()]
+        vocals = [p for p in outputs if "vocals" in p.name.lower() and "no_vocals" not in p.name.lower()]
+        if not inst:
+            raise RuntimeError(f"vocal remover produced no instrumental stem: {[p.name for p in outputs]}")
+        return inst[0], (vocals[0] if vocals else None)
 
 
 def _run_ffmpeg(args: list[str]) -> None:
@@ -215,25 +321,6 @@ def speech_gate_gain(
     return np.interp(sample_times, frame_times, frame_gain).astype(np.float32)
 
 
-def _speech_probability(wav_path: Path):
-    """Framewise (100 fps) AudioSet "Speech" probability from PANNs CNN14 SED."""
-    import numpy as np
-    import soundfile as sf
-    from panns_inference import SoundEventDetection
-
-    audio, sr = sf.read(str(wav_path), dtype="float32", always_2d=True)
-    mono = audio.mean(axis=1)
-    if sr != PANNS_SAMPLE_RATE:
-        n_out = int(round(len(mono) * PANNS_SAMPLE_RATE / sr))
-        mono = np.interp(
-            np.linspace(0, len(mono) - 1, n_out), np.arange(len(mono)), mono
-        ).astype(np.float32)
-    device = "cuda" if _has_cuda() else "cpu"
-    sed = SoundEventDetection(checkpoint_path=None, device=device)
-    framewise = sed.inference(mono[None, :])
-    return np.asarray(framewise)[0, :, PANNS_SPEECH_CLASS_INDEX]
-
-
 def _apply_speech_gate(wav_path: Path, speech_prob) -> float:
     """Duck speech bleed in-place; return seconds where the gate attenuated by >= 3 dB."""
     import numpy as np
@@ -254,6 +341,41 @@ def _deepfilter_wav(src_wav: Path, out_wav: Path) -> None:
     save_audio(str(out_wav), enhanced, df_state.sr())
 
 
+
+class _SpeechGate:
+    """PANNs SED model, loaded lazily once per separation."""
+
+    def __init__(self, checkpoint: Path) -> None:
+        from panns_inference import SoundEventDetection
+
+        self._sed = SoundEventDetection(checkpoint_path=str(checkpoint), device="cuda" if _has_cuda() else "cpu")
+
+    def speech_probability(self, wav_path: Path):
+        import numpy as np
+        import soundfile as sf
+
+        audio, sr = sf.read(str(wav_path), dtype="float32", always_2d=True)
+        mono = audio.mean(axis=1)
+        if sr != PANNS_SAMPLE_RATE:
+            n_out = int(round(len(mono) * PANNS_SAMPLE_RATE / sr))
+            mono = np.interp(np.linspace(0, len(mono) - 1, n_out), np.arange(len(mono)), mono).astype(np.float32)
+        framewise = self._sed.inference(mono[None, :])
+        return np.asarray(framewise)[0, :, PANNS_SPEECH_CLASS_INDEX]
+
+
+def _read_block(path: Path, frames: int, channels: int):
+    """Read a stem WAV as float32 with exactly `frames` rows and `channels` columns."""
+    import numpy as np
+    import soundfile as sf
+
+    data, _ = sf.read(str(path), dtype="float32", always_2d=True)
+    if data.shape[1] != channels:
+        data = np.repeat(data.mean(axis=1, keepdims=True), channels, axis=1)
+    if len(data) < frames:
+        data = np.pad(data, ((0, frames - len(data)), (0, 0)))
+    return data[:frames]
+
+
 def _separate_video_to_3stem(
     video_path: Path,
     music_out: Path,
@@ -261,90 +383,168 @@ def _separate_video_to_3stem(
     dialogue_out: Path | None = None,
     *,
     deep_clean: bool = False,
+    remover: VocalRemover | None = None,
+    on_chunk: Callable[[int, int], None] | None = None,
+    should_cancel: Callable[[], bool] | None = None,
+    on_phase: Callable[[str], None] | None = None,
+    chunk_sec: float = CHUNK_SEC,
+    overlap_sec: float = OVERLAP_SEC,
 ) -> dict:
-    """Run MelBand-RoFormer + BandIt/Demucs when installed, else HPSS fallback."""
-    with tempfile.TemporaryDirectory(prefix="nozvi_sep3_") as tmp_dir_str:
+    """Separate in overlapping chunks; raise AiUnavailable without a vocal remover."""
+    import numpy as np
+    import soundfile as sf
+
+    def phase(name: str) -> None:
+        if on_phase is not None:
+            on_phase(name)
+
+    with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX, ignore_cleanup_errors=True) as tmp_dir_str, \
+            (Path(tmp_dir_str) / LOCK_NAME).open("w"):
         tmp_dir = Path(tmp_dir_str)
+        if remover is None:
+            ready, reason = ai_status()
+            if not ready:
+                raise AiUnavailable(reason)
+            sep_out = tmp_dir / "separator"
+            sep_out.mkdir()
+            phase("loading_model")
+            remover = RoformerRemover(Path(MODEL_DIR).resolve(), ROFORMER_MODEL, sep_out)
+        engine = str(getattr(remover, "engine", "custom"))
+
         src_wav = tmp_dir / "source.wav"
-        _run_ffmpeg(["-i", str(video_path), "-vn", "-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le", str(src_wav)])
+        phase("extracting")
+        _run_ffmpeg(["-i", str(video_path), "-vn", "-ar", str(SAMPLE_RATE), "-ac", "2", "-c:a", "pcm_s16le", str(src_wav)])
+        info = sf.info(str(src_wav))
+        sr, channels = int(info.samplerate), int(info.channels)
+        chunks = plan_chunks(int(info.frames), sr, chunk_sec, overlap_sec)
+        overlap = int(round(overlap_sec * sr))
+        if on_chunk is not None:
+            on_chunk(0, len(chunks))
 
-        inst_wav = src_wav
-        vocals_wav: Path | None = None
-        engine_used = "hpss_fallback"
-        if _has_audio_separator():
-            try:
-                from audio_separator.separator import Separator
-
-                model_dir = Path(MODEL_DIR).resolve()
-                model_dir.mkdir(parents=True, exist_ok=True)
-                sep = Separator(
-                    output_dir=str(tmp_dir),
-                    model_file_dir=str(model_dir),
-                    output_format="WAV",
-                )
-                sep.load_model(model_filename=ROFORMER_MODEL)
-                outputs = [Path(p) if Path(p).is_absolute() else tmp_dir / p for p in sep.separate(str(src_wav))]
-                inst_candidates = [p for p in outputs if "instrumental" in p.name.lower() or "no_vocals" in p.name.lower()]
-                vocal_candidates = [
-                    p for p in outputs
-                    if "vocals" in p.name.lower() and "no_vocals" not in p.name.lower()
-                ]
-                if inst_candidates:
-                    inst_wav = inst_candidates[0]
-                    engine_used = f"roformer:{ROFORMER_MODEL}"
-                    vocals_wav = vocal_candidates[0] if vocal_candidates else None
-            except Exception as exc:
-                logger.warning("MelBand-RoFormer step failed, falling back to HPSS: %s", exc)
-
-        music_wav = tmp_dir / "music.wav"
-        sfx_wav = tmp_dir / "sfx.wav"
-        _split_harmonic_percussive_wav(inst_wav, music_wav, sfx_wav)
-
+        gate: _SpeechGate | None = None
         cleanup = {"requested": deep_clean, "deepFilter": False, "speechGate": False, "gatedSec": 0.0}
         if deep_clean and _has_panns():
-            try:
-                for stem_wav in (music_wav, sfx_wav):
-                    cleanup["gatedSec"] = round(
-                        float(cleanup["gatedSec"]) + _apply_speech_gate(stem_wav, _speech_probability(stem_wav)),
-                        2,
-                    )
-                cleanup["speechGate"] = True
-            except Exception as exc:
-                logger.warning("PANNs speech gate failed, keeping ungated stems: %s", exc)
-
-        dialogue_written = False
-        if dialogue_out is not None and vocals_wav is not None and vocals_wav.is_file():
-            dialogue_src = vocals_wav
-            if deep_clean and _has_deepfilternet():
+            phase("preparing_cleanup")
+            checkpoint = ensure_panns_files()
+            if checkpoint is not None:
                 try:
-                    cleaned = tmp_dir / "dialogue_df.wav"
-                    _deepfilter_wav(vocals_wav, cleaned)
-                    dialogue_src = cleaned
-                    cleanup["deepFilter"] = True
+                    gate = _SpeechGate(checkpoint)
                 except Exception as exc:
-                    logger.warning("DeepFilterNet failed, keeping raw dialogue stem: %s", exc)
-            _encode_m4a(dialogue_src, dialogue_out)
-            dialogue_written = True
+                    logger.warning("PANNs speech gate failed to load, keeping ungated stems: %s", exc)
+        use_deepfilter = deep_clean and _has_deepfilternet()
 
+        music_wav, sfx_wav, dialogue_wav = tmp_dir / "music.wav", tmp_dir / "sfx.wav", tmp_dir / "dialogue.wav"
+        music_join = OverlapJoiner(music_wav, sr, channels, overlap)
+        sfx_join = OverlapJoiner(sfx_wav, sr, channels, overlap)
+        dialogue_join = OverlapJoiner(dialogue_wav, sr, channels, overlap) if dialogue_out is not None else None
+        got_vocals = False
+        try:
+            for index, (start, stop) in enumerate(chunks):
+                if should_cancel is not None and should_cancel():
+                    raise JobCancelled(f"cancelled before chunk {index + 1}/{len(chunks)}")
+                phase("chunk")
+                frames = stop - start
+                work = tmp_dir / f"chunk_{index:04d}"
+                work.mkdir()
+                chunk_wav = work / f"chunk_{index:04d}.wav"
+                block, _ = sf.read(str(src_wav), start=start, stop=stop, dtype="float32", always_2d=True)
+                sf.write(str(chunk_wav), block, sr, subtype="PCM_16")
+                del block
+
+                inst_wav, vocals_wav = remover.split(chunk_wav, work)
+                chunk_music, chunk_sfx = work / "music.wav", work / "sfx.wav"
+                _split_harmonic_percussive_wav(inst_wav, chunk_music, chunk_sfx)
+
+                if gate is not None:
+                    try:
+                        for stem_wav in (chunk_music, chunk_sfx):
+                            gated = _apply_speech_gate(stem_wav, gate.speech_probability(stem_wav))
+                            cleanup["gatedSec"] = round(float(cleanup["gatedSec"]) + gated, 2)
+                        cleanup["speechGate"] = True
+                    except Exception as exc:
+                        logger.warning("PANNs speech gate failed on chunk %d: %s", index + 1, exc)
+
+                music_join.push(_read_block(chunk_music, frames, channels))
+                sfx_join.push(_read_block(chunk_sfx, frames, channels))
+                if dialogue_join is not None:
+                    dialogue_src = vocals_wav if vocals_wav is not None and vocals_wav.is_file() else None
+                    if dialogue_src is not None:
+                        got_vocals = True
+                        if use_deepfilter:
+                            try:
+                                cleaned = work / "dialogue_df.wav"
+                                _deepfilter_wav(dialogue_src, cleaned)
+                                dialogue_src = cleaned
+                                cleanup["deepFilter"] = True
+                            except Exception as exc:
+                                logger.warning("DeepFilterNet failed on chunk %d: %s", index + 1, exc)
+                        dialogue_join.push(_read_block(dialogue_src, frames, channels))
+                    else:
+                        dialogue_join.push(np.zeros((frames, channels), dtype=np.float32))
+
+                for produced in (inst_wav, vocals_wav):
+                    if produced is not None and produced != chunk_wav and produced.parent != work:
+                        produced.unlink(missing_ok=True)
+                shutil.rmtree(work, ignore_errors=True)
+                if on_chunk is not None:
+                    on_chunk(index + 1, len(chunks))
+        finally:
+            music_join.close()
+            sfx_join.close()
+            if dialogue_join is not None:
+                dialogue_join.close()
+
+        src_wav.unlink(missing_ok=True)
+        phase("encoding")
+        dialogue_written = False
+        if dialogue_out is not None and got_vocals:
+            _encode_m4a(dialogue_wav, dialogue_out)
+            dialogue_written = True
         _encode_m4a(music_wav, music_out)
         _encode_m4a(sfx_wav, sfx_out)
-        return {"engine": engine_used, "dialogue": dialogue_written, "cleanup": cleanup}
+        return {"engine": engine, "dialogue": dialogue_written, "cleanup": cleanup, "chunks": len(chunks)}
 
 
 @app.get("/health")
 def health(x_api_key: str | None = Header(default=None)) -> dict:
     _verify_key(x_api_key)
+    ai_ready, ai_reason = ai_status()
     return {
         "ok": True,
         "cuda": _has_cuda(),
-        "audioSeparatorInstalled": _has_audio_separator(),
+        "aiReady": ai_ready,
+        "aiReason": ai_reason,
+        "audioSeparatorInstalled": importlib.util.find_spec("audio_separator") is not None,
         "vocalModel": ROFORMER_MODEL,
-        "stemModel": BANDIT_MODEL,
         "deepFilterInstalled": _has_deepfilternet(),
         "pannsInstalled": _has_panns(),
         "supportsDialogueStem": True,
         "supportsDeepClean": _has_deepfilternet() or _has_panns(),
     }
+
+
+def _local_result(req: LocalSeparateRequest, result: dict) -> dict:
+    dialogue_out = Path(req.dialogue_output_path) if req.dialogue_output_path else None
+    return {
+        "ok": True,
+        "engine": result["engine"],
+        "musicPath": str(Path(req.music_output_path)),
+        "sfxPath": str(Path(req.sfx_output_path)),
+        "dialoguePath": str(dialogue_out) if result["dialogue"] and dialogue_out else None,
+        "cleanup": result["cleanup"],
+        "chunks": result["chunks"],
+    }
+
+
+def _run_local(req: LocalSeparateRequest, **kwargs) -> dict:
+    src = Path(req.video_path)
+    if not src.is_file():
+        raise HTTPException(status_code=404, detail="Source video not found")
+    dialogue_out = Path(req.dialogue_output_path) if req.dialogue_output_path else None
+    result = _separate_video_to_3stem(
+        src, Path(req.music_output_path), Path(req.sfx_output_path), dialogue_out, deep_clean=req.deep_clean, **kwargs
+    )
+    return _local_result(req, result)
 
 
 @app.post("/separate-3stem")
@@ -353,21 +553,10 @@ def separate_local(
     x_api_key: str | None = Header(default=None),
 ) -> dict:
     _verify_key(x_api_key)
-    src = Path(req.video_path)
-    if not src.is_file():
-        raise HTTPException(status_code=404, detail="Source video not found")
-    music_out = Path(req.music_output_path)
-    sfx_out = Path(req.sfx_output_path)
-    dialogue_out = Path(req.dialogue_output_path) if req.dialogue_output_path else None
-    result = _separate_video_to_3stem(src, music_out, sfx_out, dialogue_out, deep_clean=req.deep_clean)
-    return {
-        "ok": True,
-        "engine": result["engine"],
-        "musicPath": str(music_out),
-        "sfxPath": str(sfx_out),
-        "dialoguePath": str(dialogue_out) if result["dialogue"] and dialogue_out else None,
-        "cleanup": result["cleanup"],
-    }
+    try:
+        return _run_local(req)
+    except AiUnavailable as exc:
+        raise _ai_unavailable_http(exc) from exc
 
 
 @app.post("/separate-3stem/upload")
@@ -378,15 +567,19 @@ async def separate_upload(
     x_api_key: str | None = Header(default=None),
 ) -> dict:
     _verify_key(x_api_key)
-    with tempfile.TemporaryDirectory(prefix="nozvi_sep3_up_") as tmp_dir_str:
+    with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX + "up_", ignore_cleanup_errors=True) as tmp_dir_str, \
+            (Path(tmp_dir_str) / LOCK_NAME).open("w"):
         tmp_dir = Path(tmp_dir_str)
-        src = tmp_dir / (file.filename or "input.mp4")
+        src = tmp_dir / Path(file.filename or "input.mp4").name
         with src.open("wb") as fh:
             shutil.copyfileobj(file.file, fh)
         music_out = tmp_dir / "music.m4a"
         sfx_out = tmp_dir / "sfx.m4a"
         dialogue_out = tmp_dir / "dialogue.m4a" if want_dialogue else None
-        result = _separate_video_to_3stem(src, music_out, sfx_out, dialogue_out, deep_clean=deep_clean)
+        try:
+            result = _separate_video_to_3stem(src, music_out, sfx_out, dialogue_out, deep_clean=deep_clean)
+        except AiUnavailable as exc:
+            raise _ai_unavailable_http(exc) from exc
         return {
             "ok": True,
             "engine": result["engine"],
@@ -398,4 +591,152 @@ async def separate_upload(
                 else None
             ),
             "cleanup": result["cleanup"],
+            "chunks": result["chunks"],
         }
+
+
+# ---------------------------------------------------------------------------
+# Background jobs: one worker thread, jobs run one at a time (the GPU is shared).
+# ---------------------------------------------------------------------------
+
+JOB_RETENTION_SEC = 3600.0
+
+
+class _Job:
+    def __init__(self, req: LocalSeparateRequest) -> None:
+        self.id = uuid.uuid4().hex
+        self.req = req
+        self.state = "queued"
+        self.phase = ""
+        self.chunks_done = 0
+        self.chunks_total = 0
+        self.result: dict | None = None
+        self.error: str | None = None
+        self.cancel = threading.Event()
+        self.finished_at: float | None = None
+
+    def snapshot(self) -> dict:
+        if self.state == "done":
+            progress = 100
+        elif self.chunks_total:
+            progress = int(self.chunks_done * 100 / self.chunks_total)
+        else:
+            progress = 0
+        return {
+            "jobId": self.id,
+            "state": self.state,
+            "phase": self.phase,
+            "chunksDone": self.chunks_done,
+            "chunksTotal": self.chunks_total,
+            "progress": progress,
+            "result": self.result,
+            "error": self.error,
+        }
+
+
+class JobManager:
+    def __init__(self) -> None:
+        self._jobs: dict[str, _Job] = {}
+        self._lock = threading.Lock()
+        self._queue: queue.Queue[_Job] = queue.Queue()
+        self._worker: threading.Thread | None = None
+
+    def submit(self, req: LocalSeparateRequest) -> str:
+        job = _Job(req)
+        with self._lock:
+            self._prune()
+            self._jobs[job.id] = job
+            if self._worker is None or not self._worker.is_alive():
+                self._worker = threading.Thread(target=self._run_forever, name="sep3-jobs", daemon=True)
+                self._worker.start()
+        self._queue.put(job)
+        return job.id
+
+    def get(self, job_id: str) -> dict | None:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            return job.snapshot() if job is not None else None
+
+    def cancel(self, job_id: str) -> bool:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                return False
+            job.cancel.set()
+            if job.state == "queued":
+                self._finish(job, "cancelled")
+            return True
+
+    def _prune(self) -> None:
+        cutoff = time.monotonic() - JOB_RETENTION_SEC
+        for job_id in [k for k, j in self._jobs.items() if j.finished_at is not None and j.finished_at < cutoff]:
+            del self._jobs[job_id]
+
+    def _finish(self, job: _Job, state: str, *, result: dict | None = None, error: str | None = None) -> None:
+        job.state = state
+        job.result = result
+        job.error = error
+        job.finished_at = time.monotonic()
+
+    def _run_forever(self) -> None:
+        while True:
+            job = self._queue.get()
+            with self._lock:
+                if job.state != "queued":
+                    continue
+                job.state = "running"
+            self._run(job)
+
+    def _run(self, job: _Job) -> None:
+        def on_chunk(done: int, total: int) -> None:
+            with self._lock:
+                job.chunks_done, job.chunks_total = done, total
+
+        def on_phase(name: str) -> None:
+            with self._lock:
+                job.phase = name
+
+        try:
+            result = _run_local(job.req, on_chunk=on_chunk, should_cancel=job.cancel.is_set, on_phase=on_phase)
+        except JobCancelled:
+            outcome = ("cancelled", None, None)
+        except AiUnavailable as exc:
+            outcome = ("failed", None, f"ai_unavailable: {exc.reason}")
+        except HTTPException as exc:
+            outcome = ("failed", None, str(exc.detail))
+        except Exception as exc:
+            logger.exception("3-stem job %s failed", job.id)
+            outcome = ("failed", None, f"{exc.__class__.__name__}: {exc}"[:500])
+        else:
+            outcome = ("done", result, None)
+        with self._lock:
+            self._finish(job, outcome[0], result=outcome[1], error=outcome[2])
+
+
+JOBS = JobManager()
+
+
+@app.post("/jobs", status_code=202)
+def create_job(req: LocalSeparateRequest, x_api_key: str | None = Header(default=None)) -> dict:
+    _verify_key(x_api_key)
+    ready, reason = ai_status()
+    if not ready:
+        raise _ai_unavailable_http(AiUnavailable(reason))
+    return {"jobId": JOBS.submit(req)}
+
+
+@app.get("/jobs/{job_id}")
+def get_job(job_id: str, x_api_key: str | None = Header(default=None)) -> dict:
+    _verify_key(x_api_key)
+    job = JOBS.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
+
+
+@app.delete("/jobs/{job_id}", status_code=202)
+def cancel_job(job_id: str, x_api_key: str | None = Header(default=None)) -> dict:
+    _verify_key(x_api_key)
+    if not JOBS.cancel(job_id):
+        raise HTTPException(status_code=404, detail="Job not found")
+    return {"jobId": job_id, "cancelRequested": True}
