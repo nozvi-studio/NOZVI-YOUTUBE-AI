@@ -18,6 +18,19 @@ Mẫu:
 
 ---
 
+## feat/natural-pacing
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
+- **Mục tiêu:** giọng đọc tự nhiên hơn: chỉ tăng tốc câu thật sự quá dài.
+- **Nguyên nhân:** người dùng nghe bộ so sánh và chọn bản không ép khung. Đo TT142422 (KR): 28,5% dòng bị kéo nén, có chỗ 3,5-4,5 lần, vì phụ đề cắt một câu nói thành nhiều dòng khoảng 0,8 giây và app đọc từng dòng riêng.
+- **Đã xong:**
+  - `narration_grouping.py`: gộp các dòng liền nhau cùng nhân vật và cùng giọng (cách tối đa 0,6 giây, câu tối đa 8 giây và 100 ký tự) thành một câu. Nối chữ bằng dấu cách, trừ chữ Hán, kana, Thái. Khung thời gian tối thiểu 200 ms như trước.
+  - `narration_render.py`: OmniVoice tạo giọng theo câu gộp (cả đường lô và từng câu). Tiến độ và số đếm trong báo cáo cảnh báo tính theo dòng. Cảnh báo chất lượng và cảnh báo không có âm thanh gắn vào mọi dòng của câu gộp.
+  - Bước dịch: bản rút gọn sai ngôn ngữ thì bỏ, giữ bản dịch lần đầu (trước đây được nhận vào âm thầm).
+  - Đã thử rồi bỏ: siết ngân sách ký tự khi dịch (ngưỡng 10%). Không giảm dòng đọc dồn ở đoạn khó, bản dịch đổi tên riêng và cắt ý.
+- **Còn lại:** người dùng đặt tốc độ đọc KR 1.15, PH 1.1, VI 1.15 về 1.0. Tạo giọng lại video cũ. Có thể thêm lùi thời gian nhẹ cho các dòng còn quá dài.
+- **Phạm vi:** mới `narration_grouping.py`; sửa `narration_render.py`, `translation_engine.py`; test mới `test_narration_grouping.py`, thêm 1 test vào `test_srt_translation.py`; tài liệu. Không đổi API, DB hay giao diện. Gemini không đổi.
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. narration, tts, worker, dịch và 3 test tích hợp: 221 đạt. `lint-imports` đạt. Đo bằng hàm gộp trên 2.367 dòng TT142422: 1.247 lần tạo giọng thay vì 2.367; dòng cần nhanh hơn 1,2 / 1,5 / 2 lần: 24,2% / 5,4% / 0,5% (trước 27,9% / 13,0% / 3,0%). Tạo giọng thật 4 đoạn 15 dòng: số lần tăng tốc trên 1,25 lần 1/8/8/10 thành 1/2/2/2, cao nhất 3,4 lần thành 2,1 lần. Review độc lập: không có lỗi nghiêm trọng; đã sửa 3 điểm nhỏ (giới hạn 100 ký tự để không gộp ngược bước tự tách dòng dài, khung tối thiểu 200 ms, số đếm báo cáo theo dòng). Để lại: bản nháp tạo trước khi có mã nhân vật sẽ gộp lời hai người cùng giọng nếu nói sát nhau; chuẩn bị lại bản nháp là hết. Toàn bộ trước merge: backend 470 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
+
 ## fix/narration-mp3-bitrate
 - **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-21
 - **Mục tiêu:** giọng đọc trong video cuối không còn rè.

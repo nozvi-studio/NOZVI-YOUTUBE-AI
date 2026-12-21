@@ -75,6 +75,7 @@ Tất cả realtime dùng **một** kết nối SSE trong `TransVoiceUploadConte
 | Thêm cột cho task, narration, render | `models/`, migration mới, `core/local_db.py` |
 | Thêm nhà cung cấp dịch | `translation/translation_providers.py` |
 | Thêm engine giọng | `tts/`, `narration/narration_render.py`, `markets/` |
+| Đổi cách gộp dòng thành câu khi tạo giọng | `narration/narration_grouping.py` |
 | Đổi cách nhận diện phụ đề | `ocr/ocr_quality.py`, `ocr/ocr_roi_detect.py` |
 | Đổi bộ lọc hoặc mã hóa video | `render/render_filters.py`, `render/render_encoders.py` |
 | Thêm biến cấu hình | `core/config_defaults.py`, `core/config.py`, `.env.example` |
