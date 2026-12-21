@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-21**, nhánh `fix/omnivoice-voice-ready` (tách từ `dev`).
+Cập nhật: **2026-12-21**, nhánh `fix/narration-mp3-bitrate` (tách từ `dev`).
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -56,6 +56,7 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 **Giới hạn đã biết**
 - Setup chỉ tải sẵn model OmniVoice. Faster-Whisper, phân biệt người nói và model tách 3 lớp vẫn tải khi dùng lần đầu.
 - Dòng phụ đề chỉ là chú thích (`(Cười)`, `[Nhạc]`, `ー`) không được đọc. Lời bài hát giữa hai dấu `♪` vẫn được đọc, chỉ bỏ ký hiệu nốt nhạc.
+- Giọng đọc trong video render trước 2026-12-21 bị rè do file giọng nén MP3 32 kbps. Nay nén 128 kbps. Video cũ phải tạo giọng lại rồi render lại, vì bộ nhớ đệm từng câu đã xóa sau khi tạo giọng xong.
 - Câu mà OmniVoice không trả âm thanh sau khi thử lại sẽ để im lặng và hiện cảnh báo "empty" ở màn hình duyệt, không dừng cả video.
 - Tạo giọng bằng giọng mẫu: nếu không nạp được giọng mẫu lên máy chủ OmniVoice thì dừng và báo lỗi, không đọc bằng giọng khác. Máy chủ đang khởi động thì chờ tối đa 180 giây.
 - Giọng mẫu tự tải lên mà không có lời thoại thì OmniVoice cần model Whisper để tự chép lời. Server chạy chế độ không mạng nên không tải được. Nay việc tạo giọng dừng với lỗi rõ thay vì đọc bằng giọng khác, nhưng gốc lỗi chưa sửa: cần nhập lời thoại cho giọng mẫu.
