@@ -19,7 +19,7 @@ Mẫu:
 ---
 
 ## fix/omnivoice-voice-ready
-- **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2026-12-21
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
 - **Mục tiêu:** tạo giọng bằng giọng mẫu không còn âm thầm đọc bằng giọng khác khi máy chủ OmniVoice chưa sẵn sàng.
 - **Nguyên nhân:** máy khác mở app lúc 11:53:05, worker chạy tiếp ngay video dở, trong khi máy chủ OmniVoice đến 11:53:26 mới nạp xong model. Đăng ký giọng mẫu lỗi kết nối, `register_omnivoice_voice` nuốt lỗi và trả chuỗi rỗng. Cả lần chạy đó đọc bằng giọng ngẫu nhiên: 2.249 câu bị đánh dấu (chủ yếu `voice_drift`) và tạo lại từng câu, mất 97 phút. Lần chạy sau đăng ký được giọng thì chỉ có 2 câu bị đánh dấu.
 - **Đã xong:**
@@ -28,7 +28,7 @@ Mẫu:
   - Khóa bộ nhớ đệm từng câu thêm `v2`, bỏ âm thanh có thể đã tạo bằng giọng sai.
 - **Còn lại:** thử trên máy khác. Video `tt011912` (PH) render lúc 13:44 trên máy đó gần như toàn giọng sai, cần tạo giọng lại.
 - **Phạm vi:** `tts_omnivoice.py`, `narration_render.py`, `narration_cache.py`, 2 file test mới, 3 tài liệu. Không đổi API, DB hay giao diện.
-- **Kiểm tra:** 9 test mới (đỏ trước khi sửa, xanh sau). narration, tts, worker: 130 đạt. Tích hợp liên quan, gpu sharing, render: 59 đạt. `lint-imports` đạt. Chạy thật: gửi giọng mẫu khi máy chủ chưa bật, app chờ 12 giây rồi nạp được. Máy chủ tắt thì báo lỗi rõ sau thời gian chờ.
+- **Kiểm tra:** 9 test mới (đỏ trước khi sửa, xanh sau). narration, tts, worker: 130 đạt. Tích hợp liên quan, gpu sharing, render: 59 đạt. `lint-imports` đạt. Chạy thật: gửi giọng mẫu khi máy chủ chưa bật, app chờ 12 giây rồi nạp được. Máy chủ tắt thì báo lỗi rõ sau thời gian chờ. Toàn bộ trước merge: backend 450 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
 
 ## fix/narration-empty-audio
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
