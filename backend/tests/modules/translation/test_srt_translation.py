@@ -365,3 +365,55 @@ def test_translation_completes_over_budget_condense_per_batch_without_5pct_convo
     assert progress_events[0] > 5
     assert progress_events[-1] == 95
     assert [c.text for c in result.cues] == ["Short 1", "Short 2", "Short 3", "Short 4"]
+
+
+FIRST_PASS = "딱 어울리겠다 정말요 진짜 예쁘다"  # 17 chars: over the 6-char budget's condense threshold (14)
+
+
+def test_condensed_text_in_wrong_language_keeps_first_pass_text(tmp_path: Path):
+    # A condense reply that drifted into Chinese must not replace a correct Korean line.
+    cues = [
+        SrtCue(index=1, start="00:00:01,000", end="00:00:01,800", text="正好可以搭配上"),
+        SrtCue(index=2, start="00:00:01,840", end="00:00:03,000", text="哎呀拿着吧"),
+    ]
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        user_text = body["messages"][0]["content"]
+        if "rút gọn" in user_text:
+            out = [{"index": 1, "text": "正好搭配"}]
+        else:
+            out = [{"index": 1, "text": FIRST_PASS}, {"index": 2, "text": "받아요"}]
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": body["model"],
+                "content": [
+                    {"type": "tool_use", "id": "toolu_1", "name": "submit_srt_translations", "input": {"items": out}}
+                ],
+                "usage": {"input_tokens": 10, "output_tokens": 5},
+            },
+        )
+
+    result = asyncio.run(
+        translate_srt_cues_with_claude(
+            cues,
+            system_prompt="System prompt test",
+            chars_per_second=8.0,
+            api_key="test-key",
+            model_name="claude-haiku-5-5",
+            input_cost_per_mtok=0.10,
+            output_cost_per_mtok=0.50,
+            batch_size=2,
+            concurrency=1,
+            transport=httpx.MockTransport(_handler),
+            cache_dir=tmp_path / "cache",
+            target_language="Tiếng Hàn",
+            market_code="KR",
+        )
+    )
+
+    assert [c.text for c in result.cues] == [FIRST_PASS, "받아요"]

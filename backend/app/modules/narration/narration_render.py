@@ -34,6 +34,7 @@ from backend.app.modules.narration.narration_draft import (
     output_path,
 )
 from backend.app.modules.narration.narration_errors import LineTooLong, ReviewError
+from backend.app.modules.narration.narration_grouping import group_cue_entries
 from backend.app.modules.speakers import climax_voice
 from backend.app.modules.speakers import speaker_review as speakers
 from backend.app.modules.translation.srt_translator import condense_single_cue_text
@@ -118,11 +119,13 @@ async def render(
         if record and str(entry.get("role", "")).endswith(climax_voice.CLIMAX_SUFFIX):
             record = tts_qc.relax_for_climax(record)
         if record:
-            qc_records.append({
-                **record,
-                "start": int(entry["line"]["start"]),
-                "end": int(entry["line"]["end"]),
-            })
+            # A merged sentence covers several review lines: flag each of them.
+            for line in entry.get("lines") or [entry["line"]]:
+                qc_records.append({
+                    **record,
+                    "start": int(line["start"]),
+                    "end": int(line["end"]),
+                })
 
     with TemporaryDirectory(dir=dest.parent) as tmp:
         root = Path(tmp)
@@ -201,26 +204,22 @@ async def render(
                         target_language=getattr(market, "target_language", None),
                     )
 
-                cue_entries: list[dict] = []
-                for pos, idx in enumerate(spoken_indices):
-                    line = lines[idx]
-                    role = climax_voice.role_for_line(draft["voices"][str(line["speaker"])], line, climax_cfg)
-                    cue_ms = max(200, int(line["end"] - line["start"]))
-                    if pos + 1 < len(spoken_indices):
-                        next_start = int(lines[spoken_indices[pos + 1]]["start"])
-                        max_allowed_end = min(
-                            line["end"] + SLOT_MAX_SPILLOVER_MS,
-                            max(line["end"], next_start - 40),
-                        )
-                    else:
-                        max_allowed_end = line["end"] + SLOT_MAX_SPILLOVER_MS
-                    cue_entries.append({
-                        "cue_index": idx,
-                        "line": line,
-                        "role": role,
-                        "text": speakable_text(line.get("text")),
-                        "max_duration_ms": max(cue_ms, int(max_allowed_end - line["start"])),
-                    })
+                # Lines of one voice spoken in one breath become one sentence entry, so the
+                # fragments share their time and keep one intonation (narration_grouping).
+                cue_entries = group_cue_entries(
+                    [
+                        {
+                            "cue_index": idx,
+                            "line": lines[idx],
+                            "role": climax_voice.role_for_line(
+                                draft["voices"][str(lines[idx]["speaker"])], lines[idx], climax_cfg
+                            ),
+                            "text": speakable_text(lines[idx].get("text")),
+                        }
+                        for idx in spoken_indices
+                    ],
+                    spillover_ms=SLOT_MAX_SPILLOVER_MS,
+                )
 
                 batch_size = max(1, int(settings.OMNIVOICE_BATCH_SIZE))
                 # On this machine's GPU, keep one batch synthesizing, the next one queued and
@@ -256,7 +255,7 @@ async def render(
                                 _write_cached_qc(cache_root, entry["cache_key"], qc_record)
                             _collect_qc(entry, qc_record)
                             _mix_into_track(audio, entry["line"]["start"] * 48, samples)
-                        completed += len(chunk)
+                        completed += sum(len(e["lines"]) for e in chunk)
                         if on_progress is not None:
                             await on_progress(completed, total_spoken, "synthesizing")
 
@@ -296,7 +295,7 @@ async def render(
                                 if cached is not None:
                                     _mix_into_track(audio, entry["line"]["start"] * 48, cached)
                                     _collect_qc(entry, _read_cached_qc(cache_root, ckey))
-                                    completed += 1
+                                    completed += len(entry["lines"])
                                 else:
                                     pending_entries.append(entry)
                             if completed > completed_before_cache and on_progress is not None:
@@ -401,12 +400,12 @@ async def render(
                                     _collect_qc(entry, qc_record)
                             if samples:
                                 _mix_into_track(audio, entry["line"]["start"] * 48, samples)
-                            completed += 1
+                            completed += len(entry["lines"])
                             if on_progress is not None:
                                 await on_progress(completed, total_spoken, "synthesizing")
                     end_ms = max(max(line["end"] for line in lines), round((task.duration or 0) * 1000))
                     audio.truncate(end_ms * 48)
-                _write_qc_report(task, market, qc_records, checked=len(cue_entries))
+                _write_qc_report(task, market, qc_records, checked=total_spoken)
                 logger.info(
                     "event=tts_synthesized task_id=%s market=%s cues=%d lane_wait_s=%.3f",
                     task.id,
