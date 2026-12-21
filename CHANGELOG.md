@@ -19,7 +19,7 @@ Mẫu:
 ---
 
 ## fix/narration-empty-audio
-- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-21
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
 - **Mục tiêu:** tạo giọng không còn dừng cả video với lỗi "Không nhận được âm thanh cho câu đã chọn".
 - **Nguyên nhân:** dòng chú thích như `(Cười)` hay `ー` vẫn được gửi đi đọc. Với giọng nhân bản, OmniVoice đôi khi trả 0 byte, kể cả sau 4 lần thử lại, và render ném lỗi cho cả video. Tái hiện trên máy dev: 2/72 lần chạy qua đường của app vẫn rỗng.
 - **Đã xong:**
@@ -28,7 +28,7 @@ Mẫu:
   - Báo cáo cảnh báo không còn bị xóa sau khi render xong.
 - **Còn lại:** lỗi đăng ký giọng mẫu không có lời thoại (cần Whisper khi không có mạng).
 - **Phạm vi:** `narration_draft.py`, `narration_render.py`, `narration_cache.py`, 1 file test mới, 3 tài liệu. Không đổi API, DB hay giao diện.
-- **Kiểm tra:** narration, tts, worker và 2 test tích hợp: 146 đạt, `lint-imports` đạt. Chạy thật với OmniVoice: 6 dòng phụ đề còn 3 câu được đọc, ra MP3, báo cáo cảnh báo còn sau khi xong.
+- **Kiểm tra:** narration, tts, worker và 2 test tích hợp: 146 đạt, `lint-imports` đạt. Chạy thật với OmniVoice: 6 dòng phụ đề còn 3 câu được đọc, ra MP3, báo cáo cảnh báo còn sau khi xong. Toàn bộ trước merge: backend 441 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
 
 ## fix/setup-model-download
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
