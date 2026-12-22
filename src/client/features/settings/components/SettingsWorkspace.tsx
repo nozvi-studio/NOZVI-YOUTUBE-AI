@@ -25,7 +25,6 @@ import type {
 } from "../../../types/render.ts";
 import {
   consumePendingSettingsSection,
-  formatRenderConfigSummary,
   getVideoSpeedOptions,
   loadSavedSubtitleConfig,
   saveSubtitleConfig,
@@ -278,15 +277,6 @@ export function SettingsWorkspace() {
       ? "bg-indigo-50 text-indigo-700 border-indigo-200"
       : "bg-emerald-50 text-emerald-700 border-emerald-200";
 
-  const selectedDefaultMarket = React.useMemo(
-    () => activeMarkets.find((m) => m.id === defaultMarketId) || null,
-    [activeMarkets, defaultMarketId]
-  );
-
-  const monitoringIntervalLabel =
-    MONITORING_INTERVAL_OPTIONS.find((opt) => opt.value === monitoringInterval)
-      ?.label || `${monitoringInterval / 1000} giây`;
-
   return (
     <div className="flex-1 flex flex-col bg-canvas text-primary px-4 sm:px-5 py-4 space-y-4 w-full">
       {/* Header */}
@@ -481,13 +471,10 @@ export function SettingsWorkspace() {
             aria-expanded={openSectionId === "render"}
             className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-canvas/60 transition-colors"
           >
-            <div className="min-w-0 space-y-0.5">
+            <div className="min-w-0">
               <span className="text-sm font-bold text-primary block">
                 Cấu hình xuất video (Render)
               </span>
-              <p className="text-xs text-secondary truncate">
-                {formatRenderConfigSummary(renderConfig)}
-              </p>
             </div>
             <ChevronIcon open={openSectionId === "render"} />
           </button>
@@ -530,13 +517,10 @@ export function SettingsWorkspace() {
               aria-expanded={openSectionId === "storage"}
               className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-canvas/60 transition-colors"
             >
-              <div className="min-w-0 space-y-0.5">
+              <div className="min-w-0">
                 <span className="text-sm font-bold text-primary block">
                   Quản lý dung lượng &amp; Môi trường chạy
                 </span>
-                <p className="text-xs text-secondary truncate">
-                  Kiểm tra môi trường máy chủ, dọn dữ liệu trung gian và quản lý thùng rác
-                </p>
               </div>
               <ChevronIcon open={openSectionId === "storage"} />
             </button>
@@ -559,18 +543,10 @@ export function SettingsWorkspace() {
             aria-expanded={openSectionId === "preferences"}
             className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-canvas/60 transition-colors"
           >
-            <div className="min-w-0 space-y-0.5">
+            <div className="min-w-0">
               <span className="text-sm font-bold text-primary block">
                 Tùy chọn vận hành
               </span>
-              <p className="text-xs text-secondary truncate">
-                Làm mới giám sát: {monitoringIntervalLabel}
-                {" · "}
-                Thị trường mặc định:{" "}
-                {selectedDefaultMarket
-                  ? `[${selectedDefaultMarket.code}] ${selectedDefaultMarket.name}`
-                  : "Tự động chọn"}
-              </p>
             </div>
             <ChevronIcon open={openSectionId === "preferences"} />
           </button>

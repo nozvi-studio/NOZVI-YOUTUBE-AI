@@ -1469,12 +1469,24 @@
             "title": "Ffmpegthreads",
             "type": "integer"
           },
+          "gpuBatchesInFlight": {
+            "title": "Gpubatchesinflight",
+            "type": "integer"
+          },
+          "gpuRestPercent": {
+            "title": "Gpurestpercent",
+            "type": "integer"
+          },
           "maxConcurrentMediaJobs": {
             "title": "Maxconcurrentmediajobs",
             "type": "integer"
           },
           "maxConcurrentRenderJobs": {
             "title": "Maxconcurrentrenderjobs",
+            "type": "integer"
+          },
+          "omnivoiceBatchSize": {
+            "title": "Omnivoicebatchsize",
             "type": "integer"
           },
           "processPriority": {
@@ -1503,7 +1515,10 @@
           "whisperCpuThreads",
           "asrChunkConcurrency",
           "diarizationThreads",
-          "processPriority"
+          "processPriority",
+          "gpuRestPercent",
+          "omnivoiceBatchSize",
+          "gpuBatchesInFlight"
         ],
         "title": "HardwareEffectiveLimits",
         "type": "object"

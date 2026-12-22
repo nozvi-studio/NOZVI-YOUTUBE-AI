@@ -40,6 +40,15 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
+| Bỏ chú thích trong ngoặc, nốt nhạc và dấu kéo dài `ー` trước khi đọc | Không phải lời nói. Với giọng nhân bản, OmniVoice trả 0 byte cho các dòng này và cả video bị dừng | `fix/narration-empty-audio` |
+| Câu không có âm thanh sau khi thử lại thì để im lặng và gắn cảnh báo, không dừng cả video | Seed cố định theo giọng nên thử lại vẫn lỗi y nguyên. Một câu không được làm hỏng cả nghìn câu | `fix/narration-empty-audio` |
+| Báo cáo cảnh báo giọng đọc được giữ lại khi dọn bộ nhớ đệm sau khi render | Trước đây bị xóa cùng bộ nhớ đệm nên màn hình duyệt không thấy cảnh báo nào | `fix/narration-empty-audio` |
+| Không nạp được giọng mẫu thì dừng tạo giọng, máy chủ đang khởi động thì chờ tối đa 180 giây | Trước đây lỗi bị bỏ qua: video 5.168 câu được đọc bằng giọng ngẫu nhiên, 2.249 câu bị kiểm tra chất lượng đánh dấu và tạo lại từng câu, chậm gấp nhiều lần | `fix/omnivoice-voice-ready` |
+| Thêm số phiên bản vào khóa bộ nhớ đệm từng câu (`v2`) | Bỏ âm thanh có thể đã tạo bằng giọng sai ở bản cũ. Video đang dở phải tạo giọng lại một lần | `fix/omnivoice-voice-ready` |
+| File giọng đọc MP3 nén 128 kbps, không để mặc định của FFmpeg | Mặc định là 32 kbps với tiếng mono 24 kHz. Render nén tiếp sang AAC nên cả video bị rè (người dùng nghe so sánh xác nhận). 128 kbps không chậm hơn (6,7 s so với 7,0 s cho 88 phút), file lớn gấp 4 (85 MB). Chưa lưu bản không nén cho render vì 128 kbps đã nghe sạch | `fix/narration-mp3-bitrate` |
+| OmniVoice gộp các dòng liền nhau cùng nhân vật và cùng giọng (cách tối đa 0,6 giây, câu tối đa 8 giây) thành một câu khi tạo giọng | Phụ đề cắt một câu nói thành nhiều dòng 0,8 giây nên mỗi dòng bị tăng tốc 3-4 lần và ngữ điệu gãy. TT142422: dòng cần nhanh hơn 1,5 lần từ 13% xuống 5,4%. Điều kiện cùng nhân vật giữ lượt thoại khi hai nhân vật dùng chung giọng (không có thì 2,8% nhưng gộp lời của hai người) | `feat/natural-pacing` |
+| Không siết ngân sách ký tự khi dịch | Thử ngưỡng 10%: không giảm dòng đọc dồn ở các đoạn khó, bản dịch đổi tên riêng và cắt ý | `feat/natural-pacing` |
+| Bỏ ô tải giọng mẫu cao trào trên trang Thị trường | Người dùng xác nhận không cần. Câu cao trào của OmniVoice dùng giọng mẫu thường, to hơn theo mức tăng âm lượng. Giọng mẫu cao trào đã lưu trước đây vẫn được dùng nếu có | `feat/market-form-redesign` |
 | Dịch theo chuỗi nhà cung cấp có dự phòng | Một dịch vụ lỗi không làm hỏng cả video | `feat-phase1-backend` |
 | Ghi rõ ngôn ngữ đích trong mọi câu gửi mô hình và kiểm tra chữ viết của từng lô | Lời nhắc viết bằng tiếng Việt, mô hình đôi khi trả cả lô bằng tiếng Việt. Lô sai lọt thẳng tới lồng tiếng và video | `fix/translation-target-language` |
 | Lô sai ngôn ngữ chỉ dịch lại một lần rồi báo lỗi | Tránh tốn tiền lặp vô hạn. Các lô đúng đã vào cache nên chạy lại rẻ | `fix/translation-target-language` |
@@ -52,6 +61,8 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
+| Chế độ phần cứng lưu trên từng máy (`data/.nozvi_machine.json`), không lưu trên cloud | Hai máy chung tài khoản cần chế độ khác nhau. Cột `profiles.hardware_mode` để lại lúc đó, sau xóa bằng migration `0029` (`feat/supabase-drop-dead-tables`) | `feat/hardware-modes-local` |
+| Chế độ giới hạn card đồ họa bằng cách cho làn GPU nghỉ theo tỷ lệ thời gian vừa dùng (0 / 0,25 / 1,0) | Một chỗ chung cho OCR, Whisper, tạo giọng, tách âm. Lô lớn làm mỗi lượt dài nên ở Cân bằng ứng dụng khác có thể thấy giật rồi mượt xen kẽ; người dùng chọn giữ cỡ lô theo `.env` cho Tối đa và Cân bằng, Nhẹ tối đa 6 | `feat/hardware-modes-local` |
 | Setup tải sẵn model OmniVoice vào `models/omnivoice`, ghim phiên bản `3fc979d` và kiểm SHA-256 | Máy mới không có model, server dừng ngay khi mở app. Tải khi dùng lần đầu thì dễ lỗi mạng và có thể nhận bản khác bản đã thử | `fix/setup-model-download` |
 | `OMNIVOICE_MODEL_ID` dạng đường dẫn cục bộ mà không có thì server báo lỗi rõ, không coi là tên kho | Trước đây chuỗi `./models/omnivoice` bị gửi lên HuggingFace như tên kho, báo lỗi không liên quan | `fix/setup-model-download` |
 | Tách 3 lớp thiếu AI gỡ lời thoại thì sidecar từ chối (`ai_unavailable`), render dùng cách 2 lớp | Bộ lọc không gỡ được lời thoại gốc, giọng cũ lẫn vào giọng lồng tiếng. Cách 2 lớp vẫn gỡ được | `fix/sep3-long-video` |
@@ -72,3 +83,4 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 | Khung che theo vùng tự dò bỏ 4,5% trong 5% lề của bước dò | Lề 5% để OCR không cắt chữ. Dùng nguyên cho khung che thì dải mờ dày gấp khoảng 3 lần chữ | `fix/mask-follows-ocr-band` |
 | Nhiều vùng khoanh thì che vùng thấp nhất | Che gộp các vùng sẽ làm mờ gần hết khung hình | `fix/mask-follows-ocr-band` |
 | Không tự tắt che khi nghi video không có phụ đề gốc | Quên che làm lộ chữ gốc, người xem thấy ngay. Người dùng tắt tay ở bước 4 | `fix/mask-follows-ocr-band` |
+| Bảng và cột chết trên Supabase được xóa hẳn, sao lưu JSON ra `backups/` ngoài git, thay vì dời sang schema `archive` | Dữ liệu bị xóa nhỏ và không còn giá trị dùng; dời sang schema khác thì rác vẫn nằm trên cloud. Quay lui chỉ dựng lại cấu trúc rỗng | `feat/supabase-drop-dead-tables` |

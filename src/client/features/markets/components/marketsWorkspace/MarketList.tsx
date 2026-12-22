@@ -3,12 +3,66 @@ import {
   DEFAULT_LIST_PAGE_SIZE,
   PaginationBar,
 } from "../../../../components/common/PaginationBar.tsx";
+import { MarketFormFields } from "./MarketFormModal.tsx";
 import type { MarketsWorkspaceViewModel } from "./types.ts";
 
-type MarketListProps = Pick<MarketsWorkspaceViewModel, "markets" | "isLoading" | "setCurrentPage" | "setPreviewMarket" | "setDeletingMarket" | "togglingId" | "filteredMarkets" | "safePage" | "paginatedMarkets" | "openCreateModal" | "openEditModal" | "handleToggleActive" | "handleUseInTransVoice" | "sharedProviderLabel">;
+type MarketListProps = Pick<
+  MarketsWorkspaceViewModel,
+  | "markets"
+  | "setMarkets"
+  | "isLoading"
+  | "setCurrentPage"
+  | "setPreviewMarket"
+  | "setDeletingMarket"
+  | "togglingId"
+  | "filteredMarkets"
+  | "safePage"
+  | "paginatedMarkets"
+  | "openCreateModal"
+  | "openEditModal"
+  | "handleToggleActive"
+  | "handleUseInTransVoice"
+  | "globalConfig"
+  | "draftTtsProvider"
+  | "editingMarket"
+  | "setEditingMarket"
+  | "formState"
+  | "setFormState"
+  | "formError"
+  | "isSubmitting"
+  | "showFormPromptPreview"
+  | "setShowFormPromptPreview"
+  | "closeModal"
+  | "formBudgetPreview"
+  | "formPromptPreview"
+  | "handleSubmitForm"
+  | "activeModelName"
+>;
+
+function ChevronIcon({ open }: { open: boolean }) {
+  return (
+    <svg
+      className={`w-4 h-4 text-muted shrink-0 transition-transform duration-150 ${
+        open ? "rotate-180 text-primary" : ""
+      }`}
+      viewBox="0 0 20 20"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M5 7.5L10 12.5L15 7.5"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export function MarketList({
   markets,
+  setMarkets,
   isLoading,
   setCurrentPage,
   setPreviewMarket,
@@ -21,7 +75,21 @@ export function MarketList({
   openEditModal,
   handleToggleActive,
   handleUseInTransVoice,
-  sharedProviderLabel,
+  globalConfig,
+  draftTtsProvider,
+  editingMarket,
+  setEditingMarket,
+  formState,
+  setFormState,
+  formError,
+  isSubmitting,
+  showFormPromptPreview,
+  setShowFormPromptPreview,
+  closeModal,
+  formBudgetPreview,
+  formPromptPreview,
+  handleSubmitForm,
+  activeModelName,
 }: MarketListProps) {
   return isLoading ? (
     <div className="bg-surface border border-subtle rounded-2xl p-8 text-center text-xs sm:text-sm text-secondary shadow-card">
@@ -46,133 +114,114 @@ export function MarketList({
     </div>
   ) : (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {paginatedMarkets.map((market) => (
-          <article
-            key={market.id}
-            className="bg-surface border border-subtle rounded-2xl p-5 shadow-card flex flex-col justify-between gap-4"
-          >
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
+      <div className="bg-surface border border-subtle rounded-2xl shadow-card divide-y divide-subtle overflow-hidden">
+        {paginatedMarkets.map((market) => {
+          const isOpen = editingMarket?.id === market.id;
+          return (
+            <div key={market.id}>
+              <button
+                type="button"
+                onClick={() => openEditModal(market)}
+                aria-expanded={isOpen}
+                className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-canvas/60 transition-colors cursor-pointer"
+              >
+                <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-accent/10 text-accent text-xs font-bold tracking-wide">
                       {market.code}
                     </span>
-                    <h3 className="text-sm sm:text-base font-bold text-primary truncate">
+                    <span className="text-sm font-bold text-primary truncate">
                       {market.name}
-                    </h3>
+                    </span>
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                        market.isActive
+                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                          : "bg-slate-100 text-slate-600 border border-slate-200"
+                      }`}
+                    >
+                      {market.isActive ? "Đang dùng" : "Tạm tắt"}
+                    </span>
                   </div>
-                  <p className="text-xs text-secondary mt-1">
-                    Ngôn ngữ đích:{" "}
-                    <span className="font-semibold text-primary">
-                      {market.targetLanguage}
-                    </span>
+                  <p className="text-xs text-secondary truncate">
+                    {market.targetLanguage}
+                    {" · "}
+                    {formatCharsPerSecond(market.charsPerSecond)} ký tự/giây
+                    {" · "}
+                    {market.ttsSpeakingRate.toFixed(2)}x
                   </p>
                 </div>
 
-                <span
-                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
-                    market.isActive
-                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                      : "bg-slate-100 text-slate-600 border border-slate-200"
-                  }`}
-                >
-                  {market.isActive ? "Đang dùng" : "Tạm tắt"}
-                </span>
-              </div>
+                <ChevronIcon open={isOpen} />
+              </button>
 
-              {/* Translation & Voices config */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                <div className="p-2.5 rounded-xl bg-canvas border border-subtle space-y-1">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted">
-                    Dịch lồng tiếng
-                  </p>
-                  <p className="font-semibold text-primary">
-                    Ngân sách: {formatCharsPerSecond(market.charsPerSecond)}{" "}
-                    ký tự/giây
-                  </p>
-                  <p className="text-secondary line-clamp-2">
-                    {market.langNotes || "Chưa có ghi chú ngôn ngữ riêng."}
-                  </p>
+              {isOpen && (
+                <div className="px-5 py-4 bg-canvas/50 border-t border-subtle">
+                  <MarketFormFields
+                    idPrefix={`market-${market.id}`}
+                    cancelLabel="Đóng"
+                    setMarkets={setMarkets}
+                    globalConfig={globalConfig}
+                    draftTtsProvider={draftTtsProvider}
+                    editingMarket={editingMarket}
+                    setEditingMarket={setEditingMarket}
+                    formState={formState}
+                    setFormState={setFormState}
+                    formError={formError}
+                    isSubmitting={isSubmitting}
+                    showFormPromptPreview={showFormPromptPreview}
+                    setShowFormPromptPreview={setShowFormPromptPreview}
+                    closeModal={closeModal}
+                    formBudgetPreview={formBudgetPreview}
+                    formPromptPreview={formPromptPreview}
+                    handleSubmitForm={handleSubmitForm}
+                    activeModelName={activeModelName}
+                    extraActions={
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewMarket(market)}
+                          className="px-2.5 py-1.5 rounded-lg bg-surface hover:bg-subtle/60 border border-subtle text-[11px] font-semibold text-primary transition-colors cursor-pointer"
+                        >
+                          Xem prompt
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleUseInTransVoice(market, 2)}
+                          className="px-2.5 py-1.5 rounded-lg bg-surface hover:bg-subtle/60 border border-subtle text-[11px] font-semibold text-primary transition-colors cursor-pointer"
+                        >
+                          Qua Dịch thuật
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleUseInTransVoice(market, 3)}
+                          className="px-2.5 py-1.5 rounded-lg bg-surface hover:bg-subtle/60 border border-subtle text-[11px] font-semibold text-primary transition-colors cursor-pointer"
+                        >
+                          Qua TTS
+                        </button>
+                        <button
+                          type="button"
+                          disabled={togglingId === market.id}
+                          onClick={() => void handleToggleActive(market)}
+                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-secondary hover:text-primary hover:bg-surface transition-colors disabled:opacity-50 cursor-pointer"
+                        >
+                          {market.isActive ? "Tạm tắt" : "Kích hoạt"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingMarket(market)}
+                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                        >
+                          Xóa
+                        </button>
+                      </>
+                    }
+                  />
                 </div>
-
-                <div className="p-2.5 rounded-xl bg-canvas border border-subtle space-y-1">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted">
-                    Giọng đọc ({sharedProviderLabel})
-                  </p>
-                  <p className="text-secondary truncate">
-                    Nam:{" "}
-                    <span className="font-semibold text-primary">
-                      {market.ttsVoiceMale || "Chưa cấu hình"}
-                    </span>
-                  </p>
-                  <p className="text-secondary truncate">
-                    Nữ:{" "}
-                    <span className="font-semibold text-primary">
-                      {market.ttsVoiceFemale || "Chưa cấu hình"}
-                    </span>
-                  </p>
-                  <p className="text-[11px] text-muted">
-                    Tốc độ: {market.ttsSpeakingRate.toFixed(2)}x
-                  </p>
-                </div>
-              </div>
+              )}
             </div>
-
-            {/* Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-subtle">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setPreviewMarket(market)}
-                  className="px-2.5 py-1.5 rounded-lg bg-canvas hover:bg-subtle/60 border border-subtle text-[11px] font-semibold text-primary transition-colors"
-                >
-                  Xem prompt
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleUseInTransVoice(market, 2)}
-                  className="px-2.5 py-1.5 rounded-lg bg-canvas hover:bg-subtle/60 border border-subtle text-[11px] font-semibold text-primary transition-colors"
-                >
-                  Qua Dịch thuật
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleUseInTransVoice(market, 3)}
-                  className="px-2.5 py-1.5 rounded-lg bg-canvas hover:bg-subtle/60 border border-subtle text-[11px] font-semibold text-primary transition-colors"
-                >
-                  Qua TTS
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => openEditModal(market)}
-                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-secondary hover:text-primary hover:bg-canvas transition-colors"
-                >
-                  Sửa
-                </button>
-                <button
-                  type="button"
-                  disabled={togglingId === market.id}
-                  onClick={() => void handleToggleActive(market)}
-                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-secondary hover:text-primary hover:bg-canvas transition-colors disabled:opacity-50"
-                >
-                  {market.isActive ? "Tạm tắt" : "Kích hoạt"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDeletingMarket(market)}
-                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-red-600 hover:bg-red-50 transition-colors"
-                >
-                  Xóa
-                </button>
-              </div>
-            </div>
-          </article>
-        ))}
+          );
+        })}
       </div>
 
       <PaginationBar

@@ -10,16 +10,14 @@ from uuid import UUID, uuid4
 
 import asyncpg
 from backend.app.worker.machine import MachineMonitor
-from backend.app.models.profile import Profile
-from backend.app.models.worker_machine import WorkerMachine
 from backend.app.shared import hardware_policy
 from backend.app.shared import keep_awake as keep_awake_module
+from backend.app.shared import machine_settings
 from backend.app.modules.narration import narration
 from backend.app.shared import resource_lanes
 from backend.app.modules.translation import srt_translator
 from backend.app.modules.render import background_audio
 from backend.app.modules.render import video_renderer
-from sqlalchemy import select
 
 from backend.app.core import config as config_module
 from backend.app.core import database, local_db
@@ -260,28 +258,10 @@ async def run_worker_loop(*, stop_event: asyncio.Event | None = None) -> None:
     last_hardware_sync = 0.0
 
     async def _sync_hardware_policy() -> hardware_policy.HardwareLimits:
+        # The mode is a setting of this machine (data folder file), not of the cloud account.
         try:
-            async with database.AsyncSessionLocal() as hw_db:
-                mode_row = (
-                    await hw_db.execute(
-                        select(Profile.hardware_mode)
-                        .join(WorkerMachine, WorkerMachine.user_id == Profile.id)
-                        .where(WorkerMachine.machine_id == machine.identity)
-                        .limit(1)
-                    )
-                ).scalar_one_or_none()
-                if mode_row is None:
-                    mode_row = (
-                        await hw_db.execute(
-                            select(Profile.hardware_mode)
-                            .where(Profile.is_active.is_(True))
-                            .order_by(Profile.updated_at.desc())
-                            .limit(1)
-                        )
-                    ).scalar_one_or_none()
-            limits = hardware_policy.set_active_hardware_mode(
-                mode_row, apply_priority=True
-            )
+            mode = await asyncio.to_thread(machine_settings.load_hardware_mode)
+            limits = hardware_policy.set_active_hardware_mode(mode, apply_priority=True)
         except Exception as err:
             logger.debug("Hardware mode sync skipped: %s", type(err).__name__)
             limits = hardware_policy.get_active_hardware_limits()

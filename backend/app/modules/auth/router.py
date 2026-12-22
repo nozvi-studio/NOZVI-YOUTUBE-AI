@@ -9,10 +9,10 @@ from backend.app.core.database import get_db
 from backend.app.core.security import get_current_profile
 from backend.app.models.profile import Profile
 from backend.app.schemas.profile import UserProfileResponse
+from backend.app.shared import machine_settings
 from backend.app.shared.hardware_policy import (
     HardwareMode,
     ProcessPriority,
-    normalize_hardware_mode,
     resolve_hardware_limits,
 )
 
@@ -92,6 +92,9 @@ class HardwareEffectiveLimits(BaseModel):
     asrChunkConcurrency: int
     diarizationThreads: int
     processPriority: ProcessPriority
+    gpuRestPercent: int
+    omnivoiceBatchSize: int
+    gpuBatchesInFlight: int
 
 
 class HardwareSettingsResponse(BaseModel):
@@ -116,6 +119,9 @@ def _build_hardware_response(mode: str | None) -> HardwareSettingsResponse:
             asrChunkConcurrency=limits.asr_chunk_concurrency,
             diarizationThreads=limits.diarization_threads,
             processPriority=limits.process_priority,
+            gpuRestPercent=round(100 * limits.gpu_rest_ratio / (1 + limits.gpu_rest_ratio)),
+            omnivoiceBatchSize=limits.omnivoice_batch_size,
+            gpuBatchesInFlight=limits.gpu_batches_in_flight,
         ),
     )
 
@@ -124,17 +130,13 @@ def _build_hardware_response(mode: str | None) -> HardwareSettingsResponse:
 async def get_hardware_settings(
     current_profile: Profile = Depends(get_current_profile),
 ) -> HardwareSettingsResponse:
-    return _build_hardware_response(
-        getattr(current_profile, "hardware_mode", None)
-    )
+    # The mode belongs to this machine (machine_settings), not to the shared profile row.
+    return _build_hardware_response(machine_settings.load_hardware_mode())
 
 
 @router.put("/me/hardware")
 async def update_hardware_settings(
     preference: HardwarePreference,
     current_profile: Profile = Depends(get_current_profile),
-    db: AsyncSession = Depends(get_db),
 ) -> HardwareSettingsResponse:
-    current_profile.hardware_mode = normalize_hardware_mode(preference.mode)
-    await db.commit()
-    return _build_hardware_response(current_profile.hardware_mode)
+    return _build_hardware_response(machine_settings.save_hardware_mode(preference.mode))

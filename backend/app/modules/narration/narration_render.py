@@ -23,15 +23,18 @@ from backend.app.modules.narration.narration_cache import (
     _write_cached_pcm,
     _write_cached_qc,
     _write_qc_report,
+    clear_cue_cache_keep_qc_report,
     cue_cache_dir,
 )
 from backend.app.modules.narration.narration_draft import (
     _has_speakable_text,
+    speakable_text,
     auto_split_long_lines,
     export_path,
     output_path,
 )
 from backend.app.modules.narration.narration_errors import LineTooLong, ReviewError
+from backend.app.modules.narration.narration_grouping import group_cue_entries
 from backend.app.modules.speakers import climax_voice
 from backend.app.modules.speakers import speaker_review as speakers
 from backend.app.modules.translation.srt_translator import condense_single_cue_text
@@ -47,7 +50,7 @@ logger = logging.getLogger(__name__)
 
 
 SLOT_MAX_SPILLOVER_MS = 1200
-LOCAL_GPU_BATCHES_IN_FLIGHT = 3
+NARRATION_MP3_BITRATE = "128k"
 
 
 def _mix_into_track(audio, offset: int, samples: bytes) -> None:
@@ -99,15 +102,29 @@ async def render(
 
     climax_cfg = draft.get("climax") or {}
 
+    def _flag_no_audio(entry: dict) -> None:
+        # The engine returned nothing even after its own retries: keep this cue silent and
+        # flag it for review instead of failing the whole video.
+        logger.warning(
+            "event=tts_cue_no_audio task_id=%s market=%s cue=%s text=%r",
+            getattr(task, "id", ""),
+            getattr(market, "code", ""),
+            entry.get("cue_index"),
+            str(entry.get("text") or "")[:80],
+        )
+        _collect_qc(entry, tts_qc.summarize_qc_outcome(tts_qc.QcReport(ok=False, reason="empty")))
+
     def _collect_qc(entry: dict, record: dict | None) -> None:
         if record and str(entry.get("role", "")).endswith(climax_voice.CLIMAX_SUFFIX):
             record = tts_qc.relax_for_climax(record)
         if record:
-            qc_records.append({
-                **record,
-                "start": int(entry["line"]["start"]),
-                "end": int(entry["line"]["end"]),
-            })
+            # A merged sentence covers several review lines: flag each of them.
+            for line in entry.get("lines") or [entry["line"]]:
+                qc_records.append({
+                    **record,
+                    "start": int(line["start"]),
+                    "end": int(line["end"]),
+                })
 
     with TemporaryDirectory(dir=dest.parent) as tmp:
         root = Path(tmp)
@@ -155,13 +172,23 @@ async def render(
                 voice_ids: dict[str, str] = {}
                 if client is not None and effective_url:
                     for role, ref_path in resolved_refs.items():
-                        voice_ids[role] = await tts_omnivoice.register_omnivoice_voice(
-                            client=client,
-                            api_url=effective_url,
-                            api_key=effective_key,
-                            ref_audio_path=ref_path,
-                            ref_text=(ref_text_cfg.get(role) or "").strip(),
-                        )
+                        # Without a voice_id the server would read every cue in a random
+                        # voice (and the cue cache would keep it), so a failed registration
+                        # stops the render.
+                        try:
+                            voice_ids[role] = await tts_omnivoice.register_omnivoice_voice(
+                                client=client,
+                                api_url=effective_url,
+                                api_key=effective_key,
+                                ref_audio_path=ref_path,
+                                ref_text=(ref_text_cfg.get(role) or "").strip(),
+                            )
+                        except tts_common.TtsEngineError as err:
+                            raise ReviewError(str(err)) from err
+                        if not voice_ids[role]:
+                            raise ReviewError(
+                                "Không nạp được giọng mẫu lên máy chủ OmniVoice. Vui lòng thử lại."
+                            )
 
                 # Pre-compute effective slot window for each spoken cue (harmonized with Step 2 slot budget)
                 market_max_atempo = tts_qc.resolve_max_natural_atempo(
@@ -176,33 +203,31 @@ async def render(
                         target_language=getattr(market, "target_language", None),
                     )
 
-                cue_entries: list[dict] = []
-                for pos, idx in enumerate(spoken_indices):
-                    line = lines[idx]
-                    role = climax_voice.role_for_line(draft["voices"][str(line["speaker"])], line, climax_cfg)
-                    cue_ms = max(200, int(line["end"] - line["start"]))
-                    if pos + 1 < len(spoken_indices):
-                        next_start = int(lines[spoken_indices[pos + 1]]["start"])
-                        max_allowed_end = min(
-                            line["end"] + SLOT_MAX_SPILLOVER_MS,
-                            max(line["end"], next_start - 40),
-                        )
-                    else:
-                        max_allowed_end = line["end"] + SLOT_MAX_SPILLOVER_MS
-                    cue_entries.append({
-                        "cue_index": idx,
-                        "line": line,
-                        "role": role,
-                        "text": (line.get("text") or "").strip(),
-                        "max_duration_ms": max(cue_ms, int(max_allowed_end - line["start"])),
-                    })
+                # Lines of one voice spoken in one breath become one sentence entry, so the
+                # fragments share their time and keep one intonation (narration_grouping).
+                cue_entries = group_cue_entries(
+                    [
+                        {
+                            "cue_index": idx,
+                            "line": lines[idx],
+                            "role": climax_voice.role_for_line(
+                                draft["voices"][str(lines[idx]["speaker"])], lines[idx], climax_cfg
+                            ),
+                            "text": speakable_text(lines[idx].get("text")),
+                        }
+                        for idx in spoken_indices
+                    ],
+                    spillover_ms=SLOT_MAX_SPILLOVER_MS,
+                )
 
-                batch_size = max(1, int(settings.OMNIVOICE_BATCH_SIZE))
-                # On this machine's GPU, keep one batch synthesizing, the next one queued and
-                # one in quality checks. The queued batch makes this video win the next GPU
-                # slot over videos that started later; those only fill the gaps.
+                # Batch size and queued batches follow this machine's hardware mode. In max
+                # mode one batch synthesizes, the next waits and one is in quality checks, so
+                # this video wins the next GPU slot over later videos; lighter modes keep one
+                # batch at a time so the GPU rests between them (hardware_policy).
+                hw_limits = hardware_policy.get_active_hardware_limits()
+                batch_size = max(1, int(hw_limits.omnivoice_batch_size))
                 max_in_flight = (
-                    LOCAL_GPU_BATCHES_IN_FLIGHT
+                    max(1, int(hw_limits.gpu_batches_in_flight))
                     if omnivoice_lane is resource_lanes.lanes.gpu_compute
                     else 1
                 )
@@ -221,7 +246,8 @@ async def render(
                                 in_flight.popleft()
                         for entry, samples in zip(chunk, clips):
                             if not samples:
-                                raise ReviewError("Không nhận được âm thanh cho câu đã chọn.")
+                                _flag_no_audio(entry)
+                                continue
                             if entry["role"] != climax_voice.base_role(entry["role"]):
                                 samples = climax_voice.apply_gain_pcm(samples, float(climax_cfg.get("gainDb") or 0.0))
                             _write_cached_pcm(cache_root, entry["cache_key"], samples)
@@ -230,7 +256,7 @@ async def render(
                                 _write_cached_qc(cache_root, entry["cache_key"], qc_record)
                             _collect_qc(entry, qc_record)
                             _mix_into_track(audio, entry["line"]["start"] * 48, samples)
-                        completed += len(chunk)
+                        completed += sum(len(e["lines"]) for e in chunk)
                         if on_progress is not None:
                             await on_progress(completed, total_spoken, "synthesizing")
 
@@ -270,7 +296,7 @@ async def render(
                                 if cached is not None:
                                     _mix_into_track(audio, entry["line"]["start"] * 48, cached)
                                     _collect_qc(entry, _read_cached_qc(cache_root, ckey))
-                                    completed += 1
+                                    completed += len(entry["lines"])
                                 else:
                                     pending_entries.append(entry)
                             if completed > completed_before_cache and on_progress is not None:
@@ -364,21 +390,23 @@ async def render(
                                 except tts_common.TtsEngineError as err:
                                     raise ReviewError(str(err)) from err
                                 if not samples:
-                                    raise ReviewError("Không nhận được âm thanh cho câu đã chọn.")
-                                if role != base:
+                                    _flag_no_audio(entry)
+                                if samples and role != base:
                                     samples = climax_voice.apply_gain_pcm(samples, float(climax_cfg.get("gainDb") or 0.0))
-                                _write_cached_pcm(cache_root, ckey, samples)
-                                qc_record = cue_qc.get(int(entry["cue_index"]))
-                                if qc_record:
-                                    _write_cached_qc(cache_root, ckey, qc_record)
-                                _collect_qc(entry, qc_record)
-                            _mix_into_track(audio, entry["line"]["start"] * 48, samples)
-                            completed += 1
+                                if samples:
+                                    _write_cached_pcm(cache_root, ckey, samples)
+                                    qc_record = cue_qc.get(int(entry["cue_index"]))
+                                    if qc_record:
+                                        _write_cached_qc(cache_root, ckey, qc_record)
+                                    _collect_qc(entry, qc_record)
+                            if samples:
+                                _mix_into_track(audio, entry["line"]["start"] * 48, samples)
+                            completed += len(entry["lines"])
                             if on_progress is not None:
                                 await on_progress(completed, total_spoken, "synthesizing")
                     end_ms = max(max(line["end"] for line in lines), round((task.duration or 0) * 1000))
                     audio.truncate(end_ms * 48)
-                _write_qc_report(task, market, qc_records, checked=len(cue_entries))
+                _write_qc_report(task, market, qc_records, checked=total_spoken)
                 logger.info(
                     "event=tts_synthesized task_id=%s market=%s cues=%d lane_wait_s=%.3f",
                     task.id,
@@ -418,7 +446,7 @@ async def render(
                             if climax_voice.is_climax_line(line, climax_cfg)
                             else ""
                         )
-                        spoken_text = (line.get("text") or "").strip()
+                        spoken_text = speakable_text(line.get("text"))
                         cue_ms = max(200, int(line["end"] - line["start"]))
                         if pos + 1 < len(spoken_indices):
                             next_start = int(lines[spoken_indices[pos + 1]]["start"])
@@ -648,6 +676,10 @@ async def render(
             *hardware_policy.ffmpeg_thread_args(),
             "-c:a",
             "libmp3lame",
+            # FFmpeg's default for 24 kHz mono is 32 kbps, which sounds harsh once the
+            # render re-encodes this file to AAC.
+            "-b:a",
+            NARRATION_MP3_BITRATE,
             output,
             timeout=900,
         )
@@ -661,4 +693,4 @@ async def render(
                 tmp_export.replace(readable_dest)
             except OSError:
                 logger.warning("Failed to export readable narration MP3 to %s", readable_dest)
-        shutil.rmtree(cache_root, ignore_errors=True)
+        clear_cue_cache_keep_qc_report(cache_root)

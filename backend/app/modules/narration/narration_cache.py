@@ -5,11 +5,15 @@ import hashlib
 import json
 import logging
 from pathlib import Path
+import shutil
 
 from backend.app.modules.narration.narration_draft import output_path
 from backend.app.modules.tts import tts_qc
 
 logger = logging.getLogger(__name__)
+
+# v2: builds before it could cache OmniVoice cues synthesized without the reference voice.
+_CUE_CACHE_VERSION = "v2"
 
 
 def cue_cache_dir(task, market) -> Path:
@@ -27,7 +31,8 @@ def _cue_cache_key(
     max_duration_ms: int,
     ref_hash: str = "",
 ) -> str:
-    raw = f"{provider}|{model}|{voice}|{rate}|{max_duration_ms}|{ref_hash}|{text}"
+    # Bump _CUE_CACHE_VERSION when cached audio from older builds must not be reused.
+    raw = f"{_CUE_CACHE_VERSION}|{provider}|{model}|{voice}|{rate}|{max_duration_ms}|{ref_hash}|{text}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
 
 
@@ -119,6 +124,22 @@ def _write_qc_report(task, market, records: list[dict], checked: int) -> None:
         tmp.replace(path)
     except OSError as exc:
         logger.debug("Could not write TTS QC report for task %s: %s", getattr(task, "id", "?"), exc)
+
+
+def clear_cue_cache_keep_qc_report(cache_root: Path) -> None:
+    """Drop cached cue audio after a finished render, keeping the QC report for the review UI."""
+    if not cache_root.is_dir():
+        return
+    for child in cache_root.iterdir():
+        if child.name == QC_REPORT_FILENAME:
+            continue
+        if child.is_dir():
+            shutil.rmtree(child, ignore_errors=True)
+        else:
+            with suppress(OSError):
+                child.unlink()
+    with suppress(OSError):
+        cache_root.rmdir()  # only succeeds when no report was kept
 
 
 def _clear_qc_report(task, market) -> None:

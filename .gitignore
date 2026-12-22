@@ -49,3 +49,6 @@ backend/assets/fonts/*.otf
 .env.*
 !.env.example
 logs/
+
+# Local database backups (never committed)
+backups/

@@ -31,6 +31,9 @@ PRIORITY_BACKGROUND = 20
 # A waiter that has queued this long goes ahead of higher priorities.
 AGING_SEC = 30.0
 
+# Longest idle gap a lane keeps after one turn when it rests (hardware modes, GPU lane).
+GPU_REST_MAX_SEC = 30.0
+
 _LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "0.0.0.0", "::1"})
 
 
@@ -84,13 +87,46 @@ class LaneSlot:
         self._cancel_event = cancel_event
         self._held = True
         self._closed = False
+        self._held_since = time.monotonic()
+
+    async def _rest(self) -> None:
+        """Keep the slot idle for a share of the time it was just used (lane `rest_ratio`).
+
+        Other apps on the machine get the device meanwhile. A set cancel_event ends it early.
+        """
+        ratio = self._lane.rest_ratio
+        if ratio <= 0 or not self._held:
+            return
+        seconds = min((time.monotonic() - self._held_since) * ratio, GPU_REST_MAX_SEC)
+        if seconds <= 0.005:
+            return
+        if self._cancel_event is None:
+            await asyncio.sleep(seconds)
+            self._held_since = time.monotonic()
+            return
+        if self._cancel_event.is_set():
+            return
+        try:
+            await asyncio.wait_for(self._cancel_event.wait(), timeout=seconds)
+        except asyncio.TimeoutError:
+            pass
+        # The next rest counts only the work done after this one.
+        self._held_since = time.monotonic()
 
     async def yield_to_others(self) -> bool:
         """Lend the slot once to a waiter of another priority, then take it back.
 
         Waiters of the same priority are not served: alternating two equal jobs finishes
         neither of them sooner. Returns True when the slot was lent.
+
+        This is also the rest checkpoint of long turns (OCR calls it every 60 s): when the
+        lane rests, the slot rests here even if nobody waits.
         """
+        if self._closed or not self._held:
+            return False
+        await self._rest()
+        if not self._lane._has_other_waiter(self._priority):
+            return False
         if self._closed or not self._held or not self._lane._hand_over(self._priority):
             return False
         self._held = False
@@ -106,6 +142,7 @@ class LaneSlot:
             self._lane.release_slot()
             raise LaneCancelledError(f"Lane '{self._lane.name}' hold already ended")
         self._held = True
+        self._held_since = time.monotonic()
         return True
 
     def _close(self) -> None:
@@ -126,6 +163,7 @@ class PriorityLane:
     def __init__(self, name: str, capacity: int = 1) -> None:
         self.name = name
         self._capacity = max(1, int(capacity))
+        self._rest_ratio = 0.0
         self._in_use = 0
         self._seq = 0
         self._waiters: list[_Waiter] = []
@@ -133,6 +171,14 @@ class PriorityLane:
     @property
     def capacity(self) -> int:
         return self._capacity
+
+    @property
+    def rest_ratio(self) -> float:
+        return self._rest_ratio
+
+    def set_rest_ratio(self, ratio: float) -> None:
+        """After a turn of t seconds the slot stays idle t * ratio seconds (0 = no rest)."""
+        self._rest_ratio = max(0.0, float(ratio))
 
     @property
     def in_use(self) -> int:
@@ -191,6 +237,13 @@ class PriorityLane:
         chosen = min(aged, key=lambda w: w.since) if aged else heads[min(heads)]
         self._waiters.remove(chosen)
         return chosen
+
+    def _has_other_waiter(self, own_priority: int) -> bool:
+        """True when `_hand_over(own_priority)` would find a waiter to lend to."""
+        self._prune_waiters()
+        return any(
+            w.priority != own_priority and w.priority < PRIORITY_BACKGROUND for w in self._waiters
+        )
 
     def _hand_over(self, own_priority: int) -> bool:
         """Pass the caller's slot straight to a waiter of another priority, if there is one."""
@@ -307,6 +360,8 @@ class PriorityLane:
         slot = LaneSlot(self, priority=priority, order=slot_order, cancel_event=cancel_event)
         try:
             yield slot
+            # Rest only after a normal turn: an error or a cancel leaves at once.
+            await slot._rest()
         finally:
             slot._close()
 
@@ -339,6 +394,7 @@ class ResourceLanes:
         self.cpu_heavy.set_capacity(getattr(limits, "cpu_heavy_slots", 1))
         self.nvenc.set_capacity(getattr(limits, "nvenc_render_slots", 2))
         self.network.set_capacity(getattr(limits, "network_slots", 4))
+        self.gpu_compute.set_rest_ratio(getattr(limits, "gpu_rest_ratio", 0.0))
 
     def snapshot(self) -> dict[str, dict[str, int]]:
         return {

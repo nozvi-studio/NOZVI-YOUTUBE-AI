@@ -311,7 +311,13 @@ async def translate_srt_cues_with_claude(
                                 continue
                             candidate = str(entry.get("text") or "").strip()
                             current = batch_entries.get(idx, "")
-                            if candidate and len(candidate) < len(current):
+                            # A condensed line that drifted out of the target language would
+                            # replace a correct first-pass line, so keep the original instead.
+                            if (
+                                candidate
+                                and len(candidate) < len(current)
+                                and not _wrong_language({idx: candidate})
+                            ):
                                 batch_entries[idx] = candidate
                                 condensed_count += 1
                         if condensed_count:

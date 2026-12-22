@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-21**, nhánh `fix/sep3-long-video` (đã gộp `dev` sau `fix/setup-model-download`).
+Cập nhật: **2026-12-22**, nhánh `fix/sep3-long-video` (đã gộp `dev` sau `feat/supabase-drop-dead-tables`; migration `0029` chưa chạy trên Supabase).
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -40,11 +40,12 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 ## Việc cần chú ý
 
 **Trước khi triển khai**
-- Môi trường Postgres khác phải chạy migration tới `0028_remove_edge_tts_default`. Theo ghi chú ngày 2026-12-16, Supabase dùng chung đã ở bản này (chưa kiểm tra lại).
+- Supabase dùng chung đang ở `0028_remove_edge_tts_default`. Migration `0029_drop_dead_tables` xóa dữ liệu: chỉ chạy sau khi mọi máy đã cập nhật code và đã sao lưu (xem mục `feat/supabase-drop-dead-tables` trong CHANGELOG).
 - Model và đơn giá OpenAI, Gemini trong cấu hình là giá trị mặc định, cần đối chiếu bảng giá thật.
 - GitNexus dùng giấy phép PolyForm Noncommercial. **Xem lại trước khi thương mại hóa.** Đây chỉ là công cụ dev, không nằm trong sản phẩm.
 
 **Nợ kỹ thuật**
+- Supabase còn 5 bảng xử lý cũ (`dub_batches`, `dub_tasks`, `dub_task_chunks`, `narrations`, `render_jobs`) và code của chế độ `LOCAL_STATE_MODE=postgres`, không ai bật. Dọn ở bước 2 (nhánh riêng).
 - Nhiều tiến trình worker (`WORKER_PROCESSES` > 1): mỗi tiến trình tự đếm CPU/GPU, chưa có bộ điều phối chung. Tách nhạc nền sớm bị tắt ở chế độ này.
 - 2 ngoại lệ về tầng trong `.importlinter`: `core.security` dùng `models.profile`, `schemas.market` dùng `speakers.climax_voice`.
 - `pyflakes` báo vài import và biến thừa. Cảnh báo `pause_err`, `err` trong `srt_translator.py` là báo nhầm.
@@ -60,7 +61,14 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 - Lần đầu chạy, sidecar tải model RoFormer (610 MB) và, nếu bật làm sạch sâu, PANNs (320 MB). Mỗi giai đoạn được tính riêng, nhưng một lần tải lâu hơn `AUDIO_SEP3_TIMEOUT_SECONDS` (mặc định 900 giây) vẫn bị hủy và render dùng 2 lớp.
 - Hủy render thì việc tách 3 lớp dừng ở lần hỏi tiến độ kế tiếp, sidecar dừng trước đoạn kế tiếp (tối đa khoảng 3 phút).
 - Setup chỉ tải sẵn model OmniVoice. Faster-Whisper, phân biệt người nói và model tách 3 lớp vẫn tải khi dùng lần đầu.
-- Máy mới (2026-12-21) từng báo "Không nhận được âm thanh cho câu đã chọn" khi tạo giọng. Nguyên nhân tìm được là server OmniVoice dừng vì thiếu model, nhưng lỗi đó lẽ ra phải báo "Không thể kết nối máy chủ OmniVoice". Chưa tái hiện được đúng thông báo trên. Cần xem `logs\worker.log` của máy đó.
+- Dòng phụ đề chỉ là chú thích (`(Cười)`, `[Nhạc]`, `ー`) không được đọc. Lời bài hát giữa hai dấu `♪` vẫn được đọc, chỉ bỏ ký hiệu nốt nhạc.
+- Giọng đọc trong video render trước 2026-12-21 bị rè do file giọng nén MP3 32 kbps. Nay nén 128 kbps. Video cũ phải tạo giọng lại rồi render lại, vì bộ nhớ đệm từng câu đã xóa sau khi tạo giọng xong.
+- OmniVoice đọc các dòng liền nhau của cùng nhân vật và cùng giọng (cách nhau tối đa 0,6 giây, cả câu tối đa 8 giây) như một câu. Trên TT142422 (KR), dòng cần đọc nhanh hơn 1,5 lần giảm từ 13% xuống 5,4%. Sửa một dòng thì tạo giọng lại cả câu gộp. Gemini TTS vẫn đọc từng dòng.
+- Tốc độ đọc của thị trường (KR 1.15, PH 1.1, VI 1.15 trên cloud) làm mọi câu đọc nhanh hơn, kể cả câu vừa khung; người dùng tự đặt về 1.0. Câu vẫn quá dài bị kéo nén, có chỗ tới 2 lần.
+- Chế độ phần cứng (Tối đa / Cân bằng / Nhẹ) lưu trên từng máy và giới hạn cả card đồ họa: card nghỉ 0 / 20 / 50% thời gian, cỡ lô tạo giọng theo `OMNIVOICE_BATCH_SIZE` (Nhẹ tối đa 6). Máy chưa chọn dùng Cân bằng, kể cả máy trước đây đã chọn chế độ khác trên cloud. Whisper, tách âm 3 lớp và xóa chữ trên hình chỉ nghỉ ở cuối mỗi lượt (tối đa 30 giây), nên card nghỉ ít hơn con số hiển thị trong các bước này.
+- Câu mà OmniVoice không trả âm thanh sau khi thử lại sẽ để im lặng và hiện cảnh báo "empty" ở màn hình duyệt, không dừng cả video.
+- Tạo giọng bằng giọng mẫu: nếu không nạp được giọng mẫu lên máy chủ OmniVoice thì dừng và báo lỗi, không đọc bằng giọng khác. Máy chủ đang khởi động thì chờ tối đa 180 giây.
+- Giọng mẫu tự tải lên mà không có lời thoại thì OmniVoice cần model Whisper để tự chép lời. Server chạy chế độ không mạng nên không tải được. Nay việc tạo giọng dừng với lỗi rõ thay vì đọc bằng giọng khác, nhưng gốc lỗi chưa sửa: cần nhập lời thoại cho giọng mẫu.
 - Kiểm tra ngôn ngữ bản dịch chỉ dựa vào chữ viết. Với ngôn ngữ chữ Latin (Anh, Tây Ban Nha, Indonesia...), nó bắt được lô bị dịch sang tiếng Việt nhưng không phân biệt được hai ngôn ngữ Latin với nhau. Tiếng Nhật cần chữ kana, câu chỉ có chữ Hán được tính là sai.
 - Video đã dịch trước 2026-12-17 có thể lẫn lô sai ngôn ngữ. TT122421 (KR) có 8 lô tiếng Việt và 1 lô còn nguyên tiếng Trung (câu 3351-3400), cần dịch lại, lồng tiếng và render lại.
 - Khung che chữ gốc lấy theo vùng phụ đề của từng video. "Cách đáy" và "Cao vùng che" trong Cài đặt chỉ áp dụng cho video không có vùng (chạy ASR, video dưới 60 giây, hoặc không tự dò được). Vùng có cạnh dưới cao hơn 40% tính từ đáy thì không dùng được, render quay về Cài đặt.

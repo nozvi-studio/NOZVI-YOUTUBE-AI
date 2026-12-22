@@ -8,7 +8,7 @@ Mẫu:
 
 ```markdown
 ## <tên-nhánh>
-- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** YYYY-MM-DD
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** YYYY-MM-DD
 - **Mục tiêu:** một câu dễ hiểu
 - **Đã xong:** ...
 - **Còn lại:** ...
@@ -31,6 +31,85 @@ Mẫu:
 - **Còn lại:** người dùng nghe duyệt chỗ ghép và render thử TT142422 bằng 3 lớp trong app. Chưa chạy `install.ps1 -Sep3` trọn vẹn trên máy trắng. Tải sẵn model RoFormer và PANNs khi cài `-Sep3`. Đã gộp `dev` (2026-12-21), chưa merge vào `dev`.
 - **Phạm vi:** 2 file mới (`scripts/sep3_chunking.py`, `src/client/utils/sep3Status.ts`), sửa sidecar, client tách âm, router render, 2 file giao diện, kiểu dữ liệu, cài đặt (`requirements-sep3.txt`, `install.ps1`, `.gitignore`, `.env.example`, `SETUP.md`), 4 file test, 4 tài liệu. Có thêm trường API `sep3AiReady`, không đổi DB, không có migration.
 - **Kiểm tra:** `backend/tests/modules/render` và `backend/tests/contracts` 91 đạt (gồm `test_sep3_sidecar.py` 18 đạt), `lint-imports` đạt, `sep3Status.test.js` và `uiCopyGuardrail.test.js` 8 đạt, `tsc` 0 lỗi. Cài lại `.venv-gpu-audio` từ đầu: 165 giây, CUDA dùng được, `pip check` sạch. Chạy thật TT142422 (88 phút): 18 đoạn, 3657 giây, RAM 4,6 GB (cấp phát 7,9 GB), VRAM 4,7 GB, 3 file đầu ra dài đúng bằng nguồn. Nhạc nền ở 15/17 chỗ ghép nhảy âm lượng giống hệt bản 2 lớp không có ghép. Chỗ 4 và 5 cần nghe.
+
+## feat/supabase-drop-dead-tables
+- **Trạng thái:** Đã merge vào dev | **Từ:** feat/hardware-modes-local | **Ngày:** 2026-12-22
+- **Mục tiêu:** dọn bảng và cột trên Supabase không còn code nào dùng (bước 1 của việc dọn Supabase).
+- **Đã xong:**
+  - Migration `0029_drop_dead_tables`: xóa `transvoice_videos` (18 dòng), `transvoice_upload_sessions` (trống), cột `transvoice_event_logs.video_id` (44 dòng có giá trị, dòng log giữ nguyên) và cột `profiles.hardware_mode`. Mọi lệnh xóa có `IF EXISTS`; quay lui chỉ dựng lại cấu trúc rỗng.
+  - Model `Profile` bỏ `hardware_mode`.
+  - `.gitignore` thêm `backups/` cho file sao lưu.
+- **Còn lại:** chưa chạy migration trên Supabase. Thứ tự: merge `feat/hardware-modes-local` rồi nhánh này; mọi máy kéo dev và khởi động lại (máy chạy code cũ sẽ lỗi khi đọc hồ sơ); sao lưu ra `backups/2026-12-22-supabase-dead-tables.json`; người dùng đồng ý rồi mới `alembic upgrade head`. Bước 2 (nhánh riêng): bỏ chế độ `LOCAL_STATE_MODE=postgres` và 5 bảng xử lý cũ trên Supabase.
+- **Phạm vi:** mới `alembic/versions/0029_drop_dead_tables.py` và test của nó; sửa `models/profile.py`, 2 file test, `.gitignore`. Có migration (xóa dữ liệu trên Supabase).
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. Test migration sinh SQL ở chế độ offline, không kết nối Supabase. `contracts`, `test_hardware_policy.py`, `modules/auth`: 28 đạt. `alembic heads` chỉ có `0029_drop_dead_tables`. Review độc lập: không lỗi nghiêm trọng; đã sửa 2 điểm quan trọng (quay lui dựng lại bảng có bật RLS, chặn quyền `anon`/`authenticated`, đủ mặc định và ràng buộc như bản gốc; `lock_timeout` 5 giây để không làm kẹt đăng nhập khi khóa `profiles`). Điểm quan trọng thứ ba là thứ tự triển khai (mọi máy cập nhật trước), giữ bằng bước kiểm tra lúc triển khai. Để sau: test "một đầu migration" nên dùng `ScriptDirectory`, so khớp câu lệnh đầy đủ thay vì chuỗi con. Khi merge (2026-12-22): backend 492 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
+
+## feat/hardware-modes-local
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
+- **Mục tiêu:** chế độ Tối đa dùng hết CPU và card đồ họa, Cân bằng chừa một phần cả hai cho việc khác, Nhẹ dùng vừa đủ; chế độ lưu trên từng máy.
+- **Đã xong:**
+  - `hardware_policy`: thêm `gpu_rest_ratio` (0 / 0,25 / 1,0), `omnivoice_batch_size` (`OMNIVOICE_BATCH_SIZE`, Nhẹ tối đa 6), `gpu_batches_in_flight` (3 / 1 / 1).
+  - `resource_lanes`: làn GPU nghỉ `t` × tỷ lệ sau mỗi lượt (tối đa 30 giây) và tại mỗi điểm dừng của lượt dài (OCR và tách âm nền gọi mỗi 60 giây), kể cả khi không ai chờ; hủy thì thoát ngay; lỗi thì không nghỉ.
+  - Ghi file chế độ thử lại khi Windows đang giữ file.
+  - `machine_settings.py`: lưu chế độ trong `data/.nozvi_machine.json`. API cài đặt phần cứng và worker dùng file này, thôi đọc và ghi `profiles.hardware_mode` (không migration).
+  - Tạo giọng lấy cỡ lô và số lô chờ theo chế độ.
+  - Trang Cài đặt: ghi "Chỉ áp dụng cho máy này", hiện thời gian card nghỉ và cỡ lô tạo giọng, cập nhật mô tả 3 chế độ.
+- **Còn lại:** máy đã chọn chế độ trên cloud sẽ về Cân bằng tới khi chọn lại. Whisper, tách âm 3 lớp và xóa chữ trên hình giữ card một mạch, chỉ nghỉ ở cuối (tối đa 30 giây), nên với các bước này card nghỉ ít hơn con số trên giao diện. Khoảng nghỉ cũng làm chính việc đó chờ trước bước kế tiếp. Chưa mở thử trang Cài đặt trên trình duyệt.
+- **Phạm vi:** mới `shared/machine_settings.py`; sửa `hardware_policy.py`, `resource_lanes.py`, `worker/runner.py`, `auth/router.py`, `narration_render.py`, `HardwareSettingsField.tsx`; test và snapshot OpenAPI (thêm `gpuRestPercent`, `omnivoiceBatchSize`, `gpuBatchesInFlight`). Không đổi DB.
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. Review độc lập: không treo, không giữ lượt mãi; đã sửa điểm quan trọng (lượt dài chỉ nghỉ một lần ở cuối) bằng nghỉ tại điểm dừng, và 2 điểm nhỏ (ghi file trên Windows, ngưỡng thời gian trong test). Chạy thật 40 câu KR (lô 16): Tối đa 5,7 giây, card bận 85%; Cân bằng 7,5 giây, 65%; Nhẹ 9,8 giây, 35%. Khi merge (2026-12-22): backend 492 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
+
+## feat/market-form-redesign
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
+- **Mục tiêu:** làm lại biểu mẫu và danh sách trang Thị trường.
+- **Đã xong:** biểu mẫu sửa thị trường làm lại; danh sách nhận trạng thái biểu mẫu; ngưỡng cao trào và mức tăng âm lượng đổi sang thanh kéo có hiện giá trị; bỏ ô tải giọng mẫu cao trào (người dùng xác nhận không cần).
+- **Còn lại:** chưa thử trên trình duyệt. Phần `variant="climax"` trong `VoiceSampleEditor.tsx` và API tải giọng mẫu cao trào không còn chỗ dùng trên giao diện, có thể dọn sau.
+- **Phạm vi:** 5 file trong `src/client/features/markets`. Không đổi backend, API hay DB.
+- **Kiểm tra:** `npm run build` đạt; `uiCopyGuardrail`, `router`, `roadmapV15Refactor`: 9 đạt. Toàn bộ trước merge: backend 470 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
+
+## feat/natural-pacing
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
+- **Mục tiêu:** giọng đọc tự nhiên hơn: chỉ tăng tốc câu thật sự quá dài.
+- **Nguyên nhân:** người dùng nghe bộ so sánh và chọn bản không ép khung. Đo TT142422 (KR): 28,5% dòng bị kéo nén, có chỗ 3,5-4,5 lần, vì phụ đề cắt một câu nói thành nhiều dòng khoảng 0,8 giây và app đọc từng dòng riêng.
+- **Đã xong:**
+  - `narration_grouping.py`: gộp các dòng liền nhau cùng nhân vật và cùng giọng (cách tối đa 0,6 giây, câu tối đa 8 giây và 100 ký tự) thành một câu. Nối chữ bằng dấu cách, trừ chữ Hán, kana, Thái. Khung thời gian tối thiểu 200 ms như trước.
+  - `narration_render.py`: OmniVoice tạo giọng theo câu gộp (cả đường lô và từng câu). Tiến độ và số đếm trong báo cáo cảnh báo tính theo dòng. Cảnh báo chất lượng và cảnh báo không có âm thanh gắn vào mọi dòng của câu gộp.
+  - Bước dịch: bản rút gọn sai ngôn ngữ thì bỏ, giữ bản dịch lần đầu (trước đây được nhận vào âm thầm).
+  - Đã thử rồi bỏ: siết ngân sách ký tự khi dịch (ngưỡng 10%). Không giảm dòng đọc dồn ở đoạn khó, bản dịch đổi tên riêng và cắt ý.
+- **Còn lại:** người dùng đặt tốc độ đọc KR 1.15, PH 1.1, VI 1.15 về 1.0. Tạo giọng lại video cũ. Có thể thêm lùi thời gian nhẹ cho các dòng còn quá dài.
+- **Phạm vi:** mới `narration_grouping.py`; sửa `narration_render.py`, `translation_engine.py`; test mới `test_narration_grouping.py`, thêm 1 test vào `test_srt_translation.py`; tài liệu. Không đổi API, DB hay giao diện. Gemini không đổi.
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. narration, tts, worker, dịch và 3 test tích hợp: 221 đạt. `lint-imports` đạt. Đo bằng hàm gộp trên 2.367 dòng TT142422: 1.247 lần tạo giọng thay vì 2.367; dòng cần nhanh hơn 1,2 / 1,5 / 2 lần: 24,2% / 5,4% / 0,5% (trước 27,9% / 13,0% / 3,0%). Tạo giọng thật 4 đoạn 15 dòng: số lần tăng tốc trên 1,25 lần 1/8/8/10 thành 1/2/2/2, cao nhất 3,4 lần thành 2,1 lần. Review độc lập: không có lỗi nghiêm trọng; đã sửa 3 điểm nhỏ (giới hạn 100 ký tự để không gộp ngược bước tự tách dòng dài, khung tối thiểu 200 ms, số đếm báo cáo theo dòng). Để lại: bản nháp tạo trước khi có mã nhân vật sẽ gộp lời hai người cùng giọng nếu nói sát nhau; chuẩn bị lại bản nháp là hết. Toàn bộ trước merge: backend 470 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
+
+## fix/narration-mp3-bitrate
+- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-21
+- **Mục tiêu:** giọng đọc trong video cuối không còn rè.
+- **Nguyên nhân:** lệnh xuất file giọng đọc không đặt chất lượng, FFmpeg nén MP3 ở 32 kbps. Render dùng file này và nén tiếp sang AAC. Đã loại trừ bằng đo: bộ giữ âm lượng từng câu, trộn nhạc và ghép câu hầu như không chạm ngưỡng. Người dùng nghe bộ file so sánh: giọng gốc và bản 128 kbps sạch, bản 32 kbps và bản giống video cuối bị rè.
+- **Đã xong:** nén file giọng đọc ở 128 kbps (`NARRATION_MP3_BITRATE`).
+- **Còn lại:** video cũ phải tạo giọng lại rồi render lại.
+- **Phạm vi:** `narration_render.py`, 1 file test mới, 3 tài liệu. Không đổi API, DB hay giao diện.
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. narration, tts, worker, render và 2 test tích hợp: 221 đạt, `lint-imports` đạt. Đo thật: nén giọng 88 phút mất 6,7 s ở 128 kbps so với 7,0 s ở 32 kbps, file 85 MB so với 21 MB. Toàn bộ trước merge: backend 451 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
+
+## fix/omnivoice-voice-ready
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
+- **Mục tiêu:** tạo giọng bằng giọng mẫu không còn âm thầm đọc bằng giọng khác khi máy chủ OmniVoice chưa sẵn sàng.
+- **Nguyên nhân:** máy khác mở app lúc 11:53:05, worker chạy tiếp ngay video dở, trong khi máy chủ OmniVoice đến 11:53:26 mới nạp xong model. Đăng ký giọng mẫu lỗi kết nối, `register_omnivoice_voice` nuốt lỗi và trả chuỗi rỗng. Cả lần chạy đó đọc bằng giọng ngẫu nhiên: 2.249 câu bị đánh dấu (chủ yếu `voice_drift`) và tạo lại từng câu, mất 97 phút. Lần chạy sau đăng ký được giọng thì chỉ có 2 câu bị đánh dấu.
+- **Đã xong:**
+  - `register_omnivoice_voice`: thử lại khi lỗi kết nối hoặc 502/503/504, tối đa 180 giây. Lỗi khác hoặc hết giờ thì báo lỗi rõ, không trả chuỗi rỗng.
+  - Render: không nạp được giọng mẫu thì dừng với thông báo, không tạo câu nào.
+  - Khóa bộ nhớ đệm từng câu thêm `v2`, bỏ âm thanh có thể đã tạo bằng giọng sai.
+- **Còn lại:** thử trên máy khác. Video `tt011912` (PH) render lúc 13:44 trên máy đó gần như toàn giọng sai, cần tạo giọng lại.
+- **Phạm vi:** `tts_omnivoice.py`, `narration_render.py`, `narration_cache.py`, 2 file test mới, 3 tài liệu. Không đổi API, DB hay giao diện.
+- **Kiểm tra:** 9 test mới (đỏ trước khi sửa, xanh sau). narration, tts, worker: 130 đạt. Tích hợp liên quan, gpu sharing, render: 59 đạt. `lint-imports` đạt. Chạy thật: gửi giọng mẫu khi máy chủ chưa bật, app chờ 12 giây rồi nạp được. Máy chủ tắt thì báo lỗi rõ sau thời gian chờ. Toàn bộ trước merge: backend 450 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
+
+## fix/narration-empty-audio
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
+- **Mục tiêu:** tạo giọng không còn dừng cả video với lỗi "Không nhận được âm thanh cho câu đã chọn".
+- **Nguyên nhân:** dòng chú thích như `(Cười)` hay `ー` vẫn được gửi đi đọc. Với giọng nhân bản, OmniVoice đôi khi trả 0 byte, kể cả sau 4 lần thử lại, và render ném lỗi cho cả video. Tái hiện trên máy dev: 2/72 lần chạy qua đường của app vẫn rỗng.
+- **Đã xong:**
+  - `speakable_text`: bỏ chú thích trong `()`, `[]`, `（）`, `【】`, nốt nhạc, và dòng không còn chữ hay số (kể cả `ー`). Cả OmniVoice và Gemini chỉ đọc phần còn lại.
+  - Câu không có âm thanh: để im lặng, ghi log `event=tts_cue_no_audio`, gắn cảnh báo `empty` ở màn hình duyệt.
+  - Báo cáo cảnh báo không còn bị xóa sau khi render xong.
+- **Còn lại:** lỗi đăng ký giọng mẫu không có lời thoại (cần Whisper khi không có mạng).
+- **Phạm vi:** `narration_draft.py`, `narration_render.py`, `narration_cache.py`, 1 file test mới, 3 tài liệu. Không đổi API, DB hay giao diện.
+- **Kiểm tra:** narration, tts, worker và 2 test tích hợp: 146 đạt, `lint-imports` đạt. Chạy thật với OmniVoice: 6 dòng phụ đề còn 3 câu được đọc, ra MP3, báo cáo cảnh báo còn sau khi xong. Toàn bộ trước merge: backend 441 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
 
 ## fix/setup-model-download
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
