@@ -18,6 +18,31 @@ Mẫu:
 
 ---
 
+## feat/supabase-drop-dead-tables
+- **Trạng thái:** Đã merge vào dev | **Từ:** feat/hardware-modes-local | **Ngày:** 2026-12-22
+- **Mục tiêu:** dọn bảng và cột trên Supabase không còn code nào dùng (bước 1 của việc dọn Supabase).
+- **Đã xong:**
+  - Migration `0029_drop_dead_tables`: xóa `transvoice_videos` (18 dòng), `transvoice_upload_sessions` (trống), cột `transvoice_event_logs.video_id` (44 dòng có giá trị, dòng log giữ nguyên) và cột `profiles.hardware_mode`. Mọi lệnh xóa có `IF EXISTS`; quay lui chỉ dựng lại cấu trúc rỗng.
+  - Model `Profile` bỏ `hardware_mode`.
+  - `.gitignore` thêm `backups/` cho file sao lưu.
+- **Còn lại:** chưa chạy migration trên Supabase. Thứ tự: merge `feat/hardware-modes-local` rồi nhánh này; mọi máy kéo dev và khởi động lại (máy chạy code cũ sẽ lỗi khi đọc hồ sơ); sao lưu ra `backups/2026-12-22-supabase-dead-tables.json`; người dùng đồng ý rồi mới `alembic upgrade head`. Bước 2 (nhánh riêng): bỏ chế độ `LOCAL_STATE_MODE=postgres` và 5 bảng xử lý cũ trên Supabase.
+- **Phạm vi:** mới `alembic/versions/0029_drop_dead_tables.py` và test của nó; sửa `models/profile.py`, 2 file test, `.gitignore`. Có migration (xóa dữ liệu trên Supabase).
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. Test migration sinh SQL ở chế độ offline, không kết nối Supabase. `contracts`, `test_hardware_policy.py`, `modules/auth`: 28 đạt. `alembic heads` chỉ có `0029_drop_dead_tables`. Review độc lập: không lỗi nghiêm trọng; đã sửa 2 điểm quan trọng (quay lui dựng lại bảng có bật RLS, chặn quyền `anon`/`authenticated`, đủ mặc định và ràng buộc như bản gốc; `lock_timeout` 5 giây để không làm kẹt đăng nhập khi khóa `profiles`). Điểm quan trọng thứ ba là thứ tự triển khai (mọi máy cập nhật trước), giữ bằng bước kiểm tra lúc triển khai. Để sau: test "một đầu migration" nên dùng `ScriptDirectory`, so khớp câu lệnh đầy đủ thay vì chuỗi con. Khi merge (2026-12-22): backend 492 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
+
+## feat/hardware-modes-local
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
+- **Mục tiêu:** chế độ Tối đa dùng hết CPU và card đồ họa, Cân bằng chừa một phần cả hai cho việc khác, Nhẹ dùng vừa đủ; chế độ lưu trên từng máy.
+- **Đã xong:**
+  - `hardware_policy`: thêm `gpu_rest_ratio` (0 / 0,25 / 1,0), `omnivoice_batch_size` (`OMNIVOICE_BATCH_SIZE`, Nhẹ tối đa 6), `gpu_batches_in_flight` (3 / 1 / 1).
+  - `resource_lanes`: làn GPU nghỉ `t` × tỷ lệ sau mỗi lượt (tối đa 30 giây) và tại mỗi điểm dừng của lượt dài (OCR và tách âm nền gọi mỗi 60 giây), kể cả khi không ai chờ; hủy thì thoát ngay; lỗi thì không nghỉ.
+  - Ghi file chế độ thử lại khi Windows đang giữ file.
+  - `machine_settings.py`: lưu chế độ trong `data/.nozvi_machine.json`. API cài đặt phần cứng và worker dùng file này, thôi đọc và ghi `profiles.hardware_mode` (không migration).
+  - Tạo giọng lấy cỡ lô và số lô chờ theo chế độ.
+  - Trang Cài đặt: ghi "Chỉ áp dụng cho máy này", hiện thời gian card nghỉ và cỡ lô tạo giọng, cập nhật mô tả 3 chế độ.
+- **Còn lại:** máy đã chọn chế độ trên cloud sẽ về Cân bằng tới khi chọn lại. Whisper, tách âm 3 lớp và xóa chữ trên hình giữ card một mạch, chỉ nghỉ ở cuối (tối đa 30 giây), nên với các bước này card nghỉ ít hơn con số trên giao diện. Khoảng nghỉ cũng làm chính việc đó chờ trước bước kế tiếp. Chưa mở thử trang Cài đặt trên trình duyệt.
+- **Phạm vi:** mới `shared/machine_settings.py`; sửa `hardware_policy.py`, `resource_lanes.py`, `worker/runner.py`, `auth/router.py`, `narration_render.py`, `HardwareSettingsField.tsx`; test và snapshot OpenAPI (thêm `gpuRestPercent`, `omnivoiceBatchSize`, `gpuBatchesInFlight`). Không đổi DB.
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. Review độc lập: không treo, không giữ lượt mãi; đã sửa điểm quan trọng (lượt dài chỉ nghỉ một lần ở cuối) bằng nghỉ tại điểm dừng, và 2 điểm nhỏ (ghi file trên Windows, ngưỡng thời gian trong test). Chạy thật 40 câu KR (lô 16): Tối đa 5,7 giây, card bận 85%; Cân bằng 7,5 giây, 65%; Nhẹ 9,8 giây, 35%. Khi merge (2026-12-22): backend 492 đạt, `lint-imports` đạt, frontend 60 đạt, build đạt, E2E 9 đạt.
+
 ## feat/market-form-redesign
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
 - **Mục tiêu:** làm lại biểu mẫu và danh sách trang Thị trường.

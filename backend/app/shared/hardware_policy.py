@@ -28,6 +28,8 @@ ProcessPriority = Literal["normal", "below_normal", "idle"]
 
 VALID_HARDWARE_MODES: tuple[HardwareMode, ...] = ("max", "balanced", "light")
 DEFAULT_HARDWARE_MODE: HardwareMode = "balanced"
+# Light mode reads at most this many cues per OmniVoice batch (shorter GPU bursts).
+LIGHT_OMNIVOICE_BATCH_SIZE = 6
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,10 @@ class HardwareLimits:
     nvenc_render_slots: int = 2
     network_slots: int = 4
     mdx_cpu_threads: int = 4
+    # GPU share: after each GPU lane turn of t seconds the lane stays idle t * ratio seconds.
+    gpu_rest_ratio: float = 0.0
+    omnivoice_batch_size: int = 8
+    gpu_batches_in_flight: int = 1
 
 
 _active_mode: HardwareMode = DEFAULT_HARDWARE_MODE
@@ -110,6 +116,7 @@ def resolve_hardware_limits(
         ),
     )
     per_worker_cores = max(2, cores // workers) if workers > 1 else cores
+    configured_batch = max(1, int(getattr(settings, "OMNIVOICE_BATCH_SIZE", 8)))
 
     if normalized == "max":
         max_jobs = max(
@@ -138,6 +145,9 @@ def resolve_hardware_limits(
             else max(1, per_worker_cores // 2)
         )
         priority: ProcessPriority = "normal"
+        gpu_rest_ratio = 0.0
+        omnivoice_batch_size = configured_batch
+        gpu_batches_in_flight = 3
     elif normalized == "light":
         max_jobs = 1
         max_render_jobs = 1
@@ -151,6 +161,9 @@ def resolve_hardware_limits(
         asr_chunks = 1
         diarization_threads = 1
         priority = "idle"
+        gpu_rest_ratio = 1.0
+        omnivoice_batch_size = min(configured_batch, LIGHT_OMNIVOICE_BATCH_SIZE)
+        gpu_batches_in_flight = 1
     else:  # balanced
         max_jobs = min(2, max(configured_jobs, min(2, configured_render)))
         max_render_jobs = min(configured_render, max_jobs)
@@ -164,6 +177,9 @@ def resolve_hardware_limits(
         asr_chunks = 2 if workers <= 2 else 1
         diarization_threads = max(2, min(4, per_worker_cores // 3))
         priority = "below_normal"
+        gpu_rest_ratio = 0.25
+        omnivoice_batch_size = configured_batch
+        gpu_batches_in_flight = 1
 
     return HardwareLimits(
         mode=normalized,
@@ -182,6 +198,9 @@ def resolve_hardware_limits(
         nvenc_render_slots=nvenc_render_slots,
         network_slots=network_slots,
         mdx_cpu_threads=mdx_cpu_threads,
+        gpu_rest_ratio=gpu_rest_ratio,
+        omnivoice_batch_size=omnivoice_batch_size,
+        gpu_batches_in_flight=gpu_batches_in_flight,
     )
 
 

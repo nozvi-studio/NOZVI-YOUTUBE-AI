@@ -31,6 +31,7 @@ Ví dụ: API là quầy nhận đơn, worker là bếp. Quầy ghi đơn vào s
 | SQLite trên máy | `dub_batches`, `dub_tasks`, `dub_task_chunks`, `narrations`, `render_jobs` |
 | Supabase | `profiles`, `user_drive_credentials`, `markets`, `market_global_config`, glossary, `api_usage_logs`, `transvoice_event_logs`, `worker_machines`, `job_runs` |
 | `data/<video>/` | `<video>.mp4`, `<video>.srt`, `<video>.<MARKET>.srt`, `.mp3`, `.mp4` |
+| `data/.nozvi_machine.json` | Chế độ phần cứng của máy này (`shared/machine_settings.py`). Cột `profiles.hardware_mode` không còn dùng |
 | `data/.narration`, `.translation-cache`, `.models`, `.voices` | Cache, model và giọng mẫu |
 
 `LOCAL_STATE_MODE=postgres` đưa cả nhóm đầu lên Postgres.

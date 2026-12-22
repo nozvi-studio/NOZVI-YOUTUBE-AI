@@ -198,3 +198,30 @@ async def test_empty_merged_sentence_flags_every_line(tmp_path, monkeypatch):
 
     report = narration.load_qc_report(task, market)
     assert sorted(c["start"] for c in report["cues"] if c["reason"] == "empty") == [0, 900]
+
+
+@pytest.mark.asyncio
+async def test_light_mode_caps_the_omnivoice_batch(tmp_path, monkeypatch):
+    from backend.app.shared import hardware_policy
+
+    task, market, draft = _setup(tmp_path, monkeypatch, batch_size=32)
+    # 8 lines, each a different character, so nothing merges.
+    draft["lines"] = [
+        {"group": i, "start": i * 2000, "end": i * 2000 + 800, "speaker": 1, "character": i, "text": f"줄 {i}"}
+        for i in range(8)
+    ]
+    sizes = []
+
+    async def fake_batch(*, items, **kwargs):
+        sizes.append(len(items))
+        return [CLIP for _ in items]
+
+    monkeypatch.setattr(tts_omnivoice, "synthesize_omnivoice_batch_pcm", fake_batch)
+    hardware_policy.set_active_hardware_mode("light", apply_priority=False)
+    try:
+        await narration.render(task, market, draft, omnivoice_api_url="http://127.0.0.1:8880")
+    finally:
+        hardware_policy.set_active_hardware_mode("balanced", apply_priority=False)
+
+    assert sum(sizes) == 8
+    assert max(sizes) <= 6

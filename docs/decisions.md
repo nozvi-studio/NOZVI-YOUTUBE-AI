@@ -61,6 +61,8 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
+| Chế độ phần cứng lưu trên từng máy (`data/.nozvi_machine.json`), không lưu trên cloud | Hai máy chung tài khoản cần chế độ khác nhau. Cột `profiles.hardware_mode` để lại lúc đó, sau xóa bằng migration `0029` (`feat/supabase-drop-dead-tables`) | `feat/hardware-modes-local` |
+| Chế độ giới hạn card đồ họa bằng cách cho làn GPU nghỉ theo tỷ lệ thời gian vừa dùng (0 / 0,25 / 1,0) | Một chỗ chung cho OCR, Whisper, tạo giọng, tách âm. Lô lớn làm mỗi lượt dài nên ở Cân bằng ứng dụng khác có thể thấy giật rồi mượt xen kẽ; người dùng chọn giữ cỡ lô theo `.env` cho Tối đa và Cân bằng, Nhẹ tối đa 6 | `feat/hardware-modes-local` |
 | Setup tải sẵn model OmniVoice vào `models/omnivoice`, ghim phiên bản `3fc979d` và kiểm SHA-256 | Máy mới không có model, server dừng ngay khi mở app. Tải khi dùng lần đầu thì dễ lỗi mạng và có thể nhận bản khác bản đã thử | `fix/setup-model-download` |
 | `OMNIVOICE_MODEL_ID` dạng đường dẫn cục bộ mà không có thì server báo lỗi rõ, không coi là tên kho | Trước đây chuỗi `./models/omnivoice` bị gửi lên HuggingFace như tên kho, báo lỗi không liên quan | `fix/setup-model-download` |
 | Giữ `onnxruntime-gpu==1.26.0` | Từ 1.28 cần CUDA 13 | `refactor-modular` |
@@ -76,3 +78,4 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 | Khung che theo vùng tự dò bỏ 4,5% trong 5% lề của bước dò | Lề 5% để OCR không cắt chữ. Dùng nguyên cho khung che thì dải mờ dày gấp khoảng 3 lần chữ | `fix/mask-follows-ocr-band` |
 | Nhiều vùng khoanh thì che vùng thấp nhất | Che gộp các vùng sẽ làm mờ gần hết khung hình | `fix/mask-follows-ocr-band` |
 | Không tự tắt che khi nghi video không có phụ đề gốc | Quên che làm lộ chữ gốc, người xem thấy ngay. Người dùng tắt tay ở bước 4 | `fix/mask-follows-ocr-band` |
+| Bảng và cột chết trên Supabase được xóa hẳn, sao lưu JSON ra `backups/` ngoài git, thay vì dời sang schema `archive` | Dữ liệu bị xóa nhỏ và không còn giá trị dùng; dời sang schema khác thì rác vẫn nằm trên cloud. Quay lui chỉ dựng lại cấu trúc rỗng | `feat/supabase-drop-dead-tables` |

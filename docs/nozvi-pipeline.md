@@ -89,6 +89,7 @@ Hiện worker có bốn hàng đợi tài nguyên trong bộ nhớ tiến trình
 Trong một tiến trình worker, slot GPU hiện được chia theo các quy tắc sau:
 
 - **Giữa các video TTS:** video vào trước đi trước. Tối đa hai tác vụ OmniVoice local chạy cùng lúc, video sau chỉ dùng các khoảng GPU trống.
+- **Chế độ phần cứng và card đồ họa:** sau mỗi lượt dùng làn GPU dài `t` giây, làn nghỉ `t` × 0 / 0,25 / 1,0 giây (Tối đa / Cân bằng / Nhẹ, tối đa 30 giây) để ứng dụng khác dùng card; OCR và tách âm nền còn nghỉ tại điểm dừng mỗi 60 giây. Whisper, tách âm 3 lớp và xóa chữ trên hình chỉ nghỉ ở cuối. Tạo giọng dùng cỡ lô `OMNIVOICE_BATCH_SIZE` (Nhẹ tối đa 6) và giữ 3 / 1 / 1 lô chờ sẵn. Chế độ lưu trên máy (`data/.nozvi_machine.json`), worker đọc lại 5 giây một lần. Đo 40 câu KR trên RTX 5060 Ti, lô 16: Tối đa 5,7 giây, card bận 85%; Cân bằng 7,5 giây, 65%; Nhẹ 9,8 giây, 35%.
 - **Giữa OCR/ASR và TTS:** OCR/ASR được ưu tiên. OCR nhường một lô sau mỗi 60 giây, việc chờ quá 30 giây được ưu tiên ở lượt cấp slot kế tiếp. ASR và lượt tách âm nền do render gọi giữ slot đến khi xong.
 - **Tách âm nền sớm:** ưu tiên thấp nhất, nhường slot sau mỗi đoạn khoảng 5 giây âm thanh. Khi một render cần tách âm nền, lượt sớm đang chạy được nâng ưu tiên và chạy đến hết, kể cả khi render đó thuộc video khác. Tính năng này tắt khi `WORKER_PROCESSES` lớn hơn 1.
 - **Trích WAV không xếp hàng:** video 87 phút chỉ mất khoảng 5 giây, trong khi phân tích người nói giữ slot CPU khoảng 77 giây.
