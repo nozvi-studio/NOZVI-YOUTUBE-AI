@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-22**, nhánh `feat/supabase-drop-dead-tables` (tách từ `feat/hardware-modes-local`).
+Cập nhật: **2026-12-22**, nhánh `dev` (vừa merge `feat/hardware-modes-local` và `feat/supabase-drop-dead-tables`; migration `0029` chưa chạy trên Supabase).
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
