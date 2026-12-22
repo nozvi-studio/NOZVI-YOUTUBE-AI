@@ -110,9 +110,13 @@ export function useRenderQueueOverrides({
         aspectPreset: next.aspectPreset ?? null,
         aspectFit: next.aspectFit ?? null,
         maskMode: next.maskMode ?? null,
+        separationMode: next.separationMode ?? null,
       };
       const isEmpty =
-        !cleaned.aspectPreset && !cleaned.aspectFit && !cleaned.maskMode;
+        !cleaned.aspectPreset &&
+        !cleaned.aspectFit &&
+        !cleaned.maskMode &&
+        !cleaned.separationMode;
       const previous = getTaskEffectiveOverrides(task);
       setOverrideError("");
       setLocalOverridesByTask((prev) => ({

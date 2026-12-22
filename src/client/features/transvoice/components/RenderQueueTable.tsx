@@ -211,6 +211,11 @@ export function RenderQueueTable({
           subtitleConfig={subtitleConfig}
           inpaintWarning={inpaintStatus?.warning}
           sep3Warning={sep3Status?.warning}
+          anyTaskUses3Stem={pagedTasks.some(
+            (task) =>
+              getTaskEffectiveOverrides(task)?.separationMode ===
+              "cinematic_3stem"
+          )}
           overrideError={overrideError}
           onDismissOverrideError={() => setOverrideError("")}
           onOpenRenderSettings={() => {

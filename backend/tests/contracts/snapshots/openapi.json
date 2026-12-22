@@ -2962,6 +2962,21 @@
               }
             ],
             "title": "Maskmode"
+          },
+          "separationMode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fast_2stem",
+                  "cinematic_3stem"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Separationmode"
           }
         },
         "title": "TaskRenderOverrides",
