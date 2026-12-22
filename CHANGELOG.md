@@ -19,7 +19,7 @@ Mẫu:
 ---
 
 ## fix/sep3-long-video
-- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-18
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-18
 - **Mục tiêu:** tách âm 3 lớp chạy được với video dài, không lặng lẽ giảm chất lượng, cài bằng một lệnh.
 - **Đã xong:**
   - Sidecar tách theo đoạn 300 giây, chồng 2 giây, ghép crossfade và ghi dần ra đĩa: RAM không tăng theo độ dài video.
@@ -28,9 +28,9 @@ Mẫu:
   - PANNs tải model bằng Python, không cần `wget`. Bỏ biến model Demucs không dùng tới.
   - Sau review: hủy render thì hủy luôn việc tách và trả GPU. Thời gian xếp hàng và các giai đoạn trước đoạn đầu (tải model, tách WAV) không bị tính là đứng yên. Sidecar dọn thư mục tạm của tiến trình bị tắt ngang khi khởi động.
   - `requirements-sep3.txt` ghim PyTorch 2.11 cu128, torchvision 0.26, audio-separator 0.49.1, audioread, onnxruntime-gpu 1.26. `install.ps1 -Sep3` cài vào `.venv-gpu-audio`.
-- **Còn lại:** người dùng nghe duyệt chỗ ghép và render thử TT142422 bằng 3 lớp trong app. Chưa chạy `install.ps1 -Sep3` trọn vẹn trên máy trắng. Tải sẵn model RoFormer và PANNs khi cài `-Sep3`. Đã gộp `dev` (2026-12-21), chưa merge vào `dev`.
+- **Còn lại:** người dùng nghe duyệt chỗ ghép và render thử TT142422 bằng 3 lớp trong app. Chưa chạy `install.ps1 -Sep3` trọn vẹn trên máy trắng. Tải sẵn model RoFormer và PANNs khi cài `-Sep3`. Merge vào `dev` ngày 2026-12-22. Tăng tốc AI (fp16, overlap, cỡ lô) chưa đo.
 - **Phạm vi:** 2 file mới (`scripts/sep3_chunking.py`, `src/client/utils/sep3Status.ts`), sửa sidecar, client tách âm, router render, 2 file giao diện, kiểu dữ liệu, cài đặt (`requirements-sep3.txt`, `install.ps1`, `.gitignore`, `.env.example`, `SETUP.md`), 4 file test, 4 tài liệu. Có thêm trường API `sep3AiReady`, không đổi DB, không có migration.
-- **Kiểm tra:** `backend/tests/modules/render` và `backend/tests/contracts` 91 đạt (gồm `test_sep3_sidecar.py` 18 đạt), `lint-imports` đạt, `sep3Status.test.js` và `uiCopyGuardrail.test.js` 8 đạt, `tsc` 0 lỗi. Cài lại `.venv-gpu-audio` từ đầu: 165 giây, CUDA dùng được, `pip check` sạch. Chạy thật TT142422 (88 phút): 18 đoạn, 3657 giây, RAM 4,6 GB (cấp phát 7,9 GB), VRAM 4,7 GB, 3 file đầu ra dài đúng bằng nguồn. Nhạc nền ở 15/17 chỗ ghép nhảy âm lượng giống hệt bản 2 lớp không có ghép. Chỗ 4 và 5 cần nghe.
+- **Kiểm tra:** `backend/tests/modules/render` và `backend/tests/contracts` 91 đạt (gồm `test_sep3_sidecar.py` 18 đạt), `lint-imports` đạt, `sep3Status.test.js` và `uiCopyGuardrail.test.js` 8 đạt, `tsc` 0 lỗi. Cài lại `.venv-gpu-audio` từ đầu: 165 giây, CUDA dùng được, `pip check` sạch. Chạy thật TT142422 (88 phút): 18 đoạn, 3657 giây, RAM 4,6 GB (cấp phát 7,9 GB), VRAM 4,7 GB, 3 file đầu ra dài đúng bằng nguồn. Nhạc nền ở 15/17 chỗ ghép nhảy âm lượng giống hệt bản 2 lớp không có ghép. Chỗ 4 và 5 cần nghe. Toàn bộ trước merge (2026-12-22): backend 517 đạt, `lint-imports` đạt, frontend 66 đạt, build đạt, E2E 9 đạt.
 
 ## feat/supabase-drop-dead-tables
 - **Trạng thái:** Đã merge vào dev | **Từ:** feat/hardware-modes-local | **Ngày:** 2026-12-22

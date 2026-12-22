@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-22**, nhánh `fix/sep3-long-video` (đã gộp `dev` sau `feat/supabase-drop-dead-tables`; migration `0029` chưa chạy trên Supabase).
+Cập nhật: **2026-12-22**, nhánh `dev` (vừa merge `fix/sep3-long-video`; migration `0029` chưa chạy trên Supabase).
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
