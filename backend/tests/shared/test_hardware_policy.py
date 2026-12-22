@@ -2,11 +2,12 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+import pytest
 
 from backend.app.core.database import get_db
 from backend.app.core.security import get_current_profile
 from backend.app.main import app
-from backend.app.shared import hardware_policy
+from backend.app.shared import hardware_policy, machine_settings
 
 
 def test_resolve_hardware_limits_scales_across_modes() -> None:
@@ -112,7 +113,9 @@ def test_ffmpeg_thread_args_and_invalid_mode_fallback() -> None:
     assert hardware_policy.ffmpeg_thread_args(3) == ["-threads", "3"]
 
 
-def test_hardware_settings_api_get_and_put() -> None:
+def test_hardware_settings_api_get_and_put(tmp_path, monkeypatch) -> None:
+    # The mode is stored on this machine, not on the shared profile row.
+    monkeypatch.setattr(machine_settings.settings, "MEDIA_DATA_DIR", str(tmp_path))
     fake_profile = SimpleNamespace(
         id=uuid4(),
         email="owner@nozvi.local",
@@ -147,10 +150,30 @@ def test_hardware_settings_api_get_and_put() -> None:
         assert updated["mode"] == "light"
         assert updated["effectiveLimits"]["maxConcurrentMediaJobs"] == 1
         assert updated["effectiveLimits"]["processPriority"] == "idle"
-        assert fake_profile.hardware_mode == "light"
-        assert commits["count"] == 1
+        assert updated["effectiveLimits"]["gpuRestPercent"] == 50
+        assert updated["effectiveLimits"]["gpuBatchesInFlight"] == 1
+        assert updated["effectiveLimits"]["omnivoiceBatchSize"] >= 1
+        assert machine_settings.load_hardware_mode() == "light"
+        assert client.get("/api/v1/auth/me/hardware").json()["mode"] == "light"
+        assert fake_profile.hardware_mode == "balanced"
+        assert commits["count"] == 0
 
         resp_bad = client.put("/api/v1/auth/me/hardware", json={"mode": "turbo"})
         assert resp_bad.status_code == 422
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize(
+    ("mode", "rest", "batch", "in_flight"),
+    [("max", 0.0, 32, 3), ("balanced", 0.25, 32, 1), ("light", 1.0, 6, 1)],
+)
+def test_gpu_limits_per_mode(monkeypatch, mode, rest, batch, in_flight) -> None:
+    monkeypatch.setattr(hardware_policy.settings, "OMNIVOICE_BATCH_SIZE", 32)
+    limits = hardware_policy.resolve_hardware_limits(mode, cpu_cores=16, ram_gib=32.0)
+    assert (limits.gpu_rest_ratio, limits.omnivoice_batch_size, limits.gpu_batches_in_flight) == (rest, batch, in_flight)
+
+
+def test_light_batch_never_exceeds_configured(monkeypatch) -> None:
+    monkeypatch.setattr(hardware_policy.settings, "OMNIVOICE_BATCH_SIZE", 4)
+    assert hardware_policy.resolve_hardware_limits("light", cpu_cores=16, ram_gib=32.0).omnivoice_batch_size == 4

@@ -50,7 +50,6 @@ logger = logging.getLogger(__name__)
 
 
 SLOT_MAX_SPILLOVER_MS = 1200
-LOCAL_GPU_BATCHES_IN_FLIGHT = 3
 NARRATION_MP3_BITRATE = "128k"
 
 
@@ -221,12 +220,14 @@ async def render(
                     spillover_ms=SLOT_MAX_SPILLOVER_MS,
                 )
 
-                batch_size = max(1, int(settings.OMNIVOICE_BATCH_SIZE))
-                # On this machine's GPU, keep one batch synthesizing, the next one queued and
-                # one in quality checks. The queued batch makes this video win the next GPU
-                # slot over videos that started later; those only fill the gaps.
+                # Batch size and queued batches follow this machine's hardware mode. In max
+                # mode one batch synthesizes, the next waits and one is in quality checks, so
+                # this video wins the next GPU slot over later videos; lighter modes keep one
+                # batch at a time so the GPU rests between them (hardware_policy).
+                hw_limits = hardware_policy.get_active_hardware_limits()
+                batch_size = max(1, int(hw_limits.omnivoice_batch_size))
                 max_in_flight = (
-                    LOCAL_GPU_BATCHES_IN_FLIGHT
+                    max(1, int(hw_limits.gpu_batches_in_flight))
                     if omnivoice_lane is resource_lanes.lanes.gpu_compute
                     else 1
                 )
