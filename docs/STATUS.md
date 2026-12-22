@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-22**, nhánh `dev` (vừa merge `fix/sep3-long-video`; migration `0029` chưa chạy trên Supabase).
+Cập nhật: **2026-12-22**, nhánh `feat/per-video-separation` (tách từ `dev`; migration `0029` chưa chạy trên Supabase).
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -32,7 +32,7 @@ Con số này là mốc so sánh: thay đổi mới không được làm giảm.
 | Bước 3, giọng đọc: OmniVoice (mặc định), Gemini TTS | `/tts` | Có |
 | Bước 4, render: tách nhạc nền, che chữ gốc, ghi phụ đề | `/render` | Có |
 | Thị trường, nhật ký, cài đặt, dọn ổ đĩa | `/markets`, `/logs`, `/settings` | Có |
-| Tách âm 3 lớp (thoại, nhạc, tiếng động) | Sidecar GPU `.venv-gpu-audio`, cài bằng `setup\install.ps1 -Sep3` | Có. Chạy thật 2026-12-18: video 88 phút xong trong 61 phút, RAM 4,6 GB, VRAM 4,7 GB. Chưa nghe duyệt chỗ ghép |
+| Tách âm 3 lớp (thoại, nhạc, tiếng động) | Sidecar GPU `.venv-gpu-audio`, cài bằng `setup\install.ps1 -Sep3` | Có. Chạy thật 2026-12-18: video 88 phút xong trong 61 phút, RAM 4,6 GB, VRAM 4,7 GB. Chưa nghe duyệt chỗ ghép. Chọn 2 hay 3 lớp riêng cho từng video ở bước 4. |
 | Xóa chữ bằng AI | Sidecar GPU riêng | Có code, **chưa chạy thử với model thật** (ProPainter, STTN) |
 
 Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
