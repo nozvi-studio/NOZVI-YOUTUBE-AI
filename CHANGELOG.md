@@ -19,7 +19,7 @@ Mẫu:
 ---
 
 ## feat/per-video-separation
-- **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2026-12-22
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-22
 - **Mục tiêu:** chọn tách âm 2 lớp hay 3 lớp riêng cho từng video, thay vì một lựa chọn chung cho mọi video.
 - **Đã xong:**
   - Backend: `separationMode` thêm vào phần chỉnh riêng từng video (`render_overrides`, `TaskRenderOverrides`). Render đã đọc giá trị sau khi đè nên lõi render không đổi.
@@ -27,7 +27,7 @@ Mẫu:
   - Sau review: ô "Lọc sạch sâu (khi tách 3 lớp)" ở Cài đặt luôn hiện, vì nó áp dụng cho cả video chọn riêng 3 lớp. Trước đó ô bị ẩn khi Cài đặt là 2 lớp nhưng giá trị cũ vẫn áp dụng, có thể làm tách lại 3 lớp (khoảng 1 giờ cho video 88 phút) mà không rõ lý do.
 - **Còn lại:** chưa thử trên trình duyệt (app không chạy lúc làm). Cảnh báo 3 lớp chỉ xét video trên trang đang xem. Video chọn 3 lớp vẫn được tách sẵn 2 lớp để dự phòng. Để sau: test render đầy đủ với video chọn riêng 3 lớp, và tách `isEmpty` của `saveTaskOverrides` ra hàm riêng để test.
 - **Phạm vi:** `render_config.py`, `schemas/render.py`, snapshot OpenAPI (thêm `separationMode`), `types/render.ts`, `useRenderQueueOverrides.ts`, `RenderQueueOverrideControls.tsx`, `RenderQueueSections.tsx` và `RenderQueueTable.tsx` (cảnh báo), `RenderConfigPanel.tsx` (ô lọc sạch sâu), chú thích trong `background_audio.py`, mới `utils/renderSeparationOptions.ts`; test `test_render_quality.py`, mới `renderSeparationOptions.test.js`. Không đổi DB.
-- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. `backend/tests/modules/render` và `contracts` 95 đạt. `renderSeparationOptions`, `renderMaskOptions`, `sep3Status`, `uiCopyGuardrail` 16 đạt. Build đạt. Review độc lập: không lỗi nghiêm trọng, 1 điểm quan trọng đã sửa (ô lọc sạch sâu).
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. `backend/tests/modules/render` và `contracts` 95 đạt. `renderSeparationOptions`, `renderMaskOptions`, `sep3Status`, `uiCopyGuardrail` 16 đạt. Build đạt. Review độc lập: không lỗi nghiêm trọng, 1 điểm quan trọng đã sửa (ô lọc sạch sâu). Toàn bộ trước merge (2026-12-22): backend 518 đạt, `lint-imports` đạt, frontend 70 đạt, build đạt, E2E 9 đạt.
 
 ## fix/sep3-long-video
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-18
