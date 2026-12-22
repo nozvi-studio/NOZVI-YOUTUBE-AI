@@ -14,12 +14,20 @@
     5. Checks that .env exists (it holds secrets and is never in git).
     Exit code 0: ready to start. 2: everything installed but .env is missing. 1: failed.
 
+    Optional -Sep3: also installs the 3-stem audio separator (music, dialogue, effects) into its own
+    .venv-gpu-audio (PyTorch CUDA, several GB). Needs an NVIDIA GPU with a supported driver; without
+    one it is skipped with a warning. Enable it afterwards with AUDIO_SEP3_API_URL in .env.
+
     Compatible with Windows PowerShell 5.1 and PowerShell 7+.
+
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File setup\install.ps1 -Sep3
 #>
 [CmdletBinding()]
 param(
     [switch]$Force,
-    [switch]$CpuOnly
+    [switch]$CpuOnly,
+    [switch]$Sep3
 )
 
 Set-StrictMode -Version 2.0
@@ -37,6 +45,7 @@ $MinNvidiaDriver = [System.Version]"570.65"
 $MinFreeGbFresh = 20
 $MinFreeGbFreshCpu = 10
 $MinFreeGbUpdate = 5
+$MinFreeGbSep3 = 8
 # OmniVoice voice model (pinned in scripts\fetch_models.py), about 3.3 GB on disk.
 $MinFreeGbOmniModel = 4
 
@@ -46,6 +55,7 @@ $NodeDir = Join-Path $RuntimeRoot "node"
 $Downloads = Join-Path $RuntimeRoot "downloads"
 $StampPath = Join-Path $RuntimeRoot "setup-state.json"
 $VenvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
+$Sep3Python = Join-Path $RepoRoot ".venv-gpu-audio\Scripts\python.exe"
 
 function Write-Step([string]$Message) { Write-Host ("[NOZVI] " + $Message) -ForegroundColor Cyan }
 function Write-Ok([string]$Message) { Write-Host ("[OK] " + $Message) -ForegroundColor Green }
@@ -140,10 +150,21 @@ $modelsKey = Get-InputHash @("scripts\fetch_models.py")
 $hasOmniModel = Test-Path -LiteralPath (Join-Path $RepoRoot "models\omnivoice\config.json")
 $needModels = $hasNvidia -and -not ($hasOmniModel -and ($state["models"] -eq $modelsKey))
 
+# Optional 3-stem audio separator: only with -Sep3 and a supported NVIDIA GPU.
+$sep3Key = Get-InputHash @("setup\bootstrap.ps1", "requirements-sep3.txt")
+$sep3Venv = Test-Path -LiteralPath $Sep3Python
+$wantSep3 = [bool]$Sep3 -and $hasNvidia
+$needSep3 = $wantSep3 -and -not ($sep3Venv -and ($state["sep3"] -eq $sep3Key))
+if ($Sep3 -and -not $hasNvidia) {
+    Write-Warn2 "Tach am 3 lop (-Sep3) can card NVIDIA va driver dat yeu cau, bo qua phan nay."
+}
+
 # Disk space.
 $requiredGb = 0
 if ($needPython -and -not $venvExists) { $requiredGb = if ($hasNvidia) { $MinFreeGbFresh } else { $MinFreeGbFreshCpu } }
 elseif ($needPython -or $needNpm -or $needNode -or $needFfmpeg) { $requiredGb = $MinFreeGbUpdate }
+if ($needSep3 -and -not $sep3Venv) { $requiredGb += $MinFreeGbSep3 }
+elseif ($needSep3 -and $requiredGb -lt $MinFreeGbUpdate) { $requiredGb = $MinFreeGbUpdate }
 if ($needModels -and -not $hasOmniModel) { $requiredGb += $MinFreeGbOmniModel }
 if ($requiredGb -gt 0) {
     $drive = Get-PSDrive -Name ($RepoRoot.Substring(0, 1))
@@ -160,6 +181,11 @@ if ($needNode) { $hosts.Add("https://nodejs.org/dist/") }
 if ($needPython) {
     $hosts.Add("https://www.nuget.org/api/v2/"); $hosts.Add("https://pypi.org/simple/"); $hosts.Add("https://files.pythonhosted.org/")
     if ($hasNvidia) { $hosts.Add($TorchIndexUrl + "/") }
+}
+if ($needSep3) {
+    foreach ($h in @("https://www.nuget.org/api/v2/", "https://pypi.org/simple/", "https://files.pythonhosted.org/", ($TorchIndexUrl + "/"))) {
+        if (-not $hosts.Contains($h)) { $hosts.Add($h) }
+    }
 }
 if ($needNpm) { $hosts.Add("https://registry.npmjs.org/") }
 if ($needFfmpeg) { $hosts.Add("https://www.gyan.dev/ffmpeg/builds/") }
@@ -270,6 +296,26 @@ if ($hasNvidia) {
         Invoke-Native $VenvPython @((Join-Path $RepoRoot "scripts\fetch_models.py"), "omnivoice") "Tai model OmniVoice"
         $state["models"] = $modelsKey
         Save-State
+    }
+}
+
+# ---------------------------------------------------------------------------
+# 2c. Optional 3-stem audio separator in its own venv ($sep3Key computed in the pre-install checks)
+# ---------------------------------------------------------------------------
+if ($wantSep3) {
+    if (-not $needSep3) {
+        Write-Ok "Tach am 3 lop da cai (.venv-gpu-audio), bo qua."
+    } else {
+        Write-Step "Cai tach am 3 lop vao .venv-gpu-audio (PyTorch CUDA, vai GB)"
+        & $bootstrap -VenvDir ".venv-gpu-audio" -Extras @("sep3") -NoBackendRequirements -SkipFonts
+        if ($LASTEXITCODE -ne 0) { Stop-Setup "Cai tach am 3 lop that bai." }
+        & $Sep3Python -c "import torch, audio_separator.separator; assert torch.cuda.is_available()"
+        if ($LASTEXITCODE -ne 0) {
+            Stop-Setup "Tach am 3 lop da cai nhung khong dung duoc GPU (torch khong thay CUDA hoac thieu thu vien). Kiem tra driver NVIDIA roi chay lai voi -Sep3."
+        }
+        $state["sep3"] = $sep3Key
+        Save-State
+        Write-Ok "Da cai tach am 3 lop. Bat bang dong AUDIO_SEP3_API_URL=http://127.0.0.1:8882 trong .env."
     }
 }
 

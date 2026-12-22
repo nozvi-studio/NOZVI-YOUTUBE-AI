@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-22**, nhánh `dev` (vừa merge `feat/hardware-modes-local` và `feat/supabase-drop-dead-tables`; migration `0029` chưa chạy trên Supabase).
+Cập nhật: **2026-12-22**, nhánh `dev` (vừa merge `fix/sep3-long-video`; migration `0029` chưa chạy trên Supabase).
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -32,7 +32,8 @@ Con số này là mốc so sánh: thay đổi mới không được làm giảm.
 | Bước 3, giọng đọc: OmniVoice (mặc định), Gemini TTS | `/tts` | Có |
 | Bước 4, render: tách nhạc nền, che chữ gốc, ghi phụ đề | `/render` | Có |
 | Thị trường, nhật ký, cài đặt, dọn ổ đĩa | `/markets`, `/logs`, `/settings` | Có |
-| Tách âm 3 lớp, xóa chữ bằng AI | Sidecar GPU riêng | Có code, **chưa chạy thử với model thật** (ProPainter, STTN, DeepFilterNet, PANNs) |
+| Tách âm 3 lớp (thoại, nhạc, tiếng động) | Sidecar GPU `.venv-gpu-audio`, cài bằng `setup\install.ps1 -Sep3` | Có. Chạy thật 2026-12-18: video 88 phút xong trong 61 phút, RAM 4,6 GB, VRAM 4,7 GB. Chưa nghe duyệt chỗ ghép |
+| Xóa chữ bằng AI | Sidecar GPU riêng | Có code, **chưa chạy thử với model thật** (ProPainter, STTN) |
 
 Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 
@@ -55,6 +56,10 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 `SrtCompareModal.tsx` 1183, `transvoice_service.py` 975, `transVoiceApi.ts` 956, `SystemLogsWorkspace.tsx` 949, `BatchQueueTable.tsx` 928, `market_service.py` 915, `config.py` 906.
 
 **Giới hạn đã biết**
+- Tách 3 lớp: AI chỉ gỡ lời thoại. Tách nhạc với tiếng động vẫn là bộ lọc, vì chưa có model nào làm việc này. Không có DeepFilterNet trên Windows (cần Rust). Cổng tiếng nói PANNs chạy trên video 88 phút nhưng không giảm âm đoạn nào, chưa kiểm chứng là nó bắt được tiếng nói lọt vào nhạc.
+- Tách 3 lớp giữ lượt GPU suốt quá trình (khoảng 40 giây cho mỗi phút video), giọng đọc phải chờ. Sidecar ở máy khác vẫn dùng đường tải lên cũ, chưa chia đoạn phía backend.
+- Lần đầu chạy, sidecar tải model RoFormer (610 MB) và, nếu bật làm sạch sâu, PANNs (320 MB). Mỗi giai đoạn được tính riêng, nhưng một lần tải lâu hơn `AUDIO_SEP3_TIMEOUT_SECONDS` (mặc định 900 giây) vẫn bị hủy và render dùng 2 lớp.
+- Hủy render thì việc tách 3 lớp dừng ở lần hỏi tiến độ kế tiếp, sidecar dừng trước đoạn kế tiếp (tối đa khoảng 3 phút).
 - Setup chỉ tải sẵn model OmniVoice. Faster-Whisper, phân biệt người nói và model tách 3 lớp vẫn tải khi dùng lần đầu.
 - Dòng phụ đề chỉ là chú thích (`(Cười)`, `[Nhạc]`, `ー`) không được đọc. Lời bài hát giữa hai dấu `♪` vẫn được đọc, chỉ bỏ ký hiệu nốt nhạc.
 - Giọng đọc trong video render trước 2026-12-21 bị rè do file giọng nén MP3 32 kbps. Nay nén 128 kbps. Video cũ phải tạo giọng lại rồi render lại, vì bộ nhớ đệm từng câu đã xóa sau khi tạo giọng xong.

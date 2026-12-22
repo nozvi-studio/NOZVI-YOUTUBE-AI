@@ -630,7 +630,7 @@ async def test_render_capabilities_probes_sidecars_concurrently(monkeypatch: pyt
         if len(started) == 2:
             both_started.set()
         await asyncio.wait_for(both_started.wait(), timeout=1.0)
-        return {"ok": True, "cuda": True}
+        return {"ok": True, "cuda": True, "aiReady": True}
 
     async def fake_inpaint():
         started.append("inpaint")
@@ -651,5 +651,6 @@ async def test_render_capabilities_probes_sidecars_concurrently(monkeypatch: pyt
 
     result = await render_router.get_render_capabilities(_profile=SimpleNamespace(id="u1"))
     assert result["sep3Available"] is True
+    assert result["sep3AiReady"] is True
     assert result["inpaintAvailable"] is True
     assert set(started) == {"sep3", "inpaint"}

@@ -16,6 +16,7 @@ import {
   BADGE_NEUTRAL,
   BADGE_ROSE,
 } from "../../../components/ui/uiTokens.ts";
+import { describeSep3Status } from "../../../utils/sep3Status.ts";
 
 interface UseRenderQueueOverridesArgs {
   getAccessToken?: () => Promise<string | null>;
@@ -148,32 +149,17 @@ export function useRenderQueueOverrides({
 
   const sep3Status = useMemo(() => {
     if (!capabilities) return null;
-    if (!capabilities.sep3Configured) {
-      return {
-        selectable: false,
-        badgeLabel: "Chưa cài đặt",
-        badgeClass: BADGE_NEUTRAL,
-        warning:
-          "Máy chưa cài bộ tách 3 lớp. Video sẽ được xử lý bằng chế độ nhanh 2 lớp.",
-      };
-    }
-    if (!capabilities.sep3Available) {
-      return {
-        selectable: true,
-        badgeLabel: "Chưa chạy",
-        badgeClass: BADGE_ROSE,
-        warning:
-          "Bộ tách 3 lớp hiện chưa phản hồi. Nếu vẫn chưa chạy khi render, hệ thống tự chuyển sang chế độ nhanh 2 lớp.",
-      };
-    }
-    return {
-      selectable: true,
-      badgeLabel: capabilities.sep3Cuda ? "Sẵn sàng (GPU)" : "Sẵn sàng (CPU)",
-      badgeClass: capabilities.sep3Cuda ? BADGE_EMERALD : BADGE_AMBER,
-      warning: capabilities.sep3Cuda
-        ? ""
-        : "Bộ tách 3 lớp đang chạy bằng CPU nên sẽ chậm hơn đáng kể.",
-    };
+    const { state, selectable, badgeLabel, warning } =
+      describeSep3Status(capabilities);
+    const badgeClass =
+      state === "not_installed"
+        ? BADGE_NEUTRAL
+        : state === "not_running"
+          ? BADGE_ROSE
+          : state === "ready_gpu"
+            ? BADGE_EMERALD
+            : BADGE_AMBER;
+    return { selectable, badgeLabel, badgeClass, warning };
   }, [capabilities]);
 
   return { inpaintStatus, getTaskEffectiveOverrides, saveTaskOverrides, sep3Status };

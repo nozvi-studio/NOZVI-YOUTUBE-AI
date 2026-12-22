@@ -7,6 +7,8 @@ __pycache__/
 .env
 .venv/
 venv/
+.venv-gpu-audio/
+.venv-gpu-inpaint/
 dist/
 data/
 /models/

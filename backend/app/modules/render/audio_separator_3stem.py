@@ -17,7 +17,7 @@ import asyncio
 import contextlib
 import base64
 import json
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 import logging
 import os
@@ -36,6 +36,10 @@ logger = logging.getLogger(__name__)
 
 class AudioSep3Error(Exception):
     """Raised when the 3-stem GPU separation sidecar fails."""
+
+
+class AudioSep3Cancelled(AudioSep3Error):
+    """The caller asked to stop (render cancelled); the sidecar job was cancelled too."""
 
 
 @dataclass(frozen=True)
@@ -159,6 +163,77 @@ def _atomic_write_bytes(target: Path, payload: bytes) -> None:
     os.replace(tmp, target)
 
 
+def _raise_for_sidecar_status(resp: httpx.Response, *, ok: tuple[int, ...]) -> None:
+    if resp.status_code in ok:
+        return
+    if resp.status_code == 503:
+        with contextlib.suppress(ValueError, AttributeError):
+            detail = resp.json().get("detail")
+            if isinstance(detail, dict) and detail.get("code") == "ai_unavailable":
+                raise AudioSep3Error(f"3-stem AI unavailable: {detail.get('reason') or 'unknown'}")
+    raise AudioSep3Error(f"3-stem sidecar HTTP {resp.status_code}: {resp.text[:300]}")
+
+
+async def _poll_job(
+    client: httpx.AsyncClient,
+    url: str,
+    job_id: str,
+    headers: dict[str, str],
+    stall_sec: float,
+    poll_interval_sec: float,
+    progress_cb: Callable[[int], None] | None,
+    should_stop: Callable[[], Awaitable[bool]] | None = None,
+) -> dict:
+    """Poll a sidecar job until it finishes; cancel it when it stalls, when `should_stop()` turns
+    true, or when this task is cancelled.
+
+    Progress is any change of state, phase or finished chunks. Time spent queued behind another
+    sidecar job never counts as a stall.
+    """
+    job_url = f"{url}/jobs/{job_id}"
+
+    async def _cancel() -> None:
+        with contextlib.suppress(Exception):
+            await client.delete(job_url, headers=headers)
+
+    loop = asyncio.get_running_loop()
+    last_marker: tuple | None = None
+    last_change = loop.time()
+    try:
+        while True:
+            await asyncio.sleep(poll_interval_sec)
+            try:
+                resp = await client.get(job_url, headers=headers)
+            except httpx.HTTPError as exc:
+                logger.debug("3-stem job poll failed (%s): %s", job_id, exc)
+                resp = None
+            if resp is not None:
+                if resp.status_code == 404:
+                    raise AudioSep3Error("3-stem sidecar lost the job (sidecar restarted?)")
+                if resp.status_code == 200:
+                    job = resp.json()
+                    state = job.get("state")
+                    if state == "done":
+                        return job.get("result") or {}
+                    if state in ("failed", "cancelled"):
+                        raise AudioSep3Error(f"3-stem job {state}: {job.get('error') or ''}".strip())
+                    marker = (state, job.get("phase"), int(job.get("chunksDone") or 0))
+                    if marker != last_marker or state == "queued":
+                        last_marker = marker
+                        last_change = loop.time()
+                        if progress_cb:
+                            progress_cb(5 + int(job.get("progress") or 0) * 85 // 100)
+            if should_stop is not None and await should_stop():
+                await _cancel()
+                raise AudioSep3Cancelled("render cancelled; 3-stem job cancelled")
+            if loop.time() - last_change > stall_sec:
+                await _cancel()
+                raise AudioSep3Error(f"3-stem sidecar made no progress for {int(stall_sec)} s")
+    except asyncio.CancelledError:
+        await _cancel()
+        raise
+
+
 async def separate_3stem(
     video_path: Path,
     file_name: str,
@@ -169,9 +244,13 @@ async def separate_3stem(
     data_dir: Path | None = None,
     progress_cb: Callable[[int], None] | None = None,
     deep_clean: bool = False,
+    poll_interval_sec: float = 3.0,
+    should_stop: Callable[[], Awaitable[bool]] | None = None,
 ) -> ThreeStemPaths:
     """Separate a video's audio into cached music / SFX (+ dialogue) stems via the GPU sidecar.
 
+    A sidecar on this machine runs the separation as a background job that this function polls;
+    it gives up only when the job makes no progress for `AUDIO_SEP3_TIMEOUT_SECONDS`.
     A cache produced without deep clean is rebuilt when `deep_clean=True` is requested.
     """
     paths = resolve_3stem_paths(file_name, folder_name, data_dir=data_dir)
@@ -185,48 +264,49 @@ async def separate_3stem(
         raise AudioSep3Error("AUDIO_SEP3_API_URL is not configured")
 
     key = (api_key if api_key is not None else getattr(settings, "AUDIO_SEP3_API_KEY", "") or "").strip()
-    timeout_sec = max(60, int(getattr(settings, "AUDIO_SEP3_TIMEOUT_SECONDS", 900)))
+    stall_sec = float(getattr(settings, "AUDIO_SEP3_TIMEOUT_SECONDS", 900))
     headers = {"X-API-Key": key} if key else {}
     is_local = _is_local_sidecar_url(url)
 
     if progress_cb:
         progress_cb(5)
 
-    async def _invoke_sidecar() -> dict:
-        async with httpx.AsyncClient(timeout=timeout_sec) as client:
-            if is_local:
+    async def _invoke_remote() -> dict:
+        async with httpx.AsyncClient(timeout=max(60.0, stall_sec)) as client:
+            with video_path.open("rb") as fh:
                 resp = await client.post(
-                    f"{url}/separate-3stem",
-                    json={
-                        "videoPath": str(video_path.resolve()),
-                        "musicOutputPath": str(paths.music_path),
-                        "sfxOutputPath": str(paths.sfx_path),
-                        "dialogueOutputPath": str(paths.dialogue_path) if paths.dialogue_path else None,
-                        "deepClean": deep_clean,
-                    },
+                    f"{url}/separate-3stem/upload",
+                    files={"file": (video_path.name, fh, "application/octet-stream")},
+                    data={"deepClean": "true" if deep_clean else "false", "wantDialogue": "true"},
                     headers=headers,
                 )
-            else:
-                with video_path.open("rb") as fh:
-                    resp = await client.post(
-                        f"{url}/separate-3stem/upload",
-                        files={"file": (video_path.name, fh, "application/octet-stream")},
-                        data={"deepClean": "true" if deep_clean else "false", "wantDialogue": "true"},
-                        headers=headers,
-                    )
-            if resp.status_code != 200:
-                detail = resp.text[:300]
-                raise AudioSep3Error(f"3-stem sidecar HTTP {resp.status_code}: {detail}")
+            _raise_for_sidecar_status(resp, ok=(200,))
             return resp.json()
+
+    async def _invoke_local_job() -> dict:
+        job_body = {
+            "videoPath": str(video_path.resolve()),
+            "musicOutputPath": str(paths.music_path),
+            "sfxOutputPath": str(paths.sfx_path),
+            "dialogueOutputPath": str(paths.dialogue_path) if paths.dialogue_path else None,
+            "deepClean": deep_clean,
+        }
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(f"{url}/jobs", json=job_body, headers=headers)
+            _raise_for_sidecar_status(resp, ok=(200, 202))
+            job_id = str(resp.json()["jobId"])
+            return await _poll_job(
+                client, url, job_id, headers, stall_sec, poll_interval_sec, progress_cb, should_stop
+            )
 
     if is_local:
         async with resource_lanes.lanes.gpu_compute.hold(
             priority=resource_lanes.PRIORITY_TTS,
             label=f"sep3:{video_path.name}",
         ):
-            payload = await _invoke_sidecar()
+            payload = await _invoke_local_job()
     else:
-        payload = await _invoke_sidecar()
+        payload = await _invoke_remote()
 
     if progress_cb:
         progress_cb(90)
@@ -261,6 +341,7 @@ async def separate_3stem(
         "deepCleanRequested": deep_clean,
         "cleanup": cleanup,
         "dialogue": has_dialogue_stem(paths),
+        "chunks": payload.get("chunks"),
     }
     if paths.meta_path is not None:
         await asyncio.to_thread(

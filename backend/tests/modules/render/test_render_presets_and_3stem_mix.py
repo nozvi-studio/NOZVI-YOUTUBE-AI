@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
+import time
 
 import httpx
+import pytest
 
 from backend.app.core import config as config_module
 from backend.app.core.ffmpeg_bin import resolve_ffmpeg_bin
@@ -307,3 +310,178 @@ def test_blur_band_zero_green_chroma_corruption_on_nv12(tmp_path: Path):
         (band[:, :, 1].astype(int) - np.maximum(band[:, :, 0], band[:, :, 2]).astype(int)).max()
     )
     assert green_dominance < 25, f"Green chroma corruption detected: {green_dominance}"
+
+
+# ---------------------------------------------------------------------------
+# Local sidecar background jobs
+# ---------------------------------------------------------------------------
+
+LOCAL_SEP3_URL = "http://127.0.0.1:8882"
+
+
+def _local_job_setup(tmp_path: Path, monkeypatch, get_responses, *, post_response=None):
+    """Mock a local sidecar: POST /jobs records the body, GET /jobs/<id> replays `get_responses`."""
+    data_dir = tmp_path / "data"
+    (data_dir / "movie").mkdir(parents=True, exist_ok=True)
+    src_mp4 = data_dir / "movie" / "movie.mp4"
+    src_mp4.write_bytes(b"0" * 2048)
+    monkeypatch.setattr(config_module.settings, "MEDIA_DATA_DIR", str(data_dir))
+    monkeypatch.setattr(config_module.settings, "AUDIO_SEP3_API_URL", LOCAL_SEP3_URL)
+
+    calls: dict = {"post": None, "gets": 0, "deletes": []}
+    responses = list(get_responses)
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and request.url.path == "/jobs":
+            if post_response is not None:
+                return post_response
+            calls["post"] = json.loads(request.content)
+            return httpx.Response(202, json={"jobId": "job1"})
+        if request.method == "GET" and request.url.path == "/jobs/job1":
+            calls["gets"] += 1
+            item = responses.pop(0) if len(responses) > 1 else responses[0]
+            return item(calls) if callable(item) else item
+        if request.method == "DELETE" and request.url.path.startswith("/jobs/"):
+            calls["deletes"].append(request.url.path)
+            return httpx.Response(202, json={})
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(_handler)
+    orig_client = httpx.AsyncClient
+
+    def _mock_client(*args, **kwargs):
+        kwargs["transport"] = transport
+        return orig_client(*args, **kwargs)
+
+    return src_mp4, data_dir, calls, _mock_client
+
+
+def _running(done: int, total: int = 3) -> httpx.Response:
+    return httpx.Response(200, json={"jobId": "job1", "state": "running", "chunksDone": done, "chunksTotal": total,
+                                     "progress": done * 100 // total, "result": None, "error": None})
+
+
+def _done_writing_stems(calls: dict) -> httpx.Response:
+    body = calls["post"]
+    Path(body["musicOutputPath"]).write_bytes(b"M" * 4096)
+    Path(body["sfxOutputPath"]).write_bytes(b"S" * 4096)
+    result = {"ok": True, "engine": "roformer:x", "musicPath": body["musicOutputPath"], "sfxPath": body["sfxOutputPath"],
+              "dialoguePath": None, "cleanup": {"requested": False}, "chunks": 3}
+    return httpx.Response(200, json={"jobId": "job1", "state": "done", "chunksDone": 3, "chunksTotal": 3,
+                                     "progress": 100, "result": result, "error": None})
+
+
+def test_local_sidecar_job_reports_progress_and_writes_meta(tmp_path: Path, monkeypatch):
+    src, data_dir, calls, mock_client = _local_job_setup(
+        tmp_path, monkeypatch, [_running(1), _running(2), _done_writing_stems]
+    )
+    progress: list[int] = []
+
+    async def _run():
+        with patch.object(audio_separator_3stem.httpx, "AsyncClient", mock_client):
+            return await audio_separator_3stem.separate_3stem(
+                src, "movie.mp4", "movie", data_dir=data_dir, progress_cb=progress.append, poll_interval_sec=0.01
+            )
+
+    stems = asyncio.run(_run())
+    assert stems.music_path.read_bytes() == b"M" * 4096
+    assert progress == sorted(progress) and progress[-1] >= 90
+    assert json.loads(stems.meta_path.read_text(encoding="utf-8"))["chunks"] == 3
+
+
+def test_local_sidecar_stall_cancels_job(tmp_path: Path, monkeypatch):
+    src, data_dir, calls, mock_client = _local_job_setup(tmp_path, monkeypatch, [_running(1)])
+    monkeypatch.setattr(config_module.settings, "AUDIO_SEP3_TIMEOUT_SECONDS", 0.05)
+
+    async def _run():
+        with patch.object(audio_separator_3stem.httpx, "AsyncClient", mock_client):
+            await audio_separator_3stem.separate_3stem(src, "movie.mp4", "movie", data_dir=data_dir, poll_interval_sec=0.01)
+
+    with pytest.raises(audio_separator_3stem.AudioSep3Error, match="no progress"):
+        asyncio.run(_run())
+    assert calls["deletes"] == ["/jobs/job1"]
+
+
+def test_local_sidecar_restart_fails_fast(tmp_path: Path, monkeypatch):
+    src, data_dir, calls, mock_client = _local_job_setup(tmp_path, monkeypatch, [httpx.Response(404, json={})])
+
+    async def _run():
+        with patch.object(audio_separator_3stem.httpx, "AsyncClient", mock_client):
+            await audio_separator_3stem.separate_3stem(src, "movie.mp4", "movie", data_dir=data_dir, poll_interval_sec=0.01)
+
+    started = time.monotonic()
+    with pytest.raises(audio_separator_3stem.AudioSep3Error):
+        asyncio.run(_run())
+    assert time.monotonic() - started < 1.0
+
+
+def test_local_sidecar_ai_unavailable(tmp_path: Path, monkeypatch):
+    rejected = httpx.Response(503, json={"detail": {"code": "ai_unavailable", "reason": "torch has no CUDA"}})
+    src, data_dir, calls, mock_client = _local_job_setup(tmp_path, monkeypatch, [_running(1)], post_response=rejected)
+
+    async def _run():
+        with patch.object(audio_separator_3stem.httpx, "AsyncClient", mock_client):
+            await audio_separator_3stem.separate_3stem(src, "movie.mp4", "movie", data_dir=data_dir, poll_interval_sec=0.01)
+
+    with pytest.raises(audio_separator_3stem.AudioSep3Error, match="AI unavailable"):
+        asyncio.run(_run())
+
+
+def test_local_sidecar_stops_when_render_is_cancelled(tmp_path: Path, monkeypatch):
+    # Review fix: cancelling the render must cancel the sidecar job and free the GPU.
+    src, data_dir, calls, mock_client = _local_job_setup(tmp_path, monkeypatch, [_running(1)])
+    checks = {"n": 0}
+
+    async def should_stop() -> bool:
+        checks["n"] += 1
+        return checks["n"] >= 2
+
+    async def _run():
+        with patch.object(audio_separator_3stem.httpx, "AsyncClient", mock_client):
+            await audio_separator_3stem.separate_3stem(
+                src, "movie.mp4", "movie", data_dir=data_dir, poll_interval_sec=0.01, should_stop=should_stop
+            )
+
+    with pytest.raises(audio_separator_3stem.AudioSep3Cancelled):
+        asyncio.run(_run())
+    assert calls["deletes"] == ["/jobs/job1"]
+
+
+def _job(state: str, done: int = 0, phase: str = "") -> httpx.Response:
+    return httpx.Response(200, json={"jobId": "job1", "state": state, "phase": phase, "chunksDone": done,
+                                     "chunksTotal": 3, "progress": done * 100 // 3, "result": None, "error": None})
+
+
+def test_local_sidecar_queued_time_is_not_a_stall(tmp_path: Path, monkeypatch):
+    # Review fix: a job waiting behind another sidecar job must not be cancelled as stalled.
+    queued = [_job("queued")] * 30
+    src, data_dir, calls, mock_client = _local_job_setup(
+        tmp_path, monkeypatch, queued + [_job("running", 1), _done_writing_stems]
+    )
+    monkeypatch.setattr(config_module.settings, "AUDIO_SEP3_TIMEOUT_SECONDS", 0.1)
+
+    async def _run():
+        with patch.object(audio_separator_3stem.httpx, "AsyncClient", mock_client):
+            return await audio_separator_3stem.separate_3stem(
+                src, "movie.mp4", "movie", data_dir=data_dir, poll_interval_sec=0.01
+            )
+
+    stems = asyncio.run(_run())
+    assert stems.music_path.is_file() and calls["deletes"] == []
+
+
+def test_local_sidecar_phase_change_counts_as_progress(tmp_path: Path, monkeypatch):
+    # Review fix: model download / extraction before the first chunk must not look stalled.
+    phases = [_job("running", 0, "loading_model")] * 8 + [_job("running", 0, "extracting")] * 8 \
+        + [_job("running", 0, "chunk")] * 8 + [_job("running", 1, "chunk")]
+    src, data_dir, calls, mock_client = _local_job_setup(tmp_path, monkeypatch, phases + [_done_writing_stems])
+    monkeypatch.setattr(config_module.settings, "AUDIO_SEP3_TIMEOUT_SECONDS", 0.15)
+
+    async def _run():
+        with patch.object(audio_separator_3stem.httpx, "AsyncClient", mock_client):
+            return await audio_separator_3stem.separate_3stem(
+                src, "movie.mp4", "movie", data_dir=data_dir, poll_interval_sec=0.01
+            )
+
+    assert asyncio.run(_run()).music_path.is_file()
+    assert calls["deletes"] == []

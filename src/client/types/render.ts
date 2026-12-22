@@ -88,6 +88,7 @@ export interface RenderCapabilitiesResponse {
   sep3Configured: boolean;
   sep3Available: boolean;
   sep3Cuda: boolean;
+  sep3AiReady?: boolean;
   sep3DeepClean?: boolean;
   sep3DialogueStem?: boolean;
   supportsGpuInpaint?: boolean;
