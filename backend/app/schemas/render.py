@@ -217,6 +217,11 @@ class TaskRenderOverrides(BaseModel):
         validation_alias=AliasChoices("maskMode", "mask_mode"),
         serialization_alias="maskMode",
     )
+    separation_mode: SeparationMode | None = Field(
+        default=None,
+        validation_alias=AliasChoices("separationMode", "separation_mode"),
+        serialization_alias="separationMode",
+    )
 
     def to_storage(self) -> dict[str, str] | None:
         data = self.model_dump(by_alias=True, exclude_none=True)

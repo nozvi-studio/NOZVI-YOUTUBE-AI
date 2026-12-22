@@ -90,6 +90,20 @@ def test_task_overrides_win_over_job_config():
     assert req.task_overrides is not None and req.task_overrides.aspect_fit == "blur_bg"
 
 
+def test_task_override_separation_mode_wins_over_job_config():
+    merged = video_renderer.apply_task_render_overrides(
+        {"separationMode": "fast_2stem"}, {"separationMode": "cinematic_3stem"}
+    )
+    assert merged["separationMode"] == "cinematic_3stem"
+    assert video_renderer.normalize_task_render_overrides({"separationMode": "demucs"}) == {}
+    assert video_renderer.normalize_task_render_overrides({"separation_mode": "fast_2stem"}) == {
+        "separationMode": "fast_2stem"
+    }
+    assert TaskRenderOverrides(separation_mode="cinematic_3stem").to_storage() == {
+        "separationMode": "cinematic_3stem"
+    }
+
+
 def test_subtitle_band_sets_mask_geometry():
     base = render_config.normalize_subtitle_config(None)
     cfg = render_config.apply_subtitle_band(base, ocr_quality.Band(0.0, 77.0, 100.0, 10.0))
@@ -423,6 +437,11 @@ def test_task_overrides_endpoints_roundtrip():
     )
     assert saved.has_overrides and task.render_overrides == {"aspectPreset": "9:16", "aspectFit": "blur_bg"}
     assert saved.model_dump(by_alias=True, exclude_none=True)["overrides"] == {"aspectPreset": "9:16", "aspectFit": "blur_bg"}
+
+    sep = asyncio.run(
+        render_ep.put_task_render_overrides(task.id, TaskRenderOverrides(separation_mode="cinematic_3stem"), owner, db)
+    )
+    assert sep.has_overrides and task.render_overrides == {"separationMode": "cinematic_3stem"}
 
     cleared = asyncio.run(render_ep.put_task_render_overrides(task.id, TaskRenderOverrides(), owner, db))
     assert cleared.has_overrides is False and task.render_overrides is None

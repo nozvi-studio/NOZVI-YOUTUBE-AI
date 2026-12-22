@@ -94,6 +94,8 @@ interface RenderQueueConfigNoticesProps {
   subtitleConfig: RenderSubtitleConfig;
   inpaintWarning: string | undefined;
   sep3Warning: string | undefined;
+  /** True when any listed video overrides the separation to 3 lớp. */
+  anyTaskUses3Stem: boolean;
   overrideError: string;
   onDismissOverrideError: () => void;
   onOpenRenderSettings: () => void;
@@ -103,6 +105,7 @@ export function RenderQueueConfigNotices({
   subtitleConfig,
   inpaintWarning,
   sep3Warning,
+  anyTaskUses3Stem,
   overrideError,
   onDismissOverrideError,
   onOpenRenderSettings,
@@ -154,8 +157,9 @@ export function RenderQueueConfigNotices({
       )}
 
       {sep3Warning &&
-        (subtitleConfig.separationMode ?? "fast_2stem") ===
-          "cinematic_3stem" && (
+        ((subtitleConfig.separationMode ?? "fast_2stem") ===
+          "cinematic_3stem" ||
+          anyTaskUses3Stem) && (
           <div
             role="status"
             className="px-5 py-2 border-b border-amber-200 bg-amber-50 text-[11px] text-amber-900"

@@ -55,6 +55,7 @@ export interface TaskRenderOverrides {
   aspectPreset?: AspectPreset | null;
   aspectFit?: AspectFit | null;
   maskMode?: SubtitleMaskMode | null;
+  separationMode?: SeparationMode | null;
 }
 
 export interface TaskRenderOverridesResponse {

@@ -141,7 +141,7 @@ ORIGINAL_DIALOGUE_MAX_DB = 0.0
 
 # Per-video render overrides stored on DubTask.render_overrides (take priority over the
 # global/batch render config for both full render and the quick preview).
-TASK_RENDER_OVERRIDE_KEYS: tuple[str, ...] = ("aspectPreset", "aspectFit", "maskMode")
+TASK_RENDER_OVERRIDE_KEYS: tuple[str, ...] = ("aspectPreset", "aspectFit", "maskMode", "separationMode")
 
 
 def normalize_task_render_overrides(raw: dict | None) -> dict[str, str]:
@@ -157,6 +157,9 @@ def normalize_task_render_overrides(raw: dict | None) -> dict[str, str]:
     mask = src.get("maskMode", src.get("mask_mode"))
     if isinstance(mask, str) and mask.strip().lower() in ("blur", "box", "none", "inpaint"):
         out["maskMode"] = mask.strip().lower()
+    separation = src.get("separationMode", src.get("separation_mode"))
+    if isinstance(separation, str) and separation.strip().lower() in ("fast_2stem", "cinematic_3stem"):
+        out["separationMode"] = separation.strip().lower()
     return out
 
 

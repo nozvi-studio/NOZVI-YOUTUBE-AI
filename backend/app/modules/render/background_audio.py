@@ -126,7 +126,8 @@ def _wants_early_separation(task: DubTask | None) -> bool:
     if task is None or task.status == "cancelled":
         return False
     steps = {str(s).strip().lower() for s in (task.pipeline_steps or [])}
-    # An automatic render always uses 2 stems; 3 stems are only chosen on a manual render.
+    # Separate 2 stems early even when the video chooses 3 stems: the 2-stem track is the
+    # fallback when the 3-stem service is down or has no AI.
     return bool(steps & {"tts", "render"})
 
 

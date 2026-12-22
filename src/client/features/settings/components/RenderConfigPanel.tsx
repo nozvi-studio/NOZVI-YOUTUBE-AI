@@ -155,13 +155,15 @@ export function RenderConfigPanel({
                   </span>
                 )}
 
-                {is3Stem && (
+                {/* Always shown: a video can choose 3 lớp on its own in step 4, and this
+                    setting then applies to it even when Settings uses 2 lớp. */}
+                {(
                   <label
                     className="inline-flex items-center gap-1.5 text-secondary cursor-pointer select-none"
                     title={
                       capabilities?.sep3DeepClean === false
                         ? "Máy chủ tách 3 lớp chưa cài bộ lọc sạch sâu"
-                        : "Lọc sâu tiếng thoại sót và khử nhiễu nền"
+                        : "Lọc sâu tiếng thoại sót và khử nhiễu nền khi video tách 3 lớp"
                     }
                   >
                     <input
@@ -173,7 +175,7 @@ export function RenderConfigPanel({
                       }
                       className="w-3.5 h-3.5 rounded border-subtle accent-indigo-600"
                     />
-                    <span>Lọc sạch sâu</span>
+                    <span>Lọc sạch sâu (khi tách 3 lớp)</span>
                   </label>
                 )}
               </div>

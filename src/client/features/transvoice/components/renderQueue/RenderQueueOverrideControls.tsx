@@ -9,6 +9,11 @@ import {
   buildMaskModeOptions,
   maskOverrideFromSelect,
 } from "../../../../utils/renderMaskOptions.ts";
+import {
+  buildSeparationOptions,
+  separationOverrideFromSelect,
+} from "../../../../utils/renderSeparationOptions.ts";
+import { describeSep3Status } from "../../../../utils/sep3Status.ts";
 import type { DubTask } from "../../../../types/transvoice.ts";
 
 interface RenderQueueOverrideControlsProps {
@@ -59,6 +64,35 @@ export function RenderQueueOverrideControls({
         {buildMaskModeOptions(subtitleConfig.maskMode, {
           inpaintAvailable: Boolean(capabilities?.inpaintAvailable),
           current: taskOverrides?.maskMode ?? null,
+        }).map((option) => (
+          <option
+            key={option.value || "default"}
+            value={option.value}
+            disabled={option.disabled}
+          >
+            {option.label}
+          </option>
+        ))}
+      </select>
+
+      <select
+        aria-label={`Tách âm cho ${task.fileName}`}
+        title="Cách tách âm nền của video này khi render"
+        value={taskOverrides?.separationMode ?? ""}
+        disabled={isSavingOverride || hasAnyActive}
+        onChange={(e) => {
+          void saveTaskOverrides(task, {
+            ...(taskOverrides ?? {}),
+            separationMode: separationOverrideFromSelect(e.target.value),
+          });
+        }}
+        className="px-1.5 py-0.5 rounded border border-subtle bg-canvas text-[11px] text-primary disabled:opacity-50"
+      >
+        {buildSeparationOptions(subtitleConfig.separationMode ?? "fast_2stem", {
+          sep3Selectable: capabilities
+            ? describeSep3Status(capabilities).selectable
+            : false,
+          current: taskOverrides?.separationMode ?? null,
         }).map((option) => (
           <option
             key={option.value || "default"}
