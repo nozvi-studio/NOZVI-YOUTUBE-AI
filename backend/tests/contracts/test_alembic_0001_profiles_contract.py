@@ -47,13 +47,13 @@ def test_profile_orm_model_matches_contract_without_avatar_url():
         "full_name",
         "role",
         "asr_provider",
-        "hardware_mode",  # added by migration 0014_hardware_mode
         "is_active",
         "created_at",
         "updated_at",
     }
     assert column_names == expected_columns
     assert "avatar_url" not in column_names
+    assert "hardware_mode" not in column_names  # dropped by migration 0029_drop_dead_tables
     assert Profile.__table__.schema == "public"
 
 

@@ -21,15 +21,11 @@ class Profile(Base):
             "asr_provider IN ('faster_whisper', 'groq', 'hardsub_ocr', 'hybrid_ocr')",
             name="ck_profiles_asr_provider",
         ),
-        CheckConstraint("hardware_mode IN ('max', 'balanced', 'light')", name="ck_profiles_hardware_mode"),
         {"schema": "public"},
     )
 
     id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
     asr_provider: Mapped[str | None] = mapped_column(Text, nullable=True)
-    hardware_mode: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default=text("'balanced'")
-    )
     email: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     full_name: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     role: Mapped[str] = mapped_column(

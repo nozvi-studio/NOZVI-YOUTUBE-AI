@@ -123,7 +123,6 @@ def test_hardware_settings_api_get_and_put(tmp_path, monkeypatch) -> None:
         role="admin",
         is_active=True,
         asr_provider="faster_whisper",
-        hardware_mode="balanced",
     )
     commits = {"count": 0}
 
@@ -155,7 +154,6 @@ def test_hardware_settings_api_get_and_put(tmp_path, monkeypatch) -> None:
         assert updated["effectiveLimits"]["omnivoiceBatchSize"] >= 1
         assert machine_settings.load_hardware_mode() == "light"
         assert client.get("/api/v1/auth/me/hardware").json()["mode"] == "light"
-        assert fake_profile.hardware_mode == "balanced"
         assert commits["count"] == 0
 
         resp_bad = client.put("/api/v1/auth/me/hardware", json={"mode": "turbo"})
