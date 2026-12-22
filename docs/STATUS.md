@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-21**, nhánh `feat/hardware-modes-local` (tách từ `dev`).
+Cập nhật: **2026-12-22**, nhánh `feat/supabase-drop-dead-tables` (tách từ `feat/hardware-modes-local`).
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -39,11 +39,12 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 ## Việc cần chú ý
 
 **Trước khi triển khai**
-- Môi trường Postgres khác phải chạy migration tới `0028_remove_edge_tts_default`. Theo ghi chú ngày 2026-12-16, Supabase dùng chung đã ở bản này (chưa kiểm tra lại).
+- Supabase dùng chung đang ở `0028_remove_edge_tts_default`. Migration `0029_drop_dead_tables` xóa dữ liệu: chỉ chạy sau khi mọi máy đã cập nhật code và đã sao lưu (xem mục `feat/supabase-drop-dead-tables` trong CHANGELOG).
 - Model và đơn giá OpenAI, Gemini trong cấu hình là giá trị mặc định, cần đối chiếu bảng giá thật.
 - GitNexus dùng giấy phép PolyForm Noncommercial. **Xem lại trước khi thương mại hóa.** Đây chỉ là công cụ dev, không nằm trong sản phẩm.
 
 **Nợ kỹ thuật**
+- Supabase còn 5 bảng xử lý cũ (`dub_batches`, `dub_tasks`, `dub_task_chunks`, `narrations`, `render_jobs`) và code của chế độ `LOCAL_STATE_MODE=postgres`, không ai bật. Dọn ở bước 2 (nhánh riêng).
 - Nhiều tiến trình worker (`WORKER_PROCESSES` > 1): mỗi tiến trình tự đếm CPU/GPU, chưa có bộ điều phối chung. Tách nhạc nền sớm bị tắt ở chế độ này.
 - 2 ngoại lệ về tầng trong `.importlinter`: `core.security` dùng `models.profile`, `schemas.market` dùng `speakers.climax_voice`.
 - `pyflakes` báo vài import và biến thừa. Cảnh báo `pause_err`, `err` trong `srt_translator.py` là báo nhầm.

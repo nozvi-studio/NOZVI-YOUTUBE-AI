@@ -18,6 +18,17 @@ Mẫu:
 
 ---
 
+## feat/supabase-drop-dead-tables
+- **Trạng thái:** Chờ merge | **Từ:** feat/hardware-modes-local | **Ngày:** 2026-12-22
+- **Mục tiêu:** dọn bảng và cột trên Supabase không còn code nào dùng (bước 1 của việc dọn Supabase).
+- **Đã xong:**
+  - Migration `0029_drop_dead_tables`: xóa `transvoice_videos` (18 dòng), `transvoice_upload_sessions` (trống), cột `transvoice_event_logs.video_id` (44 dòng có giá trị, dòng log giữ nguyên) và cột `profiles.hardware_mode`. Mọi lệnh xóa có `IF EXISTS`; quay lui chỉ dựng lại cấu trúc rỗng.
+  - Model `Profile` bỏ `hardware_mode`.
+  - `.gitignore` thêm `backups/` cho file sao lưu.
+- **Còn lại:** chưa chạy migration trên Supabase. Thứ tự: merge `feat/hardware-modes-local` rồi nhánh này; mọi máy kéo dev và khởi động lại (máy chạy code cũ sẽ lỗi khi đọc hồ sơ); sao lưu ra `backups/2026-12-22-supabase-dead-tables.json`; người dùng đồng ý rồi mới `alembic upgrade head`. Bước 2 (nhánh riêng): bỏ chế độ `LOCAL_STATE_MODE=postgres` và 5 bảng xử lý cũ trên Supabase.
+- **Phạm vi:** mới `alembic/versions/0029_drop_dead_tables.py` và test của nó; sửa `models/profile.py`, 2 file test, `.gitignore`. Có migration (xóa dữ liệu trên Supabase).
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. Test migration sinh SQL ở chế độ offline, không kết nối Supabase. `contracts`, `test_hardware_policy.py`, `modules/auth`: 28 đạt. `alembic heads` chỉ có `0029_drop_dead_tables`. Review độc lập: không lỗi nghiêm trọng; đã sửa 2 điểm quan trọng (quay lui dựng lại bảng có bật RLS, chặn quyền `anon`/`authenticated`, đủ mặc định và ràng buộc như bản gốc; `lock_timeout` 5 giây để không làm kẹt đăng nhập khi khóa `profiles`). Điểm quan trọng thứ ba là thứ tự triển khai (mọi máy cập nhật trước), giữ bằng bước kiểm tra lúc triển khai. Để sau: test "một đầu migration" nên dùng `ScriptDirectory`, so khớp câu lệnh đầy đủ thay vì chuỗi con.
+
 ## feat/hardware-modes-local
 - **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2026-12-21
 - **Mục tiêu:** chế độ Tối đa dùng hết CPU và card đồ họa, Cân bằng chừa một phần cả hai cho việc khác, Nhẹ dùng vừa đủ; chế độ lưu trên từng máy.
