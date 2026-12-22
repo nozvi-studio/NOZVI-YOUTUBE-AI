@@ -61,6 +61,8 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
+| Chế độ phần cứng lưu trên từng máy (`data/.nozvi_machine.json`), không lưu trên cloud | Hai máy chung tài khoản cần chế độ khác nhau. Không xóa cột `profiles.hardware_mode` để khỏi migration trên DB dùng chung | `feat/hardware-modes-local` |
+| Chế độ giới hạn card đồ họa bằng cách cho làn GPU nghỉ theo tỷ lệ thời gian vừa dùng (0 / 0,25 / 1,0) | Một chỗ chung cho OCR, Whisper, tạo giọng, tách âm. Lô lớn làm mỗi lượt dài nên ở Cân bằng ứng dụng khác có thể thấy giật rồi mượt xen kẽ; người dùng chọn giữ cỡ lô theo `.env` cho Tối đa và Cân bằng, Nhẹ tối đa 6 | `feat/hardware-modes-local` |
 | Setup tải sẵn model OmniVoice vào `models/omnivoice`, ghim phiên bản `3fc979d` và kiểm SHA-256 | Máy mới không có model, server dừng ngay khi mở app. Tải khi dùng lần đầu thì dễ lỗi mạng và có thể nhận bản khác bản đã thử | `fix/setup-model-download` |
 | `OMNIVOICE_MODEL_ID` dạng đường dẫn cục bộ mà không có thì server báo lỗi rõ, không coi là tên kho | Trước đây chuỗi `./models/omnivoice` bị gửi lên HuggingFace như tên kho, báo lỗi không liên quan | `fix/setup-model-download` |
 | Giữ `onnxruntime-gpu==1.26.0` | Từ 1.28 cần CUDA 13 | `refactor-modular` |

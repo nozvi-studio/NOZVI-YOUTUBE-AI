@@ -18,6 +18,20 @@ Mẫu:
 
 ---
 
+## feat/hardware-modes-local
+- **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2026-12-21
+- **Mục tiêu:** chế độ Tối đa dùng hết CPU và card đồ họa, Cân bằng chừa một phần cả hai cho việc khác, Nhẹ dùng vừa đủ; chế độ lưu trên từng máy.
+- **Đã xong:**
+  - `hardware_policy`: thêm `gpu_rest_ratio` (0 / 0,25 / 1,0), `omnivoice_batch_size` (`OMNIVOICE_BATCH_SIZE`, Nhẹ tối đa 6), `gpu_batches_in_flight` (3 / 1 / 1).
+  - `resource_lanes`: làn GPU nghỉ `t` × tỷ lệ sau mỗi lượt (tối đa 30 giây) và tại mỗi điểm dừng của lượt dài (OCR và tách âm nền gọi mỗi 60 giây), kể cả khi không ai chờ; hủy thì thoát ngay; lỗi thì không nghỉ.
+  - Ghi file chế độ thử lại khi Windows đang giữ file.
+  - `machine_settings.py`: lưu chế độ trong `data/.nozvi_machine.json`. API cài đặt phần cứng và worker dùng file này, thôi đọc và ghi `profiles.hardware_mode` (không migration).
+  - Tạo giọng lấy cỡ lô và số lô chờ theo chế độ.
+  - Trang Cài đặt: ghi "Chỉ áp dụng cho máy này", hiện thời gian card nghỉ và cỡ lô tạo giọng, cập nhật mô tả 3 chế độ.
+- **Còn lại:** máy đã chọn chế độ trên cloud sẽ về Cân bằng tới khi chọn lại. Whisper, tách âm 3 lớp và xóa chữ trên hình giữ card một mạch, chỉ nghỉ ở cuối (tối đa 30 giây), nên với các bước này card nghỉ ít hơn con số trên giao diện. Khoảng nghỉ cũng làm chính việc đó chờ trước bước kế tiếp. Chưa mở thử trang Cài đặt trên trình duyệt.
+- **Phạm vi:** mới `shared/machine_settings.py`; sửa `hardware_policy.py`, `resource_lanes.py`, `worker/runner.py`, `auth/router.py`, `narration_render.py`, `HardwareSettingsField.tsx`; test và snapshot OpenAPI (thêm `gpuRestPercent`, `omnivoiceBatchSize`, `gpuBatchesInFlight`). Không đổi DB.
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. Review độc lập: không treo, không giữ lượt mãi; đã sửa điểm quan trọng (lượt dài chỉ nghỉ một lần ở cuối) bằng nghỉ tại điểm dừng, và 2 điểm nhỏ (ghi file trên Windows, ngưỡng thời gian trong test). Chạy thật 40 câu KR (lô 16): Tối đa 5,7 giây, card bận 85%; Cân bằng 7,5 giây, 65%; Nhẹ 9,8 giây, 35%.
+
 ## feat/market-form-redesign
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-21
 - **Mục tiêu:** làm lại biểu mẫu và danh sách trang Thị trường.
