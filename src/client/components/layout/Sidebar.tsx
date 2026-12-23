@@ -25,12 +25,12 @@ export function Sidebar() {
       headingId: "sidebar-group-workspaces",
       items: [
         {
-          id: "research",
-          title: "Kênh & Script Velocity",
-        },
-        {
           id: "transvoice",
           title: "TransVoice Pipeline",
+        },
+        {
+          id: "research",
+          title: "Kênh & Script Velocity",
         },
       ],
     },
