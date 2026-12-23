@@ -740,3 +740,39 @@ def cancel_job(job_id: str, x_api_key: str | None = Header(default=None)) -> dic
     if not JOBS.cancel(job_id):
         raise HTTPException(status_code=404, detail="Job not found")
     return {"jobId": job_id, "cancelRequested": True}
+
+
+def prefetch_models(
+    *,
+    remover_factory: Callable[[Path, str, Path], object] = RoformerRemover,
+    panns: Callable[[], Path | None] = ensure_panns_files,
+    has_panns: Callable[[], bool] = _has_panns,
+) -> list[str]:
+    """Download (and load once) the models a 3-stem job needs; return error messages, empty when ready.
+
+    Uses the same MODEL_DIR / ROFORMER_MODEL as the running sidecar, so setup fills the cache it reads.
+    """
+    errors: list[str] = []
+    with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX, ignore_cleanup_errors=True) as tmp:
+        try:
+            remover_factory(Path(MODEL_DIR).resolve(), ROFORMER_MODEL, Path(tmp))
+        except Exception as exc:
+            errors.append(f"Khong tai duoc model RoFormer {ROFORMER_MODEL}: {exc.__class__.__name__}: {exc}"[:400])
+    if has_panns() and panns() is None:
+        errors.append("Khong tai duoc model PANNs (loc sach sau), xem log o tren.")
+    return errors
+
+
+if __name__ == "__main__":
+    import sys
+
+    if "--prefetch" not in sys.argv[1:]:
+        print("Chay sidecar bang: python -m uvicorn scripts.audio_sep3_server:app --port 8882")
+        print("Tai san model: python -m scripts.audio_sep3_server --prefetch")
+        raise SystemExit(2)
+    problems = prefetch_models()
+    for problem in problems:
+        print(f"[LOI] {problem}")
+    if not problems:
+        print(f"[OK] Model tach 3 lop da san sang: {Path(MODEL_DIR).resolve()}")
+    raise SystemExit(1 if problems else 0)

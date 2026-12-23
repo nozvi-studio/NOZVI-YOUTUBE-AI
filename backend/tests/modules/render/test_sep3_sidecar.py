@@ -282,3 +282,39 @@ def test_cleanup_removes_orphan_temp_dirs_but_not_live_ones(tmp_path):
         removed = srv.cleanup_orphan_temp_dirs(tmp_path)
     assert removed == 1
     assert not orphan.exists() and live.exists() and unrelated.exists()
+
+
+# --- Model prefetch used by setup/install.ps1 -Sep3 ------------------------------------------
+
+
+def test_prefetch_loads_roformer_and_panns(tmp_path):
+    seen = []
+    errors = srv.prefetch_models(
+        remover_factory=lambda d, name, out: seen.append((name, out.is_dir())),
+        panns=lambda: tmp_path / "ckpt",
+        has_panns=lambda: True,
+    )
+    assert errors == []
+    assert seen == [(srv.ROFORMER_MODEL, True)]
+
+
+def test_prefetch_reports_panns_failure():
+    errors = srv.prefetch_models(remover_factory=lambda *a: None, panns=lambda: None, has_panns=lambda: True)
+    assert len(errors) == 1
+    assert "PANNs" in errors[0]
+
+
+def test_prefetch_skips_panns_when_not_installed():
+    def never():
+        raise AssertionError("panns must not be fetched")
+
+    assert srv.prefetch_models(remover_factory=lambda *a: None, panns=never, has_panns=lambda: False) == []
+
+
+def test_prefetch_reports_roformer_failure():
+    def broken(*args):
+        raise RuntimeError("x")
+
+    errors = srv.prefetch_models(remover_factory=broken, panns=lambda: Path("ok"), has_panns=lambda: True)
+    assert len(errors) == 1
+    assert "RoFormer" in errors[0]
