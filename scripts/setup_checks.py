@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import importlib.metadata as metadata
 from pathlib import Path
+import re
 
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
@@ -81,6 +82,14 @@ def ensure_env_line(env_path: Path, key: str, value: str) -> bool:
     return True
 
 
+def env_line_active(env_path: Path, key: str) -> bool:
+    """Whether a line matches ^KEY=.+ , the rule setup/launch.ps1 uses to start the matching service."""
+    data = Path(env_path).read_bytes() if Path(env_path).exists() else b""
+    text = (data[len(BOM):] if data.startswith(BOM) else data).decode("utf-8", errors="replace")
+    pattern = re.compile("^" + re.escape(key) + "=.+")
+    return any(pattern.match(line.rstrip("\r")) for line in text.split("\n"))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -105,6 +114,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[OK] Da them {args.key} vao .env.")
     else:
         print(f"[OK] .env da co {args.key}.")
+    if not env_line_active(Path(args.env_path), args.key):
+        print(
+            f"[CANH BAO] Dong {args.key} trong .env co khoang trang o dau dong hoac khong co gia tri, "
+            f"start-nozvi.bat se khong bat dich vu nay. Sua thanh {args.key}={args.value}"
+        )
     return 0
 
 

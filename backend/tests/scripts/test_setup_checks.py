@@ -99,3 +99,24 @@ def test_cli_env_line(tmp_path, capsys):
     assert "[OK] Da them AUDIO_SEP3_API_URL vao .env." in capsys.readouterr().out
     assert sc.main(["env-line", str(env), KEY, URL]) == 0
     assert "[OK] .env da co AUDIO_SEP3_API_URL." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"  AUDIO_SEP3_API_URL=http://127.0.0.1:8882\n", b"AUDIO_SEP3_API_URL=\n"],
+)
+def test_cli_env_line_warns_when_launcher_would_ignore_line(tmp_path, capsys, content):
+    # setup/launch.ps1 starts the sidecar only for a line matching ^AUDIO_SEP3_API_URL=.+
+    env = tmp_path / ".env"
+    env.write_bytes(content)
+    assert sc.main(["env-line", str(env), KEY, URL]) == 0
+    out = capsys.readouterr().out
+    assert "[CANH BAO]" in out
+    assert env.read_bytes() == content
+
+
+def test_cli_env_line_no_warning_for_valid_line(tmp_path, capsys):
+    env = tmp_path / ".env"
+    env.write_bytes(b"\xef\xbb\xbfAUDIO_SEP3_API_URL=http://10.0.0.5:8882\r\n")
+    assert sc.main(["env-line", str(env), KEY, URL]) == 0
+    assert "[CANH BAO]" not in capsys.readouterr().out
