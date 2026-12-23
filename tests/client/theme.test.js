@@ -65,3 +65,26 @@ test("index.html applies the same dark default before the app loads", () => {
   assert.match(html, /nozvi\.theme/);
   assert.match(html, /classList\.add\("dark"\)/);
 });
+
+test("solid buttons with white text never hover to a shade the dark theme turns light", async () => {
+  // tailwind.config.js inverts 700-950 in dark mode (700 becomes 300), so white text would vanish.
+  const { readdirSync, statSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const root = new URL("../../src/client/", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  const offenders = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (/\.(tsx?|html)$/.test(name)) {
+        readFileSync(path, "utf8").split("\n").forEach((line, i) => {
+          if (/text-white/.test(line) && /hover:bg-(emerald|amber|red|rose|indigo|sky|blue|teal|violet)-(700|800|900|950)\b/.test(line)) {
+            offenders.push(`${path}:${i + 1}`);
+          }
+        });
+      }
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});

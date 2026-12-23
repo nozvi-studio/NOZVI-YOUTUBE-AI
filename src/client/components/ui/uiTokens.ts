@@ -7,7 +7,7 @@ export const BTN_BASE =
   "h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer";
 
 export const BTN_PRIMARY = `${BTN_BASE} bg-accent hover:bg-accent-hover text-white shadow-xs`;
-export const BTN_SUCCESS = `${BTN_BASE} bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs`;
+export const BTN_SUCCESS = `${BTN_BASE} bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs`;
 export const BTN_SUCCESS_SOFT = `${BTN_BASE} bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200`;
 export const BTN_ACCENT_SOFT = `${BTN_BASE} bg-selected hover:bg-indigo-100 text-accent border border-indigo-200`;
 export const BTN_SECONDARY = `${BTN_BASE} bg-canvas hover:bg-elevated text-primary border border-subtle`;

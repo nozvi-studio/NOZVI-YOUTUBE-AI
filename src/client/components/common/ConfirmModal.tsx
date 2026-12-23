@@ -72,7 +72,7 @@ export function ConfirmModal({
             onClick={onConfirm}
             className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold shadow-sm transition-colors focus:outline-none focus:ring-2 ${
               isDangerous
-                ? "bg-rose-600 hover:bg-rose-700 text-white focus:ring-rose-400"
+                ? "bg-rose-600 hover:bg-rose-500 text-white focus:ring-rose-400"
                 : "bg-accent hover:bg-accent-hover text-white focus:ring-accent"
             }`}
           >
