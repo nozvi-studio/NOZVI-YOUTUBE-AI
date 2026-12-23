@@ -415,7 +415,7 @@ export function VoiceSampleEditor({
                   className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                     slot.hasAudio
                       ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      : "bg-slate-100 text-slate-600 border-slate-200"
+                      : "bg-elevated text-secondary border-subtle"
                   }`}
                 >
                   {slot.hasAudio ? "Đã có giọng mẫu" : "Dùng giọng mặc định"}

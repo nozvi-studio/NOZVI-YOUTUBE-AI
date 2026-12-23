@@ -35,6 +35,46 @@
   --highlight-mark: #FEF08A;
 }
 
+/* Dark theme (default). Toggled by the "dark" class on <html>, see src/client/utils/theme.ts. */
+html.dark {
+  --bg-canvas: #0F1115;
+  --bg-surface: #171A21;
+  --bg-elevated: #1F232C;
+  --bg-selected: #262B4A;
+
+  --text-primary: #E5E7EB;
+  --text-secondary: #A1A8B3;
+  --text-muted: #7C8490;
+
+  --border-subtle: #2A2F3A;
+  --border-strong: #3A4050;
+  --border-focus: #818CF8;
+
+  --accent-primary: #6366F1;
+  --accent-hover: #818CF8;
+
+  --metric-velocity-bg: #052E24;
+  --metric-velocity-text: #6EE7B7;
+  --metric-velocity-border: #065F46;
+
+  --metric-engagement-bg: #3A2205;
+  --metric-engagement-text: #FCD34D;
+  --metric-engagement-border: #78350F;
+
+  --badge-ai-bg: #2E1065;
+  --badge-ai-text: #C4B5FD;
+  --badge-ai-border: #5B21B6;
+
+  --highlight-mark: #854D0E;
+}
+
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
+}
+
 @layer base {
   html {
     background-color: var(--bg-canvas);
