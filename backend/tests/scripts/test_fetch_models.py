@@ -72,3 +72,57 @@ def test_omnivoice_spec_is_pinned():
     assert spec.revision == "3fc979d1cd72492cd679c5ac2611e0d7ac047ba1"
     assert spec.local_dir == "models/omnivoice"
     assert spec.sha256["model.safetensors"] == "730839316de585f4c8298ec0e1712efc10fb19c6fa4e36eb741cb8d51ebcf6aa"
+
+
+# --- Faster-Whisper prefetch ---------------------------------------------------------------
+
+
+def _fake_whisper(calls: list, *, local_ok: bool):
+    def fake(model, cache_dir=None, local_files_only=False):
+        calls.append((model, cache_dir, local_files_only))
+        if local_files_only and not local_ok:
+            raise OSError("not cached")
+        return "/cache/m"
+
+    return fake
+
+
+def test_whisper_uses_local_copy_without_network():
+    calls: list = []
+    assert fm.fetch_whisper("large-v3-turbo", None, download=_fake_whisper(calls, local_ok=True)) == "/cache/m"
+    assert calls == [("large-v3-turbo", None, True)]
+
+
+def test_whisper_downloads_when_missing_and_creates_root(tmp_path):
+    root = tmp_path / "models" / "faster-whisper"
+    calls: list = []
+    assert fm.fetch_whisper("m", str(root), download=_fake_whisper(calls, local_ok=False)) == "/cache/m"
+    assert calls == [("m", str(root), True), ("m", str(root), False)]
+    assert root.is_dir()
+
+
+def test_whisper_empty_root_means_default_cache(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    calls: list = []
+    fm.fetch_whisper("m", None, download=_fake_whisper(calls, local_ok=False))
+    assert [c[1] for c in calls] == [None, None]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_cli_whisper_reports_failure(monkeypatch, capsys):
+    monkeypatch.setattr(fm, "whisper_target", lambda: ("m", None))
+
+    def boom(*args, **kwargs):
+        raise OSError("net")
+
+    monkeypatch.setattr(fm, "fetch_whisper", boom)
+    assert fm.main(["whisper"]) == 1
+    assert "[LOI]" in capsys.readouterr().out
+
+
+def test_cli_whisper_check_does_not_download(monkeypatch, capsys):
+    monkeypatch.setattr(fm, "whisper_target", lambda: ("m", None))
+    calls: list = []
+    monkeypatch.setattr(fm, "_whisper_download", _fake_whisper(calls, local_ok=False))
+    assert fm.main(["whisper", "--check"]) == 1
+    assert calls == [("m", None, True)]

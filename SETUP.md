@@ -42,13 +42,13 @@ Nếu Windows hiện cảnh báo "Windows protected your PC", bấm **More info*
 | Việc | Làm gì |
 | --- | --- |
 | Mở app | Bấm đúp `start-nozvi.bat`. Chỉ có một cửa sổ, các phần khác chạy ẩn, trình duyệt tự mở |
-| Vừa cập nhật mã nguồn mới | Bấm đúp lại `setup-nozvi.bat`. Phần đã cài sẽ được bỏ qua, chỉ cài phần thay đổi |
+| Vừa cập nhật mã nguồn mới | Bấm đúp lại `setup-nozvi.bat`. Phần đã cài sẽ được bỏ qua, chỉ cài phần thay đổi. Mỗi lần chạy, setup cũng so thư viện Python đã cài với danh sách cần có, thiếu thì tự cài bổ sung |
 | Tắt app | Nhấn Q trong cửa sổ "NOZVI Studio", hoặc đóng cửa sổ đó. Mọi phần chạy ẩn tắt theo |
 | Xem log khi có lỗi | Thư mục `logs`: mỗi phần một file (`backend.log`, `worker.log`, `frontend.log`...). Lần chạy trước nằm ở file `.prev.log` |
 
 Nếu một phần của app dừng giữa chừng, cửa sổ chính báo tên phần đó và in vài dòng cuối của log.
 
-Model giọng đọc OmniVoice được tải sẵn khi cài. Lần đầu xử lý video, app tải thêm các model còn lại (nhận dạng giọng nói, phân biệt người nói), nên bước đầu tiên sẽ chậm hơn các lần sau.
+Model giọng đọc OmniVoice và model nhận dạng giọng nói (Whisper, khoảng 1,6 GB) được tải sẵn khi cài. Model Whisper được tải sau khi đã có `.env`, vì `.env` quyết định tên model và chỗ lưu. Lần đầu xử lý video, app tải thêm các model nhỏ còn lại (phân biệt người nói, nhận giới tính, tách 2 lớp).
 
 ## Bước cài đặt làm những gì
 
@@ -63,8 +63,9 @@ Mọi thứ được cài **bên trong thư mục dự án**. Máy không bị c
 | FFmpeg | `tools\ffmpeg` | Lấy từ máy nếu đã có, nếu không thì tải về và kiểm tra mã SHA-256 |
 | Font phụ đề | `backend\assets\fonts` | Có kiểm tra mã SHA-256 |
 | Model giọng đọc OmniVoice | `models\omnivoice` | Chỉ máy có card NVIDIA. Đúng phiên bản đã thử, có kiểm tra mã SHA-256 |
+| Model nhận dạng giọng nói (Whisper) | Theo `FASTER_WHISPER_DOWNLOAD_ROOT` trong `.env`, để trống thì bộ nhớ đệm chung của máy | Chỉ tải khi chưa có |
 
-Bước cài đặt không đọc hay sửa `.env`, không đụng tới cơ sở dữ liệu, không chạy migration.
+Bước cài đặt không đụng tới cơ sở dữ liệu, không chạy migration. Nó chỉ sửa `.env` trong một trường hợp: chạy `-Sep3` mà `.env` chưa có dòng `AUDIO_SEP3_API_URL` thì thêm dòng đó vào cuối file. Các dòng khác giữ nguyên.
 
 ## Cài thêm: tách giọng, nhạc và tiếng động (3 lớp)
 
@@ -77,13 +78,8 @@ Phần này không có sẵn khi bấm đúp `setup-nozvi.bat`, vì nặng và c
    ```
 
 2. Chờ cài xong. Phần này nằm riêng trong thư mục `.venv-gpu-audio`, không ảnh hưởng `.venv`. Chạy lại lệnh trên thì phần đã cài được bỏ qua.
-3. Mở file `.env`, thêm một dòng:
 
-   ```
-   AUDIO_SEP3_API_URL=http://127.0.0.1:8882
-   ```
-
-Có dòng này, `start-nozvi.bat` tự bật phần tách 3 lớp cùng với app. Lần đầu tách, app tải thêm model AI nên sẽ chậm hơn các lần sau.
+Setup tải sẵn model tách giọng vào `models\audio-sep3` (khoảng 640 MB) và model lọc sạch sâu (khoảng 320 MB), rồi tự thêm dòng `AUDIO_SEP3_API_URL=http://127.0.0.1:8882` vào `.env` nếu chưa có. Có dòng này, `start-nozvi.bat` tự bật phần tách 3 lớp cùng với app. Nếu `.env` đã có dòng này với địa chỉ khác (ví dụ tách 3 lớp chạy ở máy khác), setup để nguyên.
 
 ## Khi gặp lỗi
 

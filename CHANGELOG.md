@@ -18,6 +18,17 @@ Mẫu:
 
 ---
 
+## feat/setup-self-check
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-23
+- **Mục tiêu:** chạy setup một lần là máy đủ thư viện, có sẵn model, tách 3 lớp được bật luôn.
+- **Đã xong:**
+  - Mỗi lần chạy, setup so thư viện trong `.venv` (và `.venv-gpu-audio`) với các file requirements (`scripts/setup_checks.py`, không cần mạng). Thiếu hoặc sai phiên bản thì cài lại bước Python của môi trường đó. Trước đây setup chỉ so dấu vân tay file cấu hình, nên máy cài tay thiếu `jieba` mà không ai biết.
+  - Sau khi có `.env`, setup tải sẵn model Whisper đúng tên và chỗ lưu backend dùng (`fetch_models.py whisper`). Có rồi thì không dùng mạng.
+  - Với `-Sep3`: tải sẵn RoFormer và PANNs (`audio_sep3_server --prefetch`), rồi thêm `AUDIO_SEP3_API_URL=http://127.0.0.1:8882` vào `.env` nếu chưa có dòng đó (dòng bị comment không tính, dòng đã có giữ nguyên).
+- **Còn lại:** chưa thử trên máy mới hoàn toàn. Chạy thật `install.ps1 -Sep3` trên máy dev (2026-12-23): lần 1 chạy lại mọi bước vì máy chưa có dấu vân tay setup, tải RoFormer 640 MB vào `models/audio-sep3`, exit 0. Lần 2 mất khoảng 5 giây, mọi phần bỏ qua, exit 0.
+- **Phạm vi:** mới `scripts/setup_checks.py`; sửa `scripts/fetch_models.py`, `scripts/audio_sep3_server.py` (thêm hàm và `__main__`, API sidecar không đổi), `setup/install.ps1`; test `test_setup_checks.py` (mới), `test_fetch_models.py`, `test_sep3_sidecar.py`; tài liệu `SETUP.md`, `docs/STATUS.md`. Không đổi backend, giao diện, DB.
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. `backend/tests/scripts` và `test_sep3_sidecar.py` 61 đạt. Review độc lập: không lỗi nghiêm trọng, 1 điểm quan trọng đã sửa (dòng `AUDIO_SEP3_API_URL` có khoảng trắng đầu dòng hoặc rỗng thì setup báo "đã có" nhưng launcher không bật: nay setup cảnh báo). Để sau: kiểm tra mạng và dung lượng trước khi tải model trên máy đã cài, bỏ qua Whisper khi dùng nhận dạng giọng nói trên cloud, kiểm tra gói phụ (`uvicorn[standard]`). Toàn bộ trước merge (2026-12-23): backend 542 đạt, `lint-imports` đạt, frontend 70 đạt, build đạt, E2E 9 đạt. `install.ps1` qua bộ phân tích cú pháp PowerShell 5.1. Hàm kiểm tra thư viện chạy riêng trong PowerShell 5.1: đủ thì `True`, thiếu thì `False`. Kiểm tra thật trên máy này: `.venv` và `.venv-gpu-audio` đủ thư viện, Whisper `--check` thấy model có sẵn.
+
 ## feat/per-video-separation
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-22
 - **Mục tiêu:** chọn tách âm 2 lớp hay 3 lớp riêng cho từng video, thay vì một lựa chọn chung cho mọi video.

@@ -4,6 +4,8 @@ Usage:
     python scripts/fetch_models.py omnivoice            # download only if missing or corrupted
     python scripts/fetch_models.py omnivoice --check    # verify only, exit 1 if not complete
     python scripts/fetch_models.py omnivoice --root D:/tmp/x   # use another root folder
+    python scripts/fetch_models.py whisper              # Faster-Whisper model named in .env, into its cache
+    python scripts/fetch_models.py whisper --check      # verify only (local cache), exit 1 if missing
 
 Called by setup/install.ps1 on machines with an NVIDIA GPU. Exit code 0: model ready, 1: failed.
 """
@@ -82,12 +84,62 @@ def fetch_model(name: str, repo_root: Path, *, download: Callable[..., object] =
         raise ModelFetchError(f"Model {name} tai ve khong khop ma kiem tra: {', '.join(bad)}")
 
 
+WHISPER = "whisper"
+
+
+def whisper_target() -> tuple[str, str | None]:
+    """Model name and download root the backend will use (FASTER_WHISPER_MODEL / _DOWNLOAD_ROOT in .env)."""
+    if str(ROOT_DIR) not in sys.path:
+        sys.path.insert(0, str(ROOT_DIR))
+    from backend.app.core.config import settings
+
+    return settings.FASTER_WHISPER_MODEL, (settings.FASTER_WHISPER_DOWNLOAD_ROOT.strip() or None)
+
+
+def _whisper_download(model: str, cache_dir: str | None = None, local_files_only: bool = False) -> str:
+    # Same call WhisperModel makes, so the prefetched copy lands in the cache the backend reads.
+    from faster_whisper.utils import download_model
+
+    return download_model(model, cache_dir=cache_dir, local_files_only=local_files_only)
+
+
+def fetch_whisper(
+    model: str, download_root: str | None, *, download: Callable[..., str] | None = None
+) -> str:
+    """Return the local model path; download only when the cache has no copy."""
+    download = download or _whisper_download
+    try:
+        return download(model, cache_dir=download_root, local_files_only=True)
+    except Exception:
+        pass
+    if download_root:
+        Path(download_root).mkdir(parents=True, exist_ok=True)
+    return download(model, cache_dir=download_root)
+
+
+def _main_whisper(check: bool) -> int:
+    try:
+        model, root = whisper_target()
+        if check:
+            path = _whisper_download(model, cache_dir=root, local_files_only=True)
+        else:
+            path = fetch_whisper(model, root)
+    except Exception as exc:
+        what = "chua co trong may" if check else "khong tai duoc"
+        print(f"[LOI] Model Whisper {what}: {exc.__class__.__name__}: {exc}")
+        return 1
+    print(f"[OK] Model Whisper {model} da san sang: {path}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("name", choices=sorted(MODELS))
+    parser.add_argument("name", choices=sorted([*MODELS, WHISPER]))
     parser.add_argument("--check", action="store_true", help="verify only, do not download")
     parser.add_argument("--root", default=str(ROOT_DIR), help="folder that contains models/")
     args = parser.parse_args(argv)
+    if args.name == WHISPER:
+        return _main_whisper(args.check)
     root = Path(args.root)
     spec = MODELS[args.name]
     if args.check:
