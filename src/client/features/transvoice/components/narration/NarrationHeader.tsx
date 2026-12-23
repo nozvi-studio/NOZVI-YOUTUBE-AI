@@ -284,7 +284,7 @@ export function NarrationHeader({
                     type="button"
                     disabled={loadingAudioKey === "final"}
                     onClick={() => void listen(undefined, "final")}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors disabled:opacity-50"
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors disabled:opacity-50"
                   >
                     {loadingAudioKey === "final"
                       ? "Đang tải MP3..."

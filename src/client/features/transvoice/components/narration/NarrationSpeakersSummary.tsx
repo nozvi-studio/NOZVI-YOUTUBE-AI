@@ -85,7 +85,7 @@ export function NarrationSpeakersSummary({
                 type="button"
                 disabled={isReanalyzingSpeakers}
                 onClick={() => void handleReanalyzeSpeakers()}
-                className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold cursor-pointer"
+                className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold cursor-pointer"
               >
                 Xác nhận
               </button>

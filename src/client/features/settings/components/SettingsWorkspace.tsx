@@ -18,6 +18,7 @@ import { requestAuthorizedJson } from "../../../services/httpClient.ts";
 import { listMarkets } from "../../../services/marketApi.ts";
 import { fetchRenderCapabilities } from "../../../services/renderApi.ts";
 import { describeSep3Status } from "../../../utils/sep3Status.ts";
+import { useTheme, type ThemeMode } from "../../../utils/theme.ts";
 import type { Market } from "../../../types/market.ts";
 import type {
   RenderCapabilitiesResponse,
@@ -77,7 +78,13 @@ function ChevronIcon({ open }: { open: boolean }) {
   );
 }
 
+const THEME_OPTIONS: Array<{ value: ThemeMode; label: string }> = [
+  { value: "dark", label: "Tối" },
+  { value: "light", label: "Sáng" },
+];
+
 export function SettingsWorkspace() {
+  const [themeMode, setThemeMode] = useTheme();
   const {
     session,
     profile,
@@ -552,6 +559,34 @@ export function SettingsWorkspace() {
           </button>
           {openSectionId === "preferences" && (
             <div className="px-5 py-4 bg-canvas/50 border-t border-subtle space-y-4">
+              <div className="space-y-1.5">
+                <span id="settings-theme-label" className="block text-xs font-semibold text-primary">
+                  Giao diện
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-labelledby="settings-theme-label"
+                  className="inline-flex rounded-xl border border-subtle bg-surface p-0.5"
+                >
+                  {THEME_OPTIONS.map((opt) => {
+                    const selected = themeMode === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => setThemeMode(opt.value)}
+                        className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-accent ${
+                          selected ? "bg-accent text-white" : "text-secondary hover:text-primary"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label

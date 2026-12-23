@@ -137,7 +137,7 @@ export function MarketList({
                       className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
                         market.isActive
                           ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                          : "bg-slate-100 text-slate-600 border border-slate-200"
+                          : "bg-elevated text-secondary border border-subtle"
                       }`}
                     >
                       {market.isActive ? "Đang dùng" : "Tạm tắt"}

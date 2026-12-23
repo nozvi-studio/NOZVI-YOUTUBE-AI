@@ -20,7 +20,7 @@ const STEP_TO_PATH: Record<PipelineStepId, string> = {
 };
 
 const PATH_TO_ROUTE: Record<string, ParsedAppRoute> = {
-  "/": { workspace: "research", pipelineStep: 1 },
+  "/": { workspace: "transvoice", pipelineStep: 1 },
   "/research": { workspace: "research", pipelineStep: 1 },
   "/srt": { workspace: "transvoice", pipelineStep: 1 },
   "/translate": { workspace: "transvoice", pipelineStep: 2 },

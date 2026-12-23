@@ -122,7 +122,7 @@ const LEVEL_TABS: Array<{ id: "all" | TransvoiceLogLevel; label: string }> = [
 const LEVEL_BADGE: Record<TransvoiceLogLevel, { label: string; cls: string }> = {
   info: {
     label: "Thông tin",
-    cls: "bg-slate-100 text-slate-700 border-slate-200",
+    cls: "bg-elevated text-secondary border-subtle",
   },
   success: {
     label: "Thành công",

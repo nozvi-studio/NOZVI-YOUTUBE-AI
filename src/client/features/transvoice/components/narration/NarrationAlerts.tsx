@@ -135,7 +135,7 @@ export function NarrationAlerts({
               <a
                 href={sound.url}
                 download={`${task.fileName.replace(/\.[^/.]+$/, "")}-${selectedMarket?.code || "tts"}.mp3`}
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors"
               >
                 Tải bản đọc MP3
               </a>

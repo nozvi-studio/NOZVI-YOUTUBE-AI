@@ -3,7 +3,11 @@ import test from "node:test";
 import { buildRoutePath, parseAppRoute } from "../../src/client/utils/router.ts";
 
 test("parseAppRoute maps clean URL paths to workspace and pipeline step", () => {
-  assert.deepEqual(parseAppRoute("/"), { workspace: "research", pipelineStep: 1 });
+  assert.deepEqual(parseAppRoute("/"), { workspace: "transvoice", pipelineStep: 1 });
+  assert.deepEqual(parseAppRoute("/", "?workspace=research"), {
+    workspace: "research",
+    pipelineStep: 1,
+  });
   assert.deepEqual(parseAppRoute("/research"), {
     workspace: "research",
     pipelineStep: 1,

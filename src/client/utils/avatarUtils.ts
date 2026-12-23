@@ -30,9 +30,9 @@ export const AVATAR_COLOR_PALETTE: readonly AvatarColorToken[] = [
   },
   {
     id: "slate",
-    bg: "bg-slate-200",
-    text: "text-slate-800",
-    border: "border-slate-300",
+    bg: "bg-elevated",
+    text: "text-primary",
+    border: "border-strong",
   },
   {
     id: "rose",

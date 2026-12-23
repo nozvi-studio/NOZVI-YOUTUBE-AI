@@ -168,6 +168,6 @@ export function getReviewStateBadge(state: Review["state"]) {
   }
   return {
     label: "Chưa tạo bản đọc",
-    cls: "bg-slate-100 text-slate-600 border-slate-200",
+    cls: "bg-elevated text-secondary border-subtle",
   };
 }
