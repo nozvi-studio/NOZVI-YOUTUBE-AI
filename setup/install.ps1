@@ -12,11 +12,15 @@
     3. Frontend packages: npm ci from package-lock.json.
     4. FFmpeg: scripts\setup_ffmpeg.py into tools\ffmpeg.
     5. Checks that .env exists (it holds secrets and is never in git).
+    6. With .env present: downloads the Faster-Whisper model named in .env (skipped when cached).
+    Every run also checks the installed Python packages against the requirement files and
+    reinstalls the Python step when something is missing or has the wrong version.
     Exit code 0: ready to start. 2: everything installed but .env is missing. 1: failed.
 
     Optional -Sep3: also installs the 3-stem audio separator (music, dialogue, effects) into its own
     .venv-gpu-audio (PyTorch CUDA, several GB). Needs an NVIDIA GPU with a supported driver; without
-    one it is skipped with a warning. Enable it afterwards with AUDIO_SEP3_API_URL in .env.
+    one it is skipped with a warning. Once .env exists it also downloads the separation models and adds
+    AUDIO_SEP3_API_URL=http://127.0.0.1:8882 to .env when that line is missing.
 
     Compatible with Windows PowerShell 5.1 and PowerShell 7+.
 
@@ -56,6 +60,8 @@ $Downloads = Join-Path $RuntimeRoot "downloads"
 $StampPath = Join-Path $RuntimeRoot "setup-state.json"
 $VenvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
 $Sep3Python = Join-Path $RepoRoot ".venv-gpu-audio\Scripts\python.exe"
+$SetupChecks = Join-Path $RepoRoot "scripts\setup_checks.py"
+$Sep3ApiUrl = "http://127.0.0.1:8882"
 
 function Write-Step([string]$Message) { Write-Host ("[NOZVI] " + $Message) -ForegroundColor Cyan }
 function Write-Ok([string]$Message) { Write-Host ("[OK] " + $Message) -ForegroundColor Green }
@@ -159,6 +165,33 @@ if ($Sep3 -and -not $hasNvidia) {
     Write-Warn2 "Tach am 3 lop (-Sep3) can card NVIDIA va driver dat yeu cau, bo qua phan nay."
 }
 
+# Installed packages can go missing without any requirement file changing (manual installs, a
+# removed package): compare them with the requirement files every run, no network needed.
+function Test-Requirements([string]$Python, [string[]]$RelativeFiles) {
+    $files = @($RelativeFiles | ForEach-Object { Join-Path $RepoRoot $_ })
+    # Out-Host: without it the printed lines would become part of the return value.
+    & $Python $SetupChecks requirements @files | Out-Host
+    return ($LASTEXITCODE -eq 0)
+}
+if ($venvExists -and -not $needPython) {
+    $mainReqs = @("backend\requirements.txt", "requirements-ocr.txt")
+    if ($hasNvidia) { $mainReqs += @("backend\requirements-omnivoice.txt", "requirements-onnx-gpu.txt") }
+    if (-not (Test-Requirements $VenvPython $mainReqs)) {
+        Write-Warn2 "Thu vien Python thieu hoac sai phien ban, se cai bo sung."
+        $needPython = $true
+    }
+}
+if ($sep3Venv -and -not $needSep3) {
+    if (-not (Test-Requirements $Sep3Python @("requirements-sep3.txt"))) {
+        if ($wantSep3) {
+            Write-Warn2 "Tach am 3 lop thieu thu vien, se cai bo sung."
+            $needSep3 = $true
+        } else {
+            Write-Warn2 "Tach am 3 lop thieu thu vien. Chay lai setup voi -Sep3 de cai bo sung."
+        }
+    }
+}
+
 # Disk space.
 $requiredGb = 0
 if ($needPython -and -not $venvExists) { $requiredGb = if ($hasNvidia) { $MinFreeGbFresh } else { $MinFreeGbFreshCpu } }
@@ -182,6 +215,8 @@ if ($needPython) {
     $hosts.Add("https://www.nuget.org/api/v2/"); $hosts.Add("https://pypi.org/simple/"); $hosts.Add("https://files.pythonhosted.org/")
     if ($hasNvidia) { $hosts.Add($TorchIndexUrl + "/") }
 }
+# A fresh machine always downloads the Whisper model after .env is in place.
+if (-not $venvExists -and -not $hosts.Contains("https://huggingface.co/")) { $hosts.Add("https://huggingface.co/") }
 if ($needSep3) {
     foreach ($h in @("https://www.nuget.org/api/v2/", "https://pypi.org/simple/", "https://files.pythonhosted.org/", ($TorchIndexUrl + "/"))) {
         if (-not $hosts.Contains($h)) { $hosts.Add($h) }
@@ -265,7 +300,7 @@ $env:PATH = (Split-Path $npmCmd -Parent) + ";" + $env:PATH
 # 2. Python + backend packages ($pyKey is computed in the pre-install checks)
 # ---------------------------------------------------------------------------
 $bootstrap = Join-Path $PSScriptRoot "bootstrap.ps1"
-if ((Test-Path -LiteralPath $VenvPython) -and ($state["python"] -eq $pyKey)) {
+if (-not $needPython) {
     Write-Ok "Python va thu vien da cai, bo qua."
 } else {
     Write-Step "Cai Python va thu vien backend"
@@ -315,7 +350,7 @@ if ($wantSep3) {
         }
         $state["sep3"] = $sep3Key
         Save-State
-        Write-Ok "Da cai tach am 3 lop. Bat bang dong AUDIO_SEP3_API_URL=http://127.0.0.1:8882 trong .env."
+        Write-Ok "Da cai tach am 3 lop."
     }
 }
 
@@ -361,5 +396,23 @@ if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot ".env"))) {
     Write-Host "============================================================" -ForegroundColor Yellow
     exit 2
 }
-Write-Ok "Da co file .env. Cai dat hoan tat."
+Write-Ok "Da co file .env."
+
+# ---------------------------------------------------------------------------
+# 6. Models that depend on .env (download root and model name), then enable 3-stem
+# ---------------------------------------------------------------------------
+# Relative paths in .env are resolved from the repo root, as when the app runs.
+Push-Location $RepoRoot
+try {
+    Write-Step "Kiem tra model Whisper (tai neu chua co, khoang 1,6 GB)"
+    Invoke-Native $VenvPython @("scripts\fetch_models.py", "whisper") "Tai model Whisper"
+    if ($wantSep3 -and (Test-Path -LiteralPath $Sep3Python)) {
+        Write-Step "Kiem tra model tach 3 lop (tai neu chua co, khoang 1 GB)"
+        Invoke-Native $Sep3Python @("-m", "scripts.audio_sep3_server", "--prefetch") "Tai model tach 3 lop"
+        Invoke-Native $VenvPython @($SetupChecks, "env-line", (Join-Path $RepoRoot ".env"), "AUDIO_SEP3_API_URL", $Sep3ApiUrl) "Bat tach 3 lop trong .env"
+    }
+} finally {
+    Pop-Location
+}
+Write-Ok "Cai dat hoan tat."
 exit 0
