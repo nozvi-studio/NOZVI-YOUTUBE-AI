@@ -19,7 +19,7 @@ Mẫu:
 ---
 
 ## feat/dark-mode-transvoice-home
-- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-23
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-23
 - **Mục tiêu:** mở app vào thẳng TransVoice, giao diện mặc định tối, có nút chuyển Sáng/Tối.
 - **Đã xong:**
   - `/` mở bước 1 TransVoice, TransVoice đứng đầu thanh bên. Research vẫn ở `/research`.
@@ -30,7 +30,7 @@ Mẫu:
   - Sau review: nút màu chữ trắng khi rê chuột đổi sang nền 700 (ở chế độ tối thành 300, chữ gần như biến mất). Đổi thành nền 500 ở 5 chỗ, thêm test chặn lỗi này.
 - **Còn lại:** chưa xem với dữ liệu thật (chỉ dữ liệu giả của E2E), các hộp cảnh báo và bảng nhiều trạng thái có thể cần chỉnh màu. Để sau: chữ màu accent và `text-red-600` hơi mờ trên nền tối; nút Sáng/Tối hiện sai khi trình duyệt chặn lưu trữ; đường dẫn lạ vẫn mở Research; tab khác không tự đổi theo đến khi tải lại.
 - **Phạm vi:** `router.ts`, `Sidebar.tsx`, mới `utils/theme.ts`, `index.html`, `tailwind.config.js`, `styles/index.css`, `SettingsWorkspace.tsx`, `SystemLogsWorkspace.tsx`, `MarketList.tsx`, `VoiceSampleEditor.tsx`, `narrationModel.ts`, `avatarUtils.ts`; test `router.test.js`, mới `theme.test.js`. Không đổi backend.
-- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. `router` 3, `theme` 4, `authWorkflow` 2, `uiCopyGuardrail` + `userAvatar` 4, kiểm tra bảo mật và build 8 đạt. Build đạt. E2E 9 đạt (các kịch bản mở `/`). Chụp màn hình bằng Playwright với dữ liệu giả: 4 bước TransVoice, Research, Thị trường, Nhật ký, Cài đặt ở chế độ tối; chọn Sáng giữ sau khi tải lại.
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. `router` 3, `theme` 4, `authWorkflow` 2, `uiCopyGuardrail` + `userAvatar` 4, kiểm tra bảo mật và build 8 đạt. Build đạt. E2E 9 đạt (các kịch bản mở `/`). Chụp màn hình bằng Playwright với dữ liệu giả: 4 bước TransVoice, Research, Thị trường, Nhật ký, Cài đặt ở chế độ tối; chọn Sáng giữ sau khi tải lại. Toàn bộ trước merge (2026-12-23): backend 542 đạt, `lint-imports` đạt, frontend 75 đạt, build đạt, E2E 9 đạt.
 
 ## feat/setup-self-check
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-23
