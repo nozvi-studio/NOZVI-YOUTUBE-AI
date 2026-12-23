@@ -60,7 +60,7 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 - Tách 3 lớp giữ lượt GPU suốt quá trình (khoảng 40 giây cho mỗi phút video), giọng đọc phải chờ. Sidecar ở máy khác vẫn dùng đường tải lên cũ, chưa chia đoạn phía backend.
 - Lần đầu chạy, sidecar tải model RoFormer (610 MB) và, nếu bật làm sạch sâu, PANNs (320 MB). Mỗi giai đoạn được tính riêng, nhưng một lần tải lâu hơn `AUDIO_SEP3_TIMEOUT_SECONDS` (mặc định 900 giây) vẫn bị hủy và render dùng 2 lớp.
 - Hủy render thì việc tách 3 lớp dừng ở lần hỏi tiến độ kế tiếp, sidecar dừng trước đoạn kế tiếp (tối đa khoảng 3 phút).
-- Setup chỉ tải sẵn model OmniVoice. Faster-Whisper, phân biệt người nói và model tách 3 lớp vẫn tải khi dùng lần đầu.
+- Setup tải sẵn model OmniVoice, Faster-Whisper (sau khi có `.env`) và, khi chạy `-Sep3`, model tách 3 lớp (RoFormer, PANNs). Phân biệt người nói, nhận giới tính và tách 2 lớp vẫn tải khi dùng lần đầu. Mỗi lần chạy, setup so thư viện Python đã cài với các file requirements và tự cài bổ sung nếu thiếu. Chạy `-Sep3` thì setup tự thêm dòng `AUDIO_SEP3_API_URL` vào `.env` nếu chưa có.
 - Dòng phụ đề chỉ là chú thích (`(Cười)`, `[Nhạc]`, `ー`) không được đọc. Lời bài hát giữa hai dấu `♪` vẫn được đọc, chỉ bỏ ký hiệu nốt nhạc.
 - Giọng đọc trong video render trước 2026-12-21 bị rè do file giọng nén MP3 32 kbps. Nay nén 128 kbps. Video cũ phải tạo giọng lại rồi render lại, vì bộ nhớ đệm từng câu đã xóa sau khi tạo giọng xong.
 - OmniVoice đọc các dòng liền nhau của cùng nhân vật và cùng giọng (cách nhau tối đa 0,6 giây, cả câu tối đa 8 giây) như một câu. Trên TT142422 (KR), dòng cần đọc nhanh hơn 1,5 lần giảm từ 13% xuống 5,4%. Sửa một dòng thì tạo giọng lại cả câu gộp. Gemini TTS vẫn đọc từng dòng.
