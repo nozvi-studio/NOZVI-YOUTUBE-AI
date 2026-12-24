@@ -737,7 +737,7 @@ async def test_render_gemini_tts_mixes_audio_and_reports_progress(tmp_path, monk
 
     assert narration.output_path(task, market).read_bytes() == b"gemini-mp3"
     assert len(observed) == 1
-    assert observed[0][:4] == bytes([5, 0, 5, 0])
+    assert observed[0][2000:2004] == bytes([5, 0, 5, 0])  # past the fade at the start of the line
     assert progress_events[0] == (0, 2, "synthesizing")
     assert progress_events[-1] == (2, 2, "encoding")
 
@@ -1565,13 +1565,15 @@ def test_vectorized_mix_into_track_clips_int16_accurately():
     import numpy as np
 
     buf = io.BytesIO()
-    first = np.array([20000, -25000, 1000, 0], dtype="<i2").tobytes()
-    second = np.array([20000, -20000, -500, 1234], dtype="<i2").tobytes()
+    # The values under test sit past the edge fades.
+    pad = np.zeros(1000, dtype="<i2")
+    first = np.concatenate([pad, np.array([20000, -25000, 1000, 0], dtype="<i2"), pad]).tobytes()
+    second = np.concatenate([pad, np.array([20000, -20000, -500, 1234], dtype="<i2"), pad]).tobytes()
     narration_render._mix_into_track(buf, 0, first)
     narration_render._mix_into_track(buf, 0, second)
 
     result = np.frombuffer(buf.getvalue(), dtype="<i2")
-    assert result.tolist() == [32767, -32768, 500, 1234]
+    assert result[1000:1004].tolist() == [32767, -32768, 500, 1234]
 
 
 @pytest.mark.asyncio

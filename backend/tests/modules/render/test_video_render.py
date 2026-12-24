@@ -561,7 +561,7 @@ def test_vocal_separator_vectorized_istft_and_gpu_batching():
     interior = slice(vocal_separator.CHUNK_MARGIN, -vocal_separator.CHUNK_MARGIN)
     assert np.allclose(reconstructed[:, interior], chunk_a[:, interior], atol=1e-2)
 
-    # Dynamic batching calls run_spec once with batch=2
+    # Dynamic batching sends both chunks together, in two passes (signal and negated signal)
     batch_shapes = []
 
     class FakeBatchRunner:
@@ -573,7 +573,7 @@ def test_vocal_separator_vectorized_istft_and_gpu_batching():
 
     out_list = vocal_separator.separate_chunks_batch(FakeBatchRunner(), [chunk_a, chunk_b])
     assert len(out_list) == 2
-    assert batch_shapes == [(2, 4, vocal_separator.DIM_F, vocal_separator.DIM_T)]
+    assert batch_shapes == [(2, 4, vocal_separator.DIM_F, vocal_separator.DIM_T)] * 2
 
 
 @pytest.mark.asyncio

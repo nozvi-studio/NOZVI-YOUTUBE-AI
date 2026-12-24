@@ -51,9 +51,23 @@ logger = logging.getLogger(__name__)
 
 SLOT_MAX_SPILLOVER_MS = 1200
 NARRATION_MP3_BITRATE = "128k"
+# Lines are trimmed close to the voice; without these fades each cut is heard as a tick.
+LINE_FADE_IN_SAMPLES = 24 * 5
+LINE_FADE_OUT_SAMPLES = 24 * 20
+
+
+def _fade_line_edges(samples: bytes) -> bytes:
+    pcm = np.frombuffer(samples, dtype="<i2").astype(np.float32)
+    fade_in = min(LINE_FADE_IN_SAMPLES, pcm.size // 2)
+    fade_out = min(LINE_FADE_OUT_SAMPLES, pcm.size // 2)
+    if fade_in:
+        pcm[:fade_in] *= np.linspace(0.0, 1.0, fade_in, dtype=np.float32)
+        pcm[-fade_out:] *= np.linspace(1.0, 0.0, fade_out, dtype=np.float32)
+    return pcm.astype("<i2").tobytes()
 
 
 def _mix_into_track(audio, offset: int, samples: bytes) -> None:
+    samples = _fade_line_edges(samples)
     audio.seek(offset)
     existing = audio.read(len(samples))
     if existing:

@@ -72,6 +72,7 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 | Tách 3 lớp dùng môi trường riêng `.venv-gpu-audio`, ghim PyTorch 2.11 cu128 và torchvision 0.26 | Cài không ghim thì pip thay PyTorch GPU bằng bản CPU. Gộp vào môi trường chính dễ làm hỏng OmniVoice | `fix/sep3-long-video` |
 | Giữ `onnxruntime-gpu==1.26.0` | Từ 1.28 cần CUDA 13 | `refactor-modular` |
 | Kiểm tra CUDA bằng `cuda_ready()`, không dùng `get_available_providers()` | Hàm có sẵn báo có CUDA ngay cả khi thực tế chạy bằng CPU | `refactor-modular` |
+| Tách 2 lớp chạy model hai lần (tín hiệu thuận và đảo) rồi trừ nhau | MDX tự thêm một lớp rè nhỏ vào nhạc nền, ồn hơn cả video gốc ở lúc yên (người dùng nghe từng lớp xác nhận). Phần rè không đổi dấu theo tín hiệu nên tự triệt tiêu. Trên RTX 5060 Ti, video 2 giờ tách khoảng 8,4 phút thay vì 5,9 phút. RoFormer sạch hơn nữa nhưng mất hơn 1 giờ | `fix/audio-crackle` |
 | MDX chạy batch 1 | Cùng tốc độ, VRAM 2,8 GB thay vì 9,2 GB | `refactor-modular` |
 | Chia lượt GPU theo ưu tiên, OCR nhường sau mỗi 60 giây | Lượt 10 giây làm OCR chậm gấp đôi | `refactor-modular` |
 | Thứ tự khóa khi tách nhạc: `_gate`, lượt GPU, rồi khóa file | Lấy lượt GPU trước sẽ bị kẹt vĩnh viễn | `refactor-modular` |

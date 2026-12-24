@@ -58,7 +58,7 @@ COMPENSATE = 1.022
 CHUNK_SAMPLES = (DIM_T - 1) * HOP_LENGTH  # 261,120 samples (~5.92s at 44.1kHz)
 CHUNK_MARGIN = 11025  # 0.25s overlap trimmed from each side (cuts overlap waste from 20.3% -> 9.2%)
 CHUNK_STEP = CHUNK_SAMPLES - 2 * CHUNK_MARGIN  # 239,070 samples (~5.42s)
-BOUNDARY_XFADE_SAMPLES = 882  # 20ms linear crossfade between bypassed and separated chunks
+BOUNDARY_XFADE_SAMPLES = 882  # 20ms linear crossfade where two chunks meet
 SILENCE_RMS_THRESHOLD = 0.0018  # ~ -55 dBFS
 SRT_PAD_SEC = 0.40  # Safety margin around each SRT cue
 
@@ -397,15 +397,27 @@ def istft_mdx(spec_4ch: np.ndarray) -> np.ndarray:
     return out[:, _ISTFT_PAD : _ISTFT_PAD + CHUNK_SAMPLES]
 
 
+def _run_model(session: Any, spec_in: np.ndarray) -> np.ndarray:
+    if hasattr(session, "run_spec"):
+        return session.run_spec(spec_in)
+    input_name = session.get_inputs()[0].name
+    return session.run(None, {input_name: spec_in})[0]
+
+
+def _run_model_denoised(session: Any, spec_in: np.ndarray) -> np.ndarray:
+    """Run the model on the spectrum and on its negative, and keep only what follows the sign.
+
+    MDX-Net adds a faint hiss of its own that stays the same when the input is negated, so
+    subtracting the two passes removes it. This doubles the model time.
+    """
+    # The product is a new array: a runner may reuse its output buffer for the second pass.
+    positive = _run_model(session, spec_in) * 0.5
+    return positive - _run_model(session, -spec_in) * 0.5
+
+
 def separate_chunk(session: Any, stereo_chunk: np.ndarray) -> np.ndarray:
     """Run one CHUNK_SAMPLES stereo block through MDX-Net and return instrumental."""
-    spec_in = stft_mdx(stereo_chunk)
-    if hasattr(session, "run_spec"):
-        spec_out = session.run_spec(spec_in)
-    else:
-        input_name = session.get_inputs()[0].name
-        spec_out = session.run(None, {input_name: spec_in})[0]
-    inst = istft_mdx(spec_out)
+    inst = istft_mdx(_run_model_denoised(session, stft_mdx(stereo_chunk)))
     inst *= COMPENSATE
     np.clip(inst, -1.0, 1.0, out=inst)
     return inst
@@ -420,11 +432,7 @@ def separate_chunks_batch(session: Any, stereo_chunks: list[np.ndarray]) -> list
         return [separate_chunk(session, c) for c in stereo_chunks]
     try:
         batch_spec = np.concatenate([stft_mdx(c) for c in stereo_chunks], axis=0)
-        if hasattr(session, "run_spec"):
-            spec_out = session.run_spec(batch_spec)
-        else:
-            input_name = session.get_inputs()[0].name
-            spec_out = session.run(None, {input_name: batch_spec})[0]
+        spec_out = _run_model_denoised(session, batch_spec)
         results: list[np.ndarray] = []
         for idx in range(len(stereo_chunks)):
             inst = istft_mdx(spec_out[idx : idx + 1])
@@ -541,7 +549,8 @@ def _separate_video_audio_sync(
     processed_samples = 0
     last_reported_pct = -1
     eof = False
-    prev_was_separated: bool | None = None
+    # The previous chunk's own version of the samples right after its end.
+    prev_tail: np.ndarray | None = None
     skipped_chunks = 0
     total_chunks = 0
 
@@ -566,33 +575,29 @@ def _separate_video_audio_sync(
 
     try:
         max_batch = max(1, int(getattr(session, "max_batch_size", 1) or 1))
-        pending_batch: list[tuple[np.ndarray, np.ndarray, int, bool]] = []
+        pending_batch: list[tuple[np.ndarray, int, bool]] = []
 
         def _flush_pending_batch() -> None:
-            nonlocal prev_was_separated, processed_samples, last_reported_pct
+            nonlocal prev_tail, processed_samples, last_reported_pct
             if not pending_batch:
                 return
-            sep_indices = [idx for idx, item in enumerate(pending_batch) if item[3]]
+            sep_indices = [idx for idx, item in enumerate(pending_batch) if item[2]]
             sep_outputs: dict[int, np.ndarray] = {}
             if sep_indices:
                 sep_chunks = [pending_batch[idx][0] for idx in sep_indices]
                 for idx, inst_chunk in zip(sep_indices, separate_chunks_batch(session, sep_chunks)):
                     sep_outputs[idx] = inst_chunk
 
-            for idx, (_chunk, valid_orig, emit_count, needs_sep) in enumerate(pending_batch):
-                if needs_sep:
-                    valid = sep_outputs[idx][:, CHUNK_MARGIN : CHUNK_MARGIN + emit_count].copy()
-                else:
-                    valid = valid_orig.copy()
+            for idx, (chunk, emit_count, needs_sep) in enumerate(pending_batch):
+                rendered = sep_outputs[idx] if needs_sep else chunk
+                end = CHUNK_MARGIN + emit_count
+                valid = rendered[:, CHUNK_MARGIN:end].copy()
 
-                if prev_was_separated is not None and prev_was_separated != needs_sep and emit_count > 0:
-                    xf = min(BOUNDARY_XFADE_SAMPLES, emit_count)
+                if prev_tail is not None:
+                    xf = min(prev_tail.shape[1], emit_count)
                     fade = np.linspace(0.0, 1.0, xf, dtype=np.float32)[None, :]
-                    if needs_sep:
-                        valid[:, :xf] = valid_orig[:, :xf] * (1.0 - fade) + valid[:, :xf] * fade
-                    else:
-                        valid[:, :xf] = valid[:, :xf] * (0.5 + 0.5 * fade)
-                prev_was_separated = needs_sep
+                    valid[:, :xf] = prev_tail[:, :xf] * (1.0 - fade) + valid[:, :xf] * fade
+                prev_tail = rendered[:, end : end + BOUNDARY_XFADE_SAMPLES].copy()
 
                 interleaved = np.ascontiguousarray(valid.T, dtype="<f4")
                 enc_proc.stdin.write(interleaved.tobytes())
@@ -631,7 +636,7 @@ def _separate_video_audio_sync(
                 chunk = buf[:, :CHUNK_SAMPLES].copy()
                 emit_count = CHUNK_STEP
 
-            valid_orig = chunk[:, CHUNK_MARGIN : CHUNK_MARGIN + emit_count].copy()
+            valid_orig = chunk[:, CHUNK_MARGIN : CHUNK_MARGIN + emit_count]
             chunk_start_sec = scheduled_samples / SAMPLE_RATE
             chunk_end_sec = (scheduled_samples + emit_count) / SAMPLE_RATE
             scheduled_samples += emit_count
@@ -644,8 +649,8 @@ def _separate_video_audio_sync(
             if not needs_separation:
                 skipped_chunks += 1
 
-            pending_batch.append((chunk, valid_orig, emit_count, needs_separation))
-            speech_in_batch = sum(1 for item in pending_batch if item[3])
+            pending_batch.append((chunk, emit_count, needs_separation))
+            speech_in_batch = sum(1 for item in pending_batch if item[2])
             if speech_in_batch >= max_batch or len(pending_batch) >= max_batch * 2:
                 _flush_pending_batch()
 
