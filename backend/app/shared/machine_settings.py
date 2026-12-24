@@ -2,7 +2,7 @@
 
 The hardware mode belongs to the machine the worker runs on, not to the account: two
 machines on one account can run different modes. The API and the worker run on the same
-machine and read the same file.
+machine and read the same file. The same goes for how each market is read aloud.
 """
 
 from __future__ import annotations
@@ -10,7 +10,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +23,9 @@ logger = logging.getLogger(__name__)
 
 MACHINE_SETTINGS_FILENAME = ".nozvi_machine.json"
 _HARDWARE_MODE_KEY = "hardwareMode"
+_MARKETS_KEY = "markets"
+# Only the API process writes this file; the worker reads it.
+_write_lock = threading.Lock()
 
 
 def _settings_path(data_dir: Path | None) -> Path:
@@ -30,7 +35,7 @@ def _settings_path(data_dir: Path | None) -> Path:
 
 def _read(path: Path) -> dict[str, Any]:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(_with_retry(lambda: path.read_text(encoding="utf-8")))
     except FileNotFoundError:
         return {}
     except (OSError, ValueError) as err:
@@ -44,22 +49,81 @@ def load_hardware_mode(data_dir: Path | None = None) -> HardwareMode:
     return normalize_hardware_mode(_read(_settings_path(data_dir)).get(_HARDWARE_MODE_KEY))
 
 
-def save_hardware_mode(mode: str, data_dir: Path | None = None) -> HardwareMode:
-    """Store this machine's hardware mode (atomic replace) and return the normalized value."""
-    normalized = normalize_hardware_mode(mode)
-    path = _settings_path(data_dir)
-    data = _read(path)
-    data[_HARDWARE_MODE_KEY] = normalized
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+def _update(path: Path, change: Callable[[dict[str, Any]], None]) -> None:
+    """Apply `change` to the stored settings and replace the file atomically."""
+    with _write_lock:
+        data: dict[str, Any] = {}
+        try:
+            # Unlike `_read`, a file that is merely in use must raise: treating it as empty
+            # would overwrite everything saved before.
+            loaded = json.loads(_with_retry(lambda: path.read_text(encoding="utf-8")))
+            data = loaded if isinstance(loaded, dict) else {}
+        except FileNotFoundError:
+            pass
+        except ValueError as err:
+            logger.warning("event=machine_settings_unreadable path=%s error=%s", path, type(err).__name__)
+        change(data)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        _with_retry(lambda: os.replace(tmp, path))
+
+
+def _with_retry(action: Callable[[], Any]) -> Any:
     # On Windows the worker's 5 s read (or a virus scanner) can hold the file open for a moment.
     for attempt in range(5):
         try:
-            os.replace(tmp, path)
-            break
+            return action()
         except PermissionError:
             if attempt == 4:
                 raise
             time.sleep(0.05)
+
+
+def save_hardware_mode(mode: str, data_dir: Path | None = None) -> HardwareMode:
+    """Store this machine's hardware mode (atomic replace) and return the normalized value."""
+    normalized = normalize_hardware_mode(mode)
+    _update(_settings_path(data_dir), lambda data: data.__setitem__(_HARDWARE_MODE_KEY, normalized))
     return normalized
+
+
+def _market_key(code: str) -> str:
+    return (code or "").strip().upper()
+
+
+def _markets(data: dict[str, Any]) -> dict[str, Any]:
+    markets = data.get(_MARKETS_KEY)
+    return markets if isinstance(markets, dict) else {}
+
+
+def load_market_settings(code: str, data_dir: Path | None = None) -> dict[str, Any]:
+    """Reading settings changed on this machine for one market code; empty when none."""
+    saved = _markets(_read(_settings_path(data_dir))).get(_market_key(code))
+    return dict(saved) if isinstance(saved, dict) else {}
+
+
+def save_market_settings(code: str, changes: dict[str, Any], data_dir: Path | None = None) -> None:
+    """Merge `changes` into this machine's settings of one market code."""
+    key = _market_key(code)
+
+    def _change(data: dict[str, Any]) -> None:
+        markets = _markets(data)
+        saved = markets.get(key)
+        markets[key] = {**(saved if isinstance(saved, dict) else {}), **changes}
+        data[_MARKETS_KEY] = markets
+
+    _update(_settings_path(data_dir), _change)
+
+
+def rename_market_settings(old: str, new: str, data_dir: Path | None = None) -> None:
+    """Carry this machine's settings over when a market code is renamed."""
+    old_key, new_key = _market_key(old), _market_key(new)
+    if old_key == new_key or not load_market_settings(old, data_dir):
+        return
+
+    def _change(data: dict[str, Any]) -> None:
+        markets = _markets(data)
+        markets[new_key] = markets.pop(old_key)
+        data[_MARKETS_KEY] = markets
+
+    _update(_settings_path(data_dir), _change)
