@@ -131,10 +131,9 @@ async def attach_provider_config(db, task, market, draft: dict) -> None:
     elif provider == "gemini_tts":
         from backend.app.modules.markets import market_service
 
-        api_key = market_service.resolve_gemini_api_key(config)
-        if not api_key:
+        if not market_service.resolve_gemini_api_key():
             raise ReviewError(
-                "Chưa cấu hình API key Gemini. Hãy nhập API key trong mục Thị trường."
+                "Máy này chưa có khóa Gemini. Liên hệ quản trị viên để được cấp khóa."
             )
         raw_male = (market.tts_voice_male or "").strip()
         raw_female = (market.tts_voice_female or "").strip()

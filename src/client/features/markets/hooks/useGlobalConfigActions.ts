@@ -21,14 +21,6 @@ export function useGlobalConfigActions(
     setDraftTtsProvider,
     draftOmnivoiceUrl,
     setDraftOmnivoiceUrl,
-    draftOmnivoiceKey,
-    setDraftOmnivoiceKey,
-    draftGeminiKey,
-    setDraftGeminiKey,
-    draftOpenaiKey,
-    setDraftOpenaiKey,
-    clearOpenaiKey,
-    setClearOpenaiKey,
     draftProviderChain,
     setDraftProviderChain,
     draftGeminiModel,
@@ -81,17 +73,6 @@ export function useGlobalConfigActions(
       const updated = await updateMarketGlobalConfig(token, {
         ttsProvider: draftTtsProvider,
         omnivoiceApiUrl: draftOmnivoiceUrl.trim(),
-        ...(draftOmnivoiceKey.trim()
-          ? { omnivoiceApiKey: draftOmnivoiceKey.trim() }
-          : {}),
-        ...(draftGeminiKey.trim()
-          ? { geminiApiKey: draftGeminiKey.trim() }
-          : {}),
-        ...(clearOpenaiKey
-          ? { openaiApiKey: "" }
-          : draftOpenaiKey.trim()
-            ? { openaiApiKey: draftOpenaiKey.trim() }
-            : {}),
         translationProviderChain: draftProviderChain,
         geminiTtsModel: draftGeminiModel.trim(),
         translationPromptTemplate: draftPromptTemplate,
@@ -99,10 +80,6 @@ export function useGlobalConfigActions(
       setGlobalConfig(updated);
       setDraftTtsProvider(updated.ttsProvider);
       setDraftOmnivoiceUrl(updated.omnivoiceApiUrl || "");
-      setDraftOmnivoiceKey("");
-      setDraftGeminiKey("");
-      setDraftOpenaiKey("");
-      setClearOpenaiKey(false);
       setDraftProviderChain(
         updated.translationProviderChain &&
           updated.translationProviderChain.length > 0
@@ -140,12 +117,6 @@ export function useGlobalConfigActions(
       const result = await checkTtsHealth(token, {
         ttsProvider: draftTtsProvider,
         omnivoiceApiUrl: draftOmnivoiceUrl.trim(),
-        ...(draftOmnivoiceKey.trim()
-          ? { omnivoiceApiKey: draftOmnivoiceKey.trim() }
-          : {}),
-        ...(draftGeminiKey.trim()
-          ? { geminiApiKey: draftGeminiKey.trim() }
-          : {}),
         geminiTtsModel: draftGeminiModel.trim(),
       });
       setTtsHealth(result);

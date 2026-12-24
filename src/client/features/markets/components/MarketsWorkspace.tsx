@@ -29,14 +29,6 @@ export function MarketsWorkspace() {
     setDraftTtsProvider,
     draftOmnivoiceUrl,
     setDraftOmnivoiceUrl,
-    draftOmnivoiceKey,
-    setDraftOmnivoiceKey,
-    draftGeminiKey,
-    setDraftGeminiKey,
-    draftOpenaiKey,
-    setDraftOpenaiKey,
-    clearOpenaiKey,
-    setClearOpenaiKey,
     draftProviderChain,
     draftGeminiModel,
     setDraftGeminiModel,
@@ -209,14 +201,6 @@ export function MarketsWorkspace() {
         setDraftTtsProvider={setDraftTtsProvider}
         draftOmnivoiceUrl={draftOmnivoiceUrl}
         setDraftOmnivoiceUrl={setDraftOmnivoiceUrl}
-        draftOmnivoiceKey={draftOmnivoiceKey}
-        setDraftOmnivoiceKey={setDraftOmnivoiceKey}
-        draftGeminiKey={draftGeminiKey}
-        setDraftGeminiKey={setDraftGeminiKey}
-        draftOpenaiKey={draftOpenaiKey}
-        setDraftOpenaiKey={setDraftOpenaiKey}
-        clearOpenaiKey={clearOpenaiKey}
-        setClearOpenaiKey={setClearOpenaiKey}
         draftProviderChain={draftProviderChain}
         draftGeminiModel={draftGeminiModel}
         setDraftGeminiModel={setDraftGeminiModel}

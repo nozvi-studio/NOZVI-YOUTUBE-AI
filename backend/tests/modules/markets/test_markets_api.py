@@ -16,6 +16,8 @@ from backend.app.modules.translation.translation_prompt import (
     estimate_claude_cost_usd,
     render_market_translation_prompt,
 )
+from backend.app.modules.tts import tts_engines
+from backend.app.shared import token_crypto
 
 
 def _make_profile(email: str = "member@nozvi.test", role: str = "member") -> Profile:
@@ -467,3 +469,76 @@ def test_library_voice_is_stored_as_a_path_every_machine_has(market_api, monkeyp
     assert res.status_code == 200, res.text
     assert market_api.db.markets[0].tts_ref_audio_male == "catalog/omnivoice/ko/vxM1_d4.wav"
     assert market_api.db.markets[0].tts_ref_text_male
+
+
+_KEY_SETTINGS = ("OMNIVOICE_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY")
+_KEY_FLAGS = ("hasOmnivoiceApiKey", "hasGeminiApiKey", "hasOpenaiApiKey")
+
+
+def _config_with_cloud_keys() -> MarketGlobalConfig:
+    return MarketGlobalConfig(
+        id=1,
+        tts_provider="gemini_tts",
+        translation_prompt_template=DEFAULT_TRANSLATION_PROMPT_TEMPLATE,
+        omnivoice_api_key="old-cloud-key",
+        gemini_api_key_encrypted=token_crypto.encrypt_secret(
+            "old-cloud-key", "market_global_config:gemini_api_key", settings.TOKEN_ENCRYPTION_KEY
+        ),
+        openai_api_key_encrypted=token_crypto.encrypt_secret(
+            "old-cloud-key", "market_global_config:openai_api_key", settings.TOKEN_ENCRYPTION_KEY
+        ),
+    )
+
+
+def test_keys_stored_in_the_cloud_are_ignored(market_api, monkeypatch):
+    monkeypatch.setattr(settings, "TOKEN_ENCRYPTION_KEY", "a1" * 32)
+    market_api.db.add(_config_with_cloud_keys())
+    client = market_api(_make_profile())
+
+    for name in _KEY_SETTINGS:
+        monkeypatch.setattr(settings, name, "")
+    body = client.get("/api/v1/markets/config").json()
+    assert [body[flag] for flag in _KEY_FLAGS] == [False, False, False]
+
+    for name in _KEY_SETTINGS:
+        monkeypatch.setattr(settings, name, "machine-key")
+    body = client.get("/api/v1/markets/config").json()
+    assert [body[flag] for flag in _KEY_FLAGS] == [True, True, True]
+
+
+def test_saving_shared_config_never_stores_keys(market_api):
+    client = market_api(_make_profile())
+    res = client.patch(
+        "/api/v1/markets/config",
+        json={"omnivoiceApiKey": "x", "geminiApiKey": "y", "openaiApiKey": "z", "ttsProvider": "omnivoice"},
+    )
+    assert res.status_code == 200
+    row = market_api.db.configs[0]
+    stored = (row.omnivoice_api_key, row.gemini_api_key_encrypted, row.openai_api_key_encrypted)
+    assert not any(stored)
+
+
+def test_connection_checks_use_this_machines_keys(market_api, monkeypatch):
+    seen = []
+
+    async def _omnivoice(_url, api_key):
+        seen.append(api_key)
+        return {"ok": True}
+
+    async def _gemini(api_key, _model):
+        seen.append(api_key)
+        return {"ok": True}
+
+    monkeypatch.setattr(settings, "TOKEN_ENCRYPTION_KEY", "a1" * 32)
+    monkeypatch.setattr(settings, "OMNIVOICE_API_KEY", "machine-omnivoice")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "machine-gemini")
+    monkeypatch.setattr(tts_engines, "check_omnivoice_health", _omnivoice)
+    monkeypatch.setattr(tts_engines, "check_gemini_tts_health", _gemini)
+    market_api.db.add(_config_with_cloud_keys())
+    client = market_api(_make_profile())
+
+    typed = {"omnivoiceApiKey": "typed", "geminiApiKey": "typed"}
+    client.post("/api/v1/markets/config/omnivoice-health", json=typed)
+    client.post("/api/v1/markets/config/tts-health", json={**typed, "ttsProvider": "omnivoice"})
+    client.post("/api/v1/markets/config/tts-health", json={**typed, "ttsProvider": "gemini_tts"})
+    assert seen == ["machine-omnivoice", "machine-omnivoice", "machine-gemini"]

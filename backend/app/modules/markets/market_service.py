@@ -23,27 +23,22 @@ from backend.app.schemas.market import (
 from backend.app.modules.translation.translation_prompt import (
     DEFAULT_TRANSLATION_PROMPT_TEMPLATE,
 )
-from backend.app.shared import token_crypto
 from backend.app.modules.translation import translation_providers
 from backend.app.modules.tts import tts_engines
 
 
-GEMINI_API_KEY_AAD = "market_global_config:gemini_api_key"
-OPENAI_API_KEY_AAD = "market_global_config:openai_api_key"
-
-
-def resolve_openai_api_key(config: MarketGlobalConfig | None) -> str:
-    encrypted = (getattr(config, "openai_api_key_encrypted", "") or "").strip() if config else ""
-    if encrypted:
-        try:
-            return token_crypto.decrypt_secret(
-                encrypted,
-                OPENAI_API_KEY_AAD,
-                settings.TOKEN_ENCRYPTION_KEY,
-            )
-        except ValueError:
-            return settings.OPENAI_API_KEY
+# API keys come from this machine's environment only. The key columns that still exist on
+# MarketGlobalConfig are ignored.
+def resolve_openai_api_key() -> str:
     return settings.OPENAI_API_KEY
+
+
+def resolve_gemini_api_key() -> str:
+    return settings.GEMINI_API_KEY
+
+
+def resolve_omnivoice_api_key() -> str:
+    return settings.OMNIVOICE_API_KEY
 
 
 def resolve_translation_chain(config: MarketGlobalConfig | None) -> list[str]:
@@ -59,16 +54,16 @@ def resolve_translation_provider_configs(
 ) -> list["translation_providers.TranslationProviderConfig"]:
     return translation_providers.resolve_provider_configs(
         resolve_translation_chain(config),
-        openai_api_key=resolve_openai_api_key(config),
-        gemini_api_key=resolve_gemini_api_key(config),
+        openai_api_key=resolve_openai_api_key(),
+        gemini_api_key=resolve_gemini_api_key(),
     )
 
 
 def _describe_translation_providers(config: MarketGlobalConfig) -> list[dict[str, object]]:
     configs = translation_providers.resolve_provider_configs(
         translation_providers.SUPPORTED_TRANSLATION_PROVIDERS,
-        openai_api_key=resolve_openai_api_key(config),
-        gemini_api_key=resolve_gemini_api_key(config),
+        openai_api_key=resolve_openai_api_key(),
+        gemini_api_key=resolve_gemini_api_key(),
     )
     return [
         {
@@ -81,31 +76,12 @@ def _describe_translation_providers(config: MarketGlobalConfig) -> list[dict[str
     ]
 
 
-def resolve_gemini_api_key(config: MarketGlobalConfig | None) -> str:
-    encrypted = (getattr(config, "gemini_api_key_encrypted", "") or "").strip() if config else ""
-    if encrypted:
-        try:
-            return token_crypto.decrypt_secret(
-                encrypted,
-                GEMINI_API_KEY_AAD,
-                settings.TOKEN_ENCRYPTION_KEY,
-            )
-        except ValueError:
-            return settings.GEMINI_API_KEY
-    return settings.GEMINI_API_KEY
-
-
 def serialize_market(market: Market) -> MarketResponse:
     return MarketResponse.model_validate(market)
 
 
 def _serialize_global_config(config: MarketGlobalConfig) -> MarketGlobalConfigResponse:
     effective_url = (getattr(config, "omnivoice_api_url", "") or "").strip() or settings.OMNIVOICE_API_URL
-    has_key = bool((getattr(config, "omnivoice_api_key", "") or "").strip() or settings.OMNIVOICE_API_KEY)
-    has_gemini_key = bool(
-        (getattr(config, "gemini_api_key_encrypted", "") or "").strip()
-        or settings.GEMINI_API_KEY
-    )
     effective_gemini_model = (
         (getattr(config, "gemini_tts_model", "") or "").strip()
         or settings.GEMINI_TTS_MODEL
@@ -122,15 +98,11 @@ def _serialize_global_config(config: MarketGlobalConfig) -> MarketGlobalConfigRe
         (info for info in provider_infos if info["id"] == chain[0]),
         provider_infos[0],
     )
-    has_openai_key = bool(
-        (getattr(config, "openai_api_key_encrypted", "") or "").strip()
-        or settings.OPENAI_API_KEY
-    )
     return MarketGlobalConfigResponse(
         tts_provider=provider_key,
         omnivoice_api_url=effective_url,
-        has_omnivoice_api_key=has_key,
-        has_gemini_api_key=has_gemini_key,
+        has_omnivoice_api_key=bool(resolve_omnivoice_api_key()),
+        has_gemini_api_key=bool(resolve_gemini_api_key()),
         gemini_tts_model=effective_gemini_model,
         tts_concurrency=effective_tts_concurrency,
         translation_prompt_template=config.translation_prompt_template,
@@ -139,7 +111,7 @@ def _serialize_global_config(config: MarketGlobalConfig) -> MarketGlobalConfigRe
         translation_model=str(primary_info["model"]),
         translation_provider_chain=chain,
         translation_providers=provider_infos,
-        has_openai_api_key=has_openai_key,
+        has_openai_api_key=bool(resolve_openai_api_key()),
         updated_at=config.updated_at,
     )
 
@@ -190,43 +162,6 @@ async def update_global_config(
             )
         config.omnivoice_api_url = clean_url
 
-    if payload.omnivoice_api_key is not None:
-        config.omnivoice_api_key = payload.omnivoice_api_key.strip()
-
-    if payload.gemini_api_key is not None:
-        clean_gemini_key = payload.gemini_api_key.strip()
-        if not clean_gemini_key:
-            config.gemini_api_key_encrypted = ""
-        else:
-            try:
-                config.gemini_api_key_encrypted = token_crypto.encrypt_secret(
-                    clean_gemini_key,
-                    GEMINI_API_KEY_AAD,
-                    settings.TOKEN_ENCRYPTION_KEY,
-                )
-            except ValueError as exc:
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"Không thể mã hóa API key Gemini: {exc}",
-                ) from exc
-
-    if payload.openai_api_key is not None:
-        clean_openai_key = payload.openai_api_key.strip()
-        if not clean_openai_key:
-            config.openai_api_key_encrypted = ""
-        else:
-            try:
-                config.openai_api_key_encrypted = token_crypto.encrypt_secret(
-                    clean_openai_key,
-                    OPENAI_API_KEY_AAD,
-                    settings.TOKEN_ENCRYPTION_KEY,
-                )
-            except ValueError as exc:
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"Không thể mã hóa API key OpenAI: {exc}",
-                ) from exc
-
     if payload.translation_provider_chain is not None:
         if not payload.translation_provider_chain:
             raise HTTPException(
@@ -254,7 +189,6 @@ async def check_omnivoice_connection(
     db: AsyncSession,
     *,
     override_url: str | None = None,
-    override_api_key: str | None = None,
 ) -> dict[str, object]:
     config = await _get_or_create_global_config(db)
     api_url = (
@@ -262,12 +196,7 @@ async def check_omnivoice_connection(
         if override_url is not None
         else ((config.omnivoice_api_url or "").strip() or settings.OMNIVOICE_API_URL)
     )
-    api_key = (
-        override_api_key.strip()
-        if override_api_key is not None and override_api_key.strip()
-        else ((config.omnivoice_api_key or "").strip() or settings.OMNIVOICE_API_KEY)
-    )
-    return await tts_engines.check_omnivoice_health(api_url, api_key)
+    return await tts_engines.check_omnivoice_health(api_url, resolve_omnivoice_api_key())
 
 
 async def check_tts_connection(
@@ -275,31 +204,20 @@ async def check_tts_connection(
     *,
     provider: str | None = None,
     override_url: str | None = None,
-    override_api_key: str | None = None,
-    override_gemini_api_key: str | None = None,
     override_gemini_model: str | None = None,
 ) -> dict[str, object]:
     config = await _get_or_create_global_config(db)
     raw_target = (provider or config.tts_provider or "omnivoice").strip().lower()
     target = "omnivoice" if raw_target in ("", "edge_tts") else raw_target
     if target == "gemini_tts":
-        api_key = (
-            override_gemini_api_key.strip()
-            if override_gemini_api_key is not None and override_gemini_api_key.strip()
-            else resolve_gemini_api_key(config)
-        )
         model = (
             override_gemini_model.strip()
             if override_gemini_model is not None and override_gemini_model.strip()
             else ((getattr(config, "gemini_tts_model", "") or "").strip() or settings.GEMINI_TTS_MODEL)
         )
-        return await tts_engines.check_gemini_tts_health(api_key, model)
+        return await tts_engines.check_gemini_tts_health(resolve_gemini_api_key(), model)
     if target == "omnivoice":
-        return await check_omnivoice_connection(
-            db,
-            override_url=override_url,
-            override_api_key=override_api_key,
-        )
+        return await check_omnivoice_connection(db, override_url=override_url)
     return {
         "ok": False,
         "mode": "unsupported",

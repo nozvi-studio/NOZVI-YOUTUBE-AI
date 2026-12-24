@@ -4,7 +4,7 @@ import { OmnivoiceConnectionFields } from "./OmnivoiceConnectionFields.tsx";
 import { TranslationProviderChain } from "./TranslationProviderChain.tsx";
 import type { MarketsWorkspaceViewModel } from "./types.ts";
 
-type SharedConfigSectionProps = Pick<MarketsWorkspaceViewModel, "globalConfig" | "draftTtsProvider" | "setDraftTtsProvider" | "draftOmnivoiceUrl" | "setDraftOmnivoiceUrl" | "draftOmnivoiceKey" | "setDraftOmnivoiceKey" | "draftGeminiKey" | "setDraftGeminiKey" | "draftOpenaiKey" | "setDraftOpenaiKey" | "clearOpenaiKey" | "setClearOpenaiKey" | "draftProviderChain" | "draftGeminiModel" | "setDraftGeminiModel" | "ttsHealth" | "setTtsHealth" | "isCheckingTts" | "draftPromptTemplate" | "setDraftPromptTemplate" | "isSharedConfigOpen" | "setIsSharedConfigOpen" | "isSavingGlobalConfig" | "isGlobalConfigDirty" | "toggleProviderInChain" | "moveProviderInChain" | "handleSaveGlobalConfig" | "handleCheckTts" | "handleResetDefaultPrompt" | "activeModelName">;
+type SharedConfigSectionProps = Pick<MarketsWorkspaceViewModel, "globalConfig" | "draftTtsProvider" | "setDraftTtsProvider" | "draftOmnivoiceUrl" | "setDraftOmnivoiceUrl" | "draftProviderChain" | "draftGeminiModel" | "setDraftGeminiModel" | "ttsHealth" | "setTtsHealth" | "isCheckingTts" | "draftPromptTemplate" | "setDraftPromptTemplate" | "isSharedConfigOpen" | "setIsSharedConfigOpen" | "isSavingGlobalConfig" | "isGlobalConfigDirty" | "toggleProviderInChain" | "moveProviderInChain" | "handleSaveGlobalConfig" | "handleCheckTts" | "handleResetDefaultPrompt" | "activeModelName">;
 
 export function SharedConfigSection({
   globalConfig,
@@ -12,14 +12,6 @@ export function SharedConfigSection({
   setDraftTtsProvider,
   draftOmnivoiceUrl,
   setDraftOmnivoiceUrl,
-  draftOmnivoiceKey,
-  setDraftOmnivoiceKey,
-  draftGeminiKey,
-  setDraftGeminiKey,
-  draftOpenaiKey,
-  setDraftOpenaiKey,
-  clearOpenaiKey,
-  setClearOpenaiKey,
   draftProviderChain,
   draftGeminiModel,
   setDraftGeminiModel,
@@ -98,9 +90,6 @@ export function SharedConfigSection({
 
           {draftTtsProvider === "gemini_tts" && (
             <GeminiTtsConnectionFields
-              globalConfig={globalConfig}
-              draftGeminiKey={draftGeminiKey}
-              setDraftGeminiKey={setDraftGeminiKey}
               draftGeminiModel={draftGeminiModel}
               setDraftGeminiModel={setDraftGeminiModel}
               ttsHealth={ttsHealth}
@@ -111,11 +100,8 @@ export function SharedConfigSection({
 
           {draftTtsProvider === "omnivoice" && (
             <OmnivoiceConnectionFields
-              globalConfig={globalConfig}
               draftOmnivoiceUrl={draftOmnivoiceUrl}
               setDraftOmnivoiceUrl={setDraftOmnivoiceUrl}
-              draftOmnivoiceKey={draftOmnivoiceKey}
-              setDraftOmnivoiceKey={setDraftOmnivoiceKey}
               ttsHealth={ttsHealth}
               isCheckingTts={isCheckingTts}
               handleCheckTts={handleCheckTts}
@@ -125,13 +111,6 @@ export function SharedConfigSection({
           {/* Multi-Provider Translation Fallback Chain */}
           <TranslationProviderChain
             globalConfig={globalConfig}
-            draftTtsProvider={draftTtsProvider}
-            draftGeminiKey={draftGeminiKey}
-            setDraftGeminiKey={setDraftGeminiKey}
-            draftOpenaiKey={draftOpenaiKey}
-            setDraftOpenaiKey={setDraftOpenaiKey}
-            clearOpenaiKey={clearOpenaiKey}
-            setClearOpenaiKey={setClearOpenaiKey}
             draftProviderChain={draftProviderChain}
             toggleProviderInChain={toggleProviderInChain}
             moveProviderInChain={moveProviderInChain}

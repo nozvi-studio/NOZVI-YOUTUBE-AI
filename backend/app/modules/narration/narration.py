@@ -185,15 +185,11 @@ async def process_next(
         market_id = job.market_id
         async with AsyncSessionLocal() as cloud_mkt_db:
             market = await cloud_mkt_db.get(Market, market_id)
-        omnivoice_api_key = (getattr(global_cfg, "omnivoice_api_key", "") or "").strip() if global_cfg else ""
-        gemini_api_key = ""
-        gemini_tts_model = settings.GEMINI_TTS_MODEL
-        if global_cfg is not None:
-            from backend.app.modules.markets import market_service
-            gemini_api_key = market_service.resolve_gemini_api_key(global_cfg)
-            gemini_tts_model = (getattr(global_cfg, "gemini_tts_model", "") or "").strip() or settings.GEMINI_TTS_MODEL
-        else:
-            gemini_api_key = settings.GEMINI_API_KEY
+        from backend.app.modules.markets import market_service
+
+        omnivoice_api_key = market_service.resolve_omnivoice_api_key()
+        gemini_api_key = market_service.resolve_gemini_api_key()
+        gemini_tts_model = (getattr(global_cfg, "gemini_tts_model", "") or "").strip() or settings.GEMINI_TTS_MODEL
         total_spoken = sum(1 for l in draft_snapshot.get("lines", []) if _has_speakable_text(l.get("text")))
         task_user_id = getattr(task, "user_id", None)
         init_progress = {

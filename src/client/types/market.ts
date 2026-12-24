@@ -27,9 +27,6 @@ export interface MarketGlobalConfig {
 export interface UpdateMarketGlobalConfigPayload {
   ttsProvider?: string;
   omnivoiceApiUrl?: string;
-  omnivoiceApiKey?: string;
-  geminiApiKey?: string;
-  openaiApiKey?: string;
   geminiTtsModel?: string;
   translationPromptTemplate?: string;
   translationProviderChain?: TranslationProviderId[];

@@ -156,11 +156,6 @@ class OmnivoiceHealthRequest(BaseModel):
         max_length=512,
         validation_alias=AliasChoices("omnivoiceApiUrl", "omnivoice_api_url"),
     )
-    omnivoice_api_key: str | None = Field(
-        default=None,
-        max_length=512,
-        validation_alias=AliasChoices("omnivoiceApiKey", "omnivoice_api_key"),
-    )
 
 
 @router.post("/config/omnivoice-health")
@@ -173,7 +168,6 @@ async def test_omnivoice_health(
     return await market_service.check_omnivoice_connection(
         db,
         override_url=payload.omnivoice_api_url if payload else None,
-        override_api_key=payload.omnivoice_api_key if payload else None,
     )
 
 
@@ -189,16 +183,6 @@ class TtsHealthRequest(BaseModel):
         default=None,
         max_length=512,
         validation_alias=AliasChoices("omnivoiceApiUrl", "omnivoice_api_url"),
-    )
-    omnivoice_api_key: str | None = Field(
-        default=None,
-        max_length=512,
-        validation_alias=AliasChoices("omnivoiceApiKey", "omnivoice_api_key"),
-    )
-    gemini_api_key: str | None = Field(
-        default=None,
-        max_length=512,
-        validation_alias=AliasChoices("geminiApiKey", "gemini_api_key"),
     )
     gemini_tts_model: str | None = Field(
         default=None,
@@ -218,8 +202,6 @@ async def test_tts_health(
         db,
         provider=payload.tts_provider if payload else None,
         override_url=payload.omnivoice_api_url if payload else None,
-        override_api_key=payload.omnivoice_api_key if payload else None,
-        override_gemini_api_key=payload.gemini_api_key if payload else None,
         override_gemini_model=payload.gemini_tts_model if payload else None,
     )
 

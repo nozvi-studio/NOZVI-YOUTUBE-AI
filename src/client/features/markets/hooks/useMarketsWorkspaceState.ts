@@ -34,10 +34,6 @@ export function useMarketsWorkspaceState(
   );
   const [draftTtsProvider, setDraftTtsProvider] = useState("omnivoice");
   const [draftOmnivoiceUrl, setDraftOmnivoiceUrl] = useState("");
-  const [draftOmnivoiceKey, setDraftOmnivoiceKey] = useState("");
-  const [draftGeminiKey, setDraftGeminiKey] = useState("");
-  const [draftOpenaiKey, setDraftOpenaiKey] = useState("");
-  const [clearOpenaiKey, setClearOpenaiKey] = useState(false);
   const [draftProviderChain, setDraftProviderChain] = useState<
     TranslationProviderId[]
   >(["anthropic"]);
@@ -98,10 +94,6 @@ export function useMarketsWorkspaceState(
       setGlobalConfig(configData);
       setDraftTtsProvider(configData.ttsProvider);
       setDraftOmnivoiceUrl(configData.omnivoiceApiUrl || "");
-      setDraftOmnivoiceKey("");
-      setDraftGeminiKey("");
-      setDraftOpenaiKey("");
-      setClearOpenaiKey(false);
       setDraftProviderChain(
         configData.translationProviderChain &&
           configData.translationProviderChain.length > 0
@@ -206,10 +198,6 @@ export function useMarketsWorkspaceState(
     return (
       draftTtsProvider !== globalConfig.ttsProvider ||
       draftOmnivoiceUrl.trim() !== (globalConfig.omnivoiceApiUrl || "").trim() ||
-      draftOmnivoiceKey.trim().length > 0 ||
-      draftGeminiKey.trim().length > 0 ||
-      draftOpenaiKey.trim().length > 0 ||
-      clearOpenaiKey ||
       chainChanged ||
       draftGeminiModel.trim() !==
         (globalConfig.geminiTtsModel || "gemini-2.5-flash-preview-tts").trim() ||
@@ -220,10 +208,6 @@ export function useMarketsWorkspaceState(
     globalConfig,
     draftTtsProvider,
     draftOmnivoiceUrl,
-    draftOmnivoiceKey,
-    draftGeminiKey,
-    draftOpenaiKey,
-    clearOpenaiKey,
     draftProviderChain,
     draftGeminiModel,
     draftPromptTemplate,
@@ -244,14 +228,6 @@ export function useMarketsWorkspaceState(
     setDraftTtsProvider,
     draftOmnivoiceUrl,
     setDraftOmnivoiceUrl,
-    draftOmnivoiceKey,
-    setDraftOmnivoiceKey,
-    draftGeminiKey,
-    setDraftGeminiKey,
-    draftOpenaiKey,
-    setDraftOpenaiKey,
-    clearOpenaiKey,
-    setClearOpenaiKey,
     draftProviderChain,
     setDraftProviderChain,
     draftGeminiModel,
