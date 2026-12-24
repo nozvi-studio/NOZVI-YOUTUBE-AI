@@ -24,6 +24,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.config import settings
 from backend.app.core.database import AsyncSessionLocal
@@ -42,6 +43,7 @@ _ACTIVE_TASK_STATUSES: frozenset[str] = frozenset(
     {"uploading", "queued", "downloading", "extracting", "transcribing", "uploading_output"}
 )
 _ACTIVE_NARRATION_STATES: frozenset[str] = frozenset({"preparing", "queued", "running"})
+_ACTIVE_TRANSLATION_STATES: frozenset[str] = frozenset({"queued", "translating"})
 _ACTIVE_RENDER_STATES: frozenset[str] = frozenset({"queued", "separating", "mixing"})
 
 SCAN_TTL_SECONDS = 3.0
@@ -338,33 +340,109 @@ def deduplicate_visible_tasks(
     return [task for task in tasks if id(task) in winners or id(task) in passthrough_ids]
 
 
-async def _move_rows_to_canonical_market(
-    db: AsyncSession,
-    task_id: UUID,
-    replaced_ids: dict[str, str],
-) -> bool:
-    """Keep edited drafts and render results when their market copy was replaced.
+def _has_lines(row: Narration) -> bool:
+    return isinstance(row.draft, dict) and bool(row.draft.get("lines"))
 
-    Rows still being processed are left alone and move on a later scan. A row is also left
-    for the stale-row cleanup when the canonical market already has its own.
+
+def _move_narration_files(task: DubTask, old_id: UUID, new_id: UUID, *, exported: bool) -> None:
+    """Rename the per-market audio, cue cache and QC report along with their narration.
+
+    Raises OSError when a file is in use; the caller then retries on a later scan.
     """
-    moved = False
-    for model, active_states in (
-        (Narration, _ACTIVE_NARRATION_STATES),
-        (RenderJob, _ACTIVE_RENDER_STATES),
-    ):
-        rows = list((await db.execute(select(model).where(model.task_id == task_id))).scalars().all())
-        taken = {row.market_id for row in rows}
-        for row in rows:
-            new_id = replaced_ids.get(str(row.market_id))
-            if new_id is None or row.state in active_states or UUID(new_id) in taken:
+    root = speaker_review.folder(task)
+    old_mp3, new_mp3 = root / f"{old_id}.mp3", root / f"{new_id}.mp3"
+    if old_mp3.is_file():
+        os.replace(old_mp3, new_mp3)
+    elif exported:
+        # Left by an earlier run of the other copy; the exported MP3 is the current one.
+        new_mp3.unlink(missing_ok=True)
+    old_cache, new_cache = root / ".cache" / str(old_id), root / ".cache" / str(new_id)
+    if old_cache.is_dir():
+        new_cache.mkdir(parents=True, exist_ok=True)
+        for path in old_cache.iterdir():
+            os.replace(path, new_cache / path.name)
+        old_cache.rmdir()
+
+
+async def _adopt_canonical_markets(
+    db: AsyncSession,
+    task: DubTask,
+    markets: list[Market],
+    exported_codes: set[str],
+) -> tuple[set[str], bool]:
+    """Move the narration and render of replaced market copies to the canonical market.
+
+    A narration and its render always move together, and nothing of a code moves while any
+    of its work is in progress: the worker finds its rows by market id.
+    Returns the ids of every copy of the codes that must wait, and whether a row changed.
+    """
+    canonical = {
+        _normalize_market_code(code): m
+        for code, m in market_lookup.canonical_markets(markets).items()
+    }
+    copies: dict[str, set[UUID]] = {}
+    for market in markets:
+        copies.setdefault(_normalize_market_code(market.code), set()).add(market.id)
+
+    narrations = list(
+        (await db.execute(select(Narration).where(Narration.task_id == task.id))).scalars().all()
+    )
+    renders = list(
+        (await db.execute(select(RenderJob).where(RenderJob.task_id == task.id))).scalars().all()
+    )
+    translations = task.market_translations if isinstance(task.market_translations, dict) else {}
+    used = {str(mid) for mid in (*(task.target_market_ids or []), *translations, task.target_market_id) if mid}
+    used |= {str(row.market_id) for row in (*narrations, *renders)}
+    busy = {
+        mid
+        for mid, entry in translations.items()
+        if isinstance(entry, dict) and entry.get("status") in _ACTIVE_TRANSLATION_STATES
+    }
+    busy |= {str(row.market_id) for row in narrations if row.state in _ACTIVE_NARRATION_STATES}
+    busy |= {str(row.market_id) for row in renders if row.state in _ACTIVE_RENDER_STATES}
+
+    waiting: set[str] = set()
+    changed = False
+    for code, market_ids in copies.items():
+        keeper = canonical.get(code)
+        ids = {str(mid) for mid in market_ids}
+        if keeper is None or not (ids - {str(keeper.id)}) & used:
+            continue
+        if task.status in _ACTIVE_TASK_STATUSES or ids & busy:
+            waiting |= ids
+            continue
+
+        # An edited draft beats an empty row created from an MP3 found on disk.
+        own_narrations = [row for row in narrations if row.market_id in market_ids]
+        best = max(
+            own_narrations,
+            key=lambda row: (_has_lines(row), row.market_id == keeper.id, row.version or 0),
+            default=None,
+        )
+        source_id = best.market_id if best is not None else keeper.id
+        if best is not None and best.market_id != keeper.id:
+            try:
+                _move_narration_files(task, best.market_id, keeper.id, exported=code in exported_codes)
+            except OSError as exc:
+                logger.info("Narration files of task %s are in use, moving later: %s", task.id, exc)
+                waiting |= ids
                 continue
-            row.market_id = UUID(new_id)
-            taken.add(row.market_id)
-            moved = True
-    if moved:
-        await db.flush()
-    return moved
+        best_render = max(
+            (row for row in renders if row.market_id in market_ids),
+            key=lambda row: (row.market_id == source_id, row.market_id == keeper.id, row.updated_at),
+            default=None,
+        )
+        for rows, winner in ((own_narrations, best), (renders, best_render)):
+            if winner is None or winner.market_id == keeper.id:
+                continue
+            for row in rows:
+                if row.market_id == keeper.id:
+                    await db.delete(row)
+                    await db.flush()
+            winner.market_id = keeper.id
+            await db.flush()
+            changed = True
+    return waiting, changed
 
 
 async def reconcile_local_data_for_user(
@@ -429,7 +507,6 @@ async def reconcile_local_data_for_user(
         }
         replaced_ids = market_lookup.replaced_market_ids(markets)
         valid_market_ids: set[str] = {str(m.id) for m in market_by_code.values()}
-        valid_market_uuids: set[UUID] = {m.id for m in market_by_code.values()}
         local_folders = scan_local_data_folders(
             resolved_dir,
             known_market_codes=set(market_by_code.keys()),
@@ -524,6 +601,21 @@ async def reconcile_local_data_for_user(
                     pipeline_steps.append("render")
 
                 task = task_by_folder.get(folder_key)
+                waiting_ids: set[str] = set()
+                if task is not None and replaced_ids and local_db.is_sqlite_session(db):
+                    waiting_ids, rows_moved = await _adopt_canonical_markets(
+                        db,
+                        task,
+                        markets,
+                        {_normalize_market_code(code) for code in local.narration_mp3s},
+                    )
+                    changed = changed or rows_moved
+                    # Leave waiting codes exactly as they are until their work is done.
+                    matched_market_ids = [m for m in matched_market_ids if m not in waiting_ids]
+                    detected_translations = {
+                        k: v for k, v in detected_translations.items() if k not in waiting_ids
+                    }
+                kept_market_ids = valid_market_ids | waiting_ids
                 if task is None:
                     has_srt = local.original_srt is not None
                     batch = DubBatch(
@@ -581,20 +673,18 @@ async def reconcile_local_data_for_user(
                     mtrans_updated = False
 
                     if local_db.is_sqlite_session(db) and replaced_ids:
-                        moved_mids = [replaced_ids.get(m, m) for m in existing_mids]
+                        ready_ids = {k: v for k, v in replaced_ids.items() if k not in waiting_ids}
+                        moved_mids = [ready_ids.get(m, m) for m in existing_mids]
                         if moved_mids != existing_mids:
                             existing_mids = moved_mids
                             mtrans_updated = True
-                        for old_id in [k for k in existing_mtrans if k in replaced_ids]:
-                            entry = existing_mtrans[old_id]
-                            if isinstance(entry, dict) and entry.get("status") in {"queued", "translating"}:
-                                continue
-                            existing_mtrans.setdefault(replaced_ids[old_id], entry)
+                        for old_id in [k for k in existing_mtrans if k in ready_ids]:
+                            existing_mtrans.setdefault(ready_ids[old_id], existing_mtrans[old_id])
                             del existing_mtrans[old_id]
                             mtrans_updated = True
                         target_id = str(task.target_market_id or "")
-                        if target_id in replaced_ids:
-                            task.target_market_id = UUID(replaced_ids[target_id])
+                        if target_id in ready_ids:
+                            task.target_market_id = UUID(ready_ids[target_id])
                             changed = True
 
                     # In SQLite mode (shared /data across accounts/sessions), prune stale
@@ -604,7 +694,7 @@ async def reconcile_local_data_for_user(
                         pruned_mtrans = {
                             k: v
                             for k, v in existing_mtrans.items()
-                            if k in valid_market_ids
+                            if k in kept_market_ids
                             or (
                                 isinstance(v, dict)
                                 and v.get("status") in {"queued", "translating"}
@@ -617,7 +707,7 @@ async def reconcile_local_data_for_user(
                         seen_mids: set[str] = set()
                         pruned_mids: list[str] = []
                         for mid_str in existing_mids:
-                            if mid_str in valid_market_ids and mid_str not in seen_mids:
+                            if mid_str in kept_market_ids and mid_str not in seen_mids:
                                 seen_mids.add(mid_str)
                                 pruned_mids.append(mid_str)
                         if pruned_mids != existing_mids:
@@ -643,7 +733,7 @@ async def reconcile_local_data_for_user(
                         local_db.is_sqlite_session(db)
                         and valid_market_ids
                         and task.target_market_id is not None
-                        and str(task.target_market_id) not in valid_market_ids
+                        and str(task.target_market_id) not in kept_market_ids
                     ):
                         task.target_market_id = (
                             UUID(existing_mids[0]) if existing_mids else None
@@ -660,12 +750,8 @@ async def reconcile_local_data_for_user(
                                 task.translated_srt_path = first_translated_rel
                         changed = True
 
-                if local_db.is_sqlite_session(db) and replaced_ids:
-                    if await _move_rows_to_canonical_market(db, task.id, replaced_ids):
-                        changed = True
-
                 # Prune stale/foreign Narration & RenderJob rows in shared SQLite mode
-                if local_db.is_sqlite_session(db) and valid_market_uuids:
+                if local_db.is_sqlite_session(db) and valid_market_ids:
                     stale_narrs = (
                         (
                             await db.execute(
@@ -677,8 +763,10 @@ async def reconcile_local_data_for_user(
                     )
                     for sn in stale_narrs:
                         if (
-                            sn.market_id not in valid_market_uuids
+                            str(sn.market_id) not in kept_market_ids
                             and sn.state not in _ACTIVE_NARRATION_STATES
+                            # A second edited draft of the same code is kept, never dropped.
+                            and not (str(sn.market_id) in replaced_ids and _has_lines(sn))
                         ):
                             await db.delete(sn)
                             changed = True
@@ -694,7 +782,7 @@ async def reconcile_local_data_for_user(
                     )
                     for sr in stale_rjobs:
                         if (
-                            sr.market_id not in valid_market_uuids
+                            str(sr.market_id) not in kept_market_ids
                             and sr.state not in _ACTIVE_RENDER_STATES
                         ):
                             await db.delete(sr)
@@ -703,7 +791,7 @@ async def reconcile_local_data_for_user(
                 # Reconcile Step 3 Narration MP3s
                 for code, _mp3_path in local.narration_mp3s.items():
                     market = market_by_code.get(_normalize_market_code(code))
-                    if market is None:
+                    if market is None or str(market.id) in waiting_ids:
                         continue
                     narr = await db.get(Narration, (task.id, market.id))
                     if narr is None:
@@ -731,7 +819,7 @@ async def reconcile_local_data_for_user(
                 # Reconcile Step 4 Rendered MP4s
                 for code, mp4_path in local.rendered_mp4s.items():
                     market = market_by_code.get(_normalize_market_code(code))
-                    if market is None:
+                    if market is None or str(market.id) in waiting_ids:
                         continue
                     try:
                         mp4_size = int(mp4_path.stat().st_size)

@@ -100,6 +100,7 @@ export function SharedConfigSection({
 
           {draftTtsProvider === "omnivoice" && (
             <OmnivoiceConnectionFields
+              globalConfig={globalConfig}
               draftOmnivoiceUrl={draftOmnivoiceUrl}
               setDraftOmnivoiceUrl={setDraftOmnivoiceUrl}
               ttsHealth={ttsHealth}

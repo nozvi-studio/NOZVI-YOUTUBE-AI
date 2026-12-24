@@ -1,20 +1,34 @@
 import type { MarketsWorkspaceViewModel } from "./types.ts";
 
-type OmnivoiceConnectionFieldsProps = Pick<MarketsWorkspaceViewModel, "draftOmnivoiceUrl" | "setDraftOmnivoiceUrl" | "ttsHealth" | "isCheckingTts" | "handleCheckTts">;
+type OmnivoiceConnectionFieldsProps = Pick<MarketsWorkspaceViewModel, "globalConfig" | "draftOmnivoiceUrl" | "setDraftOmnivoiceUrl" | "ttsHealth" | "isCheckingTts" | "handleCheckTts">;
 
 export function OmnivoiceConnectionFields({
+  globalConfig,
   draftOmnivoiceUrl,
   setDraftOmnivoiceUrl,
   ttsHealth,
   isCheckingTts,
   handleCheckTts,
 }: OmnivoiceConnectionFieldsProps) {
+  const hasKey = Boolean(globalConfig?.hasOmnivoiceApiKey);
+
   return (
     <div className="p-3.5 rounded-xl bg-canvas border border-subtle space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-semibold text-primary">
-          Kết nối máy chủ OmniVoice (GPU)
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-xs font-semibold text-primary">
+            Kết nối máy chủ OmniVoice (GPU)
+          </p>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+              hasKey
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-amber-50 border-amber-200 text-amber-800"
+            }`}
+          >
+            {hasKey ? "Đã cấu hình khóa" : "Chưa có khóa"}
+          </span>
+        </div>
         <button
           type="button"
           disabled={isCheckingTts}
