@@ -4,20 +4,23 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 import httpx
 from fastapi import HTTPException
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.pool import StaticPool
 
 from backend.app.modules.system import machine_router as api
 from backend.app.core import ffmpeg_bin
+from backend.app.core.config import settings
 from backend.app.models.worker_machine import WorkerMachine
+from backend.app.shared.machine_identity import local_machine_id
 from backend.app.worker import benchmark, machine
 from backend.app.worker.local_control import app as local_app
 
@@ -27,8 +30,8 @@ def _json_type(_column, _compiler, **_kwargs):
     return "JSON"
 
 
-@pytest.mark.asyncio
-async def test_pairing_routing_cancel_and_disconnect(tmp_path, monkeypatch):
+@pytest.fixture
+def machine_db(monkeypatch):
     engine = create_engine("sqlite://", poolclass=StaticPool)
     with engine.begin() as conn:
         conn.exec_driver_sql("ATTACH DATABASE ':memory:' AS public")
@@ -37,55 +40,132 @@ async def test_pairing_routing_cancel_and_disconnect(tmp_path, monkeypatch):
     @asynccontextmanager
     async def session():
         with Session(engine, expire_on_commit=False) as sync:
-            yield SimpleNamespace(**{
-                key: AsyncMock(wraps=getattr(sync, key))
-                for key in ("get", "scalars", "execute", "commit")
+            def get(*args, **kwargs):
+                row = sync.get(*args, **kwargs)
+                # SQLite drops the time zone that Postgres keeps.
+                for name in ("pairing_until", "last_seen"):
+                    if row is not None and getattr(row, name) is not None:
+                        set_committed_value(row, name, getattr(row, name).replace(tzinfo=timezone.utc))
+                return row
+
+            yield SimpleNamespace(get=AsyncMock(side_effect=get), **{
+                key: AsyncMock(wraps=getattr(sync, key)) for key in ("scalars", "execute", "commit")
             })
 
     monkeypatch.setattr(machine, "AsyncSessionLocal", session)
-    users = [SimpleNamespace(id=uuid4()) for _ in range(2)]
-    workers = []
-    for index, user in enumerate(users):
-        path = tmp_path / str(index)
-        monkeypatch.setattr(machine, "identity_path", lambda: path)
-        async with session() as db:
-            code = (await api.issue_code(user, db))["code"]
-        await machine.pair(code)
-        with pytest.raises(SystemExit):
-            await machine.pair(code)
-        monitor = machine.MachineMonitor(tmp_path, uuid4())
-        monitor.identity = UUID(path.read_text())
-        await monitor.sync(True)
-        workers.append(monitor)
+    yield session
+    engine.dispose()
 
-    async def click(user, client, origin):
-        async with session() as db:
-            code = (await api.issue_code(user, db))["code"]
+
+@pytest.fixture
+def on_machine(monkeypatch, tmp_path):
+    """Switch to another computer: each one has its own data folder."""
+    def switch(name):
+        monkeypatch.setattr(settings, "MEDIA_DATA_DIR", str(tmp_path / name))
+    return switch
+
+
+async def _new_code(session, user):
+    async with session() as db:
+        return (await api.issue_code(user, db))["code"]
+
+
+async def _status(session, user):
+    async with session() as db:
+        return await api.status(user, db)
+
+
+async def _online_worker(tmp_path):
+    monitor = machine.MachineMonitor(tmp_path, uuid4())
+    monitor.identity = local_machine_id()
+    await monitor.sync(True)
+    return monitor
+
+
+@pytest.mark.asyncio
+async def test_one_account_can_pair_two_machines(machine_db, on_machine, tmp_path):
+    user = SimpleNamespace(id=uuid4())
+    for name in ("a", "b"):
+        on_machine(name)
+        await machine.pair(await _new_code(machine_db, user))
+        async with machine_db() as db:
+            await api.update_render_config(api.RenderConfigRequest(encoder="libx264"), user, db)
+    async with machine_db() as db:
+        rows = (await db.scalars(select(WorkerMachine))).all()
+    assert len(rows) == 2
+    assert {row.user_id for row in rows} == {user.id}
+    assert [row.render_encoder for row in rows] == ["libx264", "libx264"]
+
+
+@pytest.mark.asyncio
+async def test_status_shows_the_machine_running_the_app(machine_db, on_machine, tmp_path):
+    user = SimpleNamespace(id=uuid4())
+    on_machine("a")
+    await machine.pair(await _new_code(machine_db, user))
+    await _online_worker(tmp_path)
+    assert (await _status(machine_db, user))["online"] is True
+    on_machine("b")
+    assert await _status(machine_db, user) == {
+        "name": None, "online": False, "pairing": False, "status": "idle", "renderEncoder": None, "result": None,
+    }
+
+
+@pytest.mark.asyncio
+async def test_two_accounts_share_one_machine(machine_db, on_machine, tmp_path):
+    users = [SimpleNamespace(id=uuid4()) for _ in range(2)]
+    on_machine("a")
+    for user in users:
+        await machine.pair(await _new_code(machine_db, user))
+    await _online_worker(tmp_path)
+    async with machine_db() as db:
+        assert (await db.get(WorkerMachine, local_machine_id())).user_id == users[1].id
+    first, second = [await _status(machine_db, user) for user in users]
+    assert first == second
+    assert first["online"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_code_for_another_machine_is_refused(machine_db, on_machine):
+    user = SimpleNamespace(id=uuid4())
+    on_machine("a")
+    code = await _new_code(machine_db, user)
+    on_machine("b")
+    with pytest.raises(machine.PairingError, match="máy khác"):
+        await machine.accept_code(code)
+    on_machine("a")
+    assert await machine.accept_code(code) == "idle"
+
+
+@pytest.mark.asyncio
+async def test_benchmark_request_cancel_and_disconnect(machine_db, on_machine, tmp_path, monkeypatch):
+    user = SimpleNamespace(id=uuid4())
+    on_machine("a")
+    code = await _new_code(machine_db, user)
+    await machine.pair(code)
+    with pytest.raises(SystemExit):
+        await machine.pair(code)
+    worker = await _online_worker(tmp_path)
+
+    async def click(client, origin):
+        code = await _new_code(machine_db, user)
         return await client.post("/benchmark", json={"code": code}, headers={"Origin": origin})
 
-    monkeypatch.setattr(machine, "identity_path", lambda: tmp_path / "0")
+    async def row():
+        async with machine_db() as db:
+            return await db.get(WorkerMachine, local_machine_id())
+
     origin = "http://localhost:5173"
-    monkeypatch.setattr(machine.settings, "CORS_ORIGINS", [origin])
+    monkeypatch.setattr(settings, "CORS_ORIGINS", [origin])
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=local_app),
                                  base_url="http://127.0.0.1:17843") as client:
-        assert (await click(users[0], client, "https://example.invalid")).status_code == 403
-        assert (await click(users[1], client, origin)).status_code == 409
-        # Start with no existing association for the first account.
-        async with session() as db:
-            row = await db.get(WorkerMachine, users[0].id)
-            row.machine_id = row.name = None
-            await db.commit()
-        assert (await click(users[0], client, origin)).json()["status"] == "queued"
-        async with session() as db:
-            run_id = (await db.get(WorkerMachine, users[0].id)).run_id
-        assert (await click(users[0], client, origin)).json()["status"] == "queued"
-        async with session() as db:
-            assert (await db.get(WorkerMachine, users[0].id)).run_id == run_id
-        monkeypatch.setattr(machine, "identity_path", lambda: tmp_path / "1")
-        assert (await click(users[0], client, origin)).status_code == 409
-    assert not await workers[1].sync(True)
-    assert await workers[0].sync(False)
-    assert workers[0].task is None
+        assert (await click(client, "https://example.invalid")).status_code == 403
+        assert (await click(client, origin)).json()["status"] == "queued"
+        run_id = (await row()).run_id
+        # A second click keeps the run that is already waiting.
+        assert (await click(client, origin)).json()["status"] == "queued"
+        assert (await row()).run_id == run_id
+    assert await worker.sync(False)
+    assert worker.task is None
 
     entered, stopped = asyncio.Event(), asyncio.Event()
     async def hold(*_args):
@@ -95,20 +175,19 @@ async def test_pairing_routing_cancel_and_disconnect(tmp_path, monkeypatch):
         finally:
             stopped.set()
     monkeypatch.setattr(machine, "benchmark", hold)
-    assert await workers[0].sync(True)
+    assert await worker.sync(True)
     await entered.wait()
-    async with session() as db:
-        await api.cancel(users[0], db)
-    assert not await workers[0].sync(True)
+    async with machine_db() as db:
+        await api.cancel(user, db)
+    assert not await worker.sync(True)
     assert stopped.is_set()
-    async with session() as db:
-        row = await db.get(WorkerMachine, users[0].id)
-        assert row.status == "cancelled"
-        row.last_seen = datetime.now(timezone.utc) - timedelta(minutes=1)
+    async with machine_db() as db:
+        current = await db.get(WorkerMachine, local_machine_id())
+        assert current.status == "cancelled"
+        current.last_seen = datetime.now(timezone.utc) - timedelta(minutes=1)
         with pytest.raises(HTTPException) as err:
-            await api.start(users[0], db)
+            await api.start(user, db)
         assert err.value.status_code == 409
-    engine.dispose()
 
 
 @pytest.mark.asyncio
@@ -204,26 +283,15 @@ async def test_benchmark_compares_render_encoders_and_picks_fastest(tmp_path, mo
 
 
 @pytest.mark.asyncio
-async def test_update_render_config_endpoint():
-    engine = create_engine("sqlite://", poolclass=StaticPool)
-    with engine.begin() as conn:
-        conn.exec_driver_sql("ATTACH DATABASE ':memory:' AS public")
-        WorkerMachine.__table__.create(conn)
-
-    @asynccontextmanager
-    async def session():
-        with Session(engine, expire_on_commit=False) as sync:
-            yield SimpleNamespace(**{
-                key: AsyncMock(wraps=getattr(sync, key))
-                for key in ("get", "scalars", "execute", "commit")
-            })
-
+async def test_update_render_config_endpoint(machine_db):
     user = SimpleNamespace(id=uuid4())
-    with Session(engine) as sync:
-        sync.add(WorkerMachine(user_id=user.id, name="TestPC", status="idle"))
-        sync.commit()
+    async with machine_db() as db:
+        with pytest.raises(HTTPException) as err:
+            await api.update_render_config(api.RenderConfigRequest(encoder="libx264"), user, db)
+        assert err.value.status_code == 404
+    await _new_code(machine_db, user)
 
-    async with session() as db:
+    async with machine_db() as db:
         res = await api.update_render_config(api.RenderConfigRequest(encoder="h264_nvenc"), user, db)
         assert res == {"renderEncoder": "h264_nvenc"}
         status_payload = await api.status(user, db)
@@ -232,5 +300,3 @@ async def test_update_render_config_endpoint():
         with pytest.raises(HTTPException) as err:
             await api.update_render_config(api.RenderConfigRequest(encoder="invalid_codec"), user, db)
         assert err.value.status_code == 422
-
-    engine.dispose()

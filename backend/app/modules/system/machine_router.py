@@ -13,9 +13,16 @@ from backend.app.core.security import get_current_profile
 from backend.app.models.profile import Profile
 from backend.app.models.worker_machine import WorkerMachine
 from backend.app.modules.render.render_encoders import normalize_video_encoder
+from backend.app.shared.machine_identity import local_machine_id
 
 router = APIRouter()
 ACTIVE = {"queued", "running", "cancelling"}
+
+
+async def this_machine(db, **options):
+    """The row of the machine running the app, whoever paired it."""
+    machine_id = local_machine_id()
+    return await db.get(WorkerMachine, machine_id, **options) if machine_id else None
 
 
 class RenderConfigRequest(BaseModel):
@@ -29,7 +36,7 @@ def online(machine):
 
 @router.get("")
 async def status(profile: Profile = Depends(get_current_profile), db: AsyncSession = Depends(get_db)):
-    machine = await db.get(WorkerMachine, profile.id)
+    machine = await this_machine(db)
     return {
         "name": machine.name if machine else None,
         "online": online(machine),
@@ -43,17 +50,18 @@ async def status(profile: Profile = Depends(get_current_profile), db: AsyncSessi
 @router.post("/pair")
 async def issue_code(profile: Profile = Depends(get_current_profile), db: AsyncSession = Depends(get_db)):
     code = secrets.token_hex(10)
-    values = dict(pairing_hash=hashlib.sha256(code.encode()).hexdigest(),
+    values = dict(user_id=profile.id,
+                  pairing_hash=hashlib.sha256(code.encode()).hexdigest(),
                   pairing_until=datetime.now(timezone.utc) + timedelta(minutes=10))
-    stmt = insert(WorkerMachine).values(user_id=profile.id, **values)
-    await db.execute(stmt.on_conflict_do_update(index_elements=["user_id"], set_=values))
+    stmt = insert(WorkerMachine).values(machine_id=local_machine_id(create=True), **values)
+    await db.execute(stmt.on_conflict_do_update(index_elements=["machine_id"], set_=values))
     await db.commit()
     return {"code": code}
 
 
 @router.post("/start")
 async def start(profile: Profile = Depends(get_current_profile), db: AsyncSession = Depends(get_db)):
-    machine = await db.get(WorkerMachine, profile.id, with_for_update=True)
+    machine = await this_machine(db, with_for_update=True)
     if not online(machine):
         raise HTTPException(409, "Máy chưa kết nối.")
     if machine.status in ACTIVE:
@@ -65,7 +73,7 @@ async def start(profile: Profile = Depends(get_current_profile), db: AsyncSessio
 
 @router.post("/cancel")
 async def cancel(profile: Profile = Depends(get_current_profile), db: AsyncSession = Depends(get_db)):
-    machine = await db.get(WorkerMachine, profile.id, with_for_update=True)
+    machine = await this_machine(db, with_for_update=True)
     if machine and machine.status in ACTIVE:
         machine.status = "cancelled" if machine.status == "queued" else "cancelling"
         await db.commit()
@@ -78,9 +86,9 @@ async def update_render_config(
     profile: Profile = Depends(get_current_profile),
     db: AsyncSession = Depends(get_db),
 ):
-    machine = await db.get(WorkerMachine, profile.id, with_for_update=True)
+    machine = await this_machine(db, with_for_update=True)
     if machine is None:
-        raise HTTPException(404, "Chưa có thông tin máy cho tài khoản này.")
+        raise HTTPException(404, "Chưa có thông tin về máy này.")
     raw = (payload.encoder or "").strip().lower()
     if not raw or raw == "auto":
         machine.render_encoder = "auto"
