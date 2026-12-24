@@ -88,12 +88,12 @@ RLS, không có policy nào và thu hồi quyền của `anon`, `authenticated`.
 | Model | `models/market.py`, `models/worker_machine.py` | Theo cấu trúc mới |
 | Thị trường | `shared/market_lookup.py`, `shared/market_machine_settings.py`, `modules/markets/market_service.py`, `modules/pipeline/local_data_scanner.py` | Đọc `previous_ids`, giá trị mặc định cho 7 trường đã bỏ, bỏ phần xử lý nhiều bản trùng |
 | Máy | `worker/machine.py`, `modules/system/machine_router.py`, `shared/machine_identity.py` (mới) | Tìm theo máy đang chạy thay vì theo tài khoản |
-| Chế độ cũ | `core/config.py`, `core/config_defaults.py`, `core/local_db.py`, `shared/sse_hub.py`, `modules/pipeline/monitoring_router.py`, `modules/pipeline/local_data_scanner.py`, `worker/runner.py`, `docker-compose.yml` | Bỏ `LOCAL_STATE_MODE=postgres`, vì 5 bảng của nó không còn |
+| Chế độ cũ | `core/config_defaults.py` | Tắt `LOCAL_STATE_MODE=postgres` trong cấu hình, vì 5 bảng của nó không còn. Các nhánh code cũ gỡ ở nhánh riêng, vì nhiều bộ test còn mô phỏng chế độ này |
 | Chặn nhầm | `core/database.py`, nơi khởi động backend và worker | Kiểm tra phiên bản cấu trúc |
 | Công cụ | `scripts/copy_to_new_supabase.py` (mới) | Chép dữ liệu |
 
-Khoảng 18 file backend và 1 script. Frontend không đổi. Danh sách chính xác, phạm vi ảnh hưởng và test sẽ có
-trong plan. Mức rủi ro: **cao**, vì đụng đăng nhập và mọi máy phải đổi cùng đợt.
+15 file backend và 1 script. Frontend không đổi. Danh sách đầy đủ và test nằm trong
+plan. Mức rủi ro: **cao**, vì đụng đăng nhập và mọi máy phải đổi cùng đợt.
 
 ## Chép dữ liệu
 
@@ -121,7 +121,7 @@ email, token hay mật khẩu.
 ## Thứ tự chuyển
 
 1. Bạn tạo project Supabase mới: cùng khu vực với bản cũ, **tắt đăng ký công khai**.
-2. Tôi chạy migration và script trên project mới để **thử**, đăng nhập thử, mở app trên máy này.
+2. Code mới chỉ chạy với Supabase mới, nên nhánh này **chưa merge vào `dev` trước ngày chuyển**. Tôi chạy migration và script trên project mới để **thử**, đăng nhập thử, mở app trên máy này.
 3. Hẹn một giờ mọi người ngừng dùng app. Các máy chạy hết việc đang dở rồi tắt app.
 4. Làm trắng project mới, chép lại lần cuối, so số dòng.
 5. Trên từng máy: lấy code mới **trước**, rồi đổi `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`,
