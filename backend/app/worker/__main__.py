@@ -15,6 +15,7 @@ from backend.app.worker.local_control import local_listener
 from backend.app.worker.machine import pair
 
 from backend.app.core.config import settings
+from backend.app.core.database import engine, ensure_schema_revision
 from backend.app.worker.runner import run_worker_loop
 
 logger = logging.getLogger(__name__)
@@ -23,6 +24,16 @@ logger = logging.getLogger(__name__)
 async def run_single() -> None:
     async with local_listener():
         await run_worker_loop()
+
+
+async def check_database() -> None:
+    try:
+        await ensure_schema_revision()
+    except RuntimeError as err:
+        raise SystemExit(str(err)) from None
+    finally:
+        # The connections belong to this event loop; the worker starts a new one.
+        await engine.dispose()
 
 
 def run_supervisor(worker_count: int) -> None:
@@ -114,6 +125,7 @@ if __name__ == "__main__":
         help="Run a single worker process directly without supervisor",
     )
     args = parser.parse_args()
+    asyncio.run(check_database())
     if args.pair:
         asyncio.run(pair(args.pair))
     elif args.single:

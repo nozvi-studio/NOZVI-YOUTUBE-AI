@@ -11,6 +11,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from backend.app.core.config import ROOT_DIR, Settings, settings
 from backend.app.core import local_db
+from backend.app.core.database import ensure_schema_revision
 from backend.app.api.v1.router import api_router
 from backend.app.modules.storage import disk_cleaner
 from backend.app.modules.translation import srt_translator
@@ -141,6 +142,7 @@ def create_app(
         if is_prod and not sse_hub._is_test_runtime():
             active_settings.validate_phase3_runtime_settings()
         if not sse_hub._is_test_runtime():
+            await ensure_schema_revision()
             await local_db.ensure_local_db_ready()
         await notification_hub.start()
         if not sse_hub._is_test_runtime():
