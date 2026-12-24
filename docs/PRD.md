@@ -64,7 +64,7 @@ Hai vai khớp với hai quyền trong app. Quản trị viên cũng làm đư�
 **Quy tắc đã chốt (2026-12-24):**
 
 - Mỗi người một tài khoản riêng, không dùng chung.
-- Nhà cung cấp và khóa dịch vụ lưu riêng trên từng máy, người dùng máy đó tự chỉnh. **Chưa làm:** hiện app lưu một bản trên cloud cho mọi máy.
+- Nhà cung cấp, khóa dịch vụ và prompt dịch chung: một bản cho mọi máy, mọi thành viên được sửa.
 - Thị trường và giọng mẫu dùng chung cho cả nhóm. Giọng mẫu dùng chung đã có qua thư viện trên git. **Chưa làm:** thị trường và bảng thuật ngữ hiện vẫn riêng theo tài khoản.
 - Các tài khoản dùng chung một máy được thấy video của nhau.
 
@@ -211,7 +211,8 @@ App chưa đặt mục tiêu bằng số. Nên theo dõi các chỉ số sau r�
 
 Danh sách đầy đủ ở [STATUS.md](STATUS.md).
 
-- **Cách lưu cấu hình chưa theo quyết định ở mục 3.** Hiện một người đổi nhà cung cấp hoặc khóa dịch vụ thì mọi máy đổi theo, còn thị trường thì mỗi tài khoản phải tự tạo.
+- **Thị trường và thuật ngữ chưa dùng chung** như đã chốt ở mục 3. Hiện mỗi tài khoản phải tự tạo, nội dung có thể lệch nhau.
+- **Cấu hình chung do mọi thành viên sửa** (đã chốt). Một người sửa thì mọi máy đổi theo, nên cần báo nhau trước khi đổi.
 - **Mỗi tài khoản chỉ ghép được một máy cho phần "Kiểm tra máy".** Kiểm tra ở máy thứ hai sẽ thay kết quả và bộ mã hóa đã chọn của máy trước.
 - **Các máy có thể chạy khác phiên bản.** Mỗi máy phải tự cập nhật code. Quên cập nhật thì kết quả có thể khác nhau, và giọng mới thêm vào thư viện chưa có trên máy đó: app tự dùng giọng khuyên dùng của ngôn ngữ đó mà không báo. Giọng tự tải lên trong app cũng gặp điều này ở máy khác.
 - **Khóa dịch vụ nằm trên từng máy.** Khi có người nghỉ hoặc mất máy, cần đổi khóa và tắt tài khoản.
@@ -231,4 +232,3 @@ Danh sách đầy đủ ở [STATUS.md](STATUS.md).
 | --- | --- | --- |
 | 1 | Mức ưu tiên P0, P1, P2 có đúng không? | Thứ tự làm việc |
 | 2 | Chỉ số nào quan trọng nhất và ngưỡng bao nhiêu là đạt? | Mục 7 |
-| 3 | Prompt dịch chung lưu theo máy (như khóa dịch vụ) hay dùng chung cả nhóm (như thị trường)? | US-09, US-34, F-17 |
