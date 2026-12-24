@@ -30,6 +30,7 @@ async def check_database() -> None:
     try:
         await ensure_schema_revision()
     except RuntimeError as err:
+        sys.stderr.reconfigure(encoding="utf-8")
         raise SystemExit(str(err)) from None
     finally:
         # The connections belong to this event loop; the worker starts a new one.
