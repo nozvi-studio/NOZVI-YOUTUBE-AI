@@ -42,7 +42,8 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 
 **Trước khi triển khai**
 - Đang chuyển sang project Supabase mới (nhánh `feat/new-supabase`). Mọi máy vẫn dùng project cũ, đang ở `0028_remove_edge_tts_default`. **Không merge nhánh này vào `dev` trước ngày chuyển:** code mới từ chối project cũ. Không cần chạy migration `0029`, tắt bản thị trường trùng hay xóa khóa OmniVoice cũ trên project cũ nữa.
-- Migration gốc và script chép chưa chạy với PostgreSQL thật, mới kiểm tra bằng test giả lập. Phải chạy thử trước ngày chuyển.
+- Đã chép thử sang project mới ngày 2026-12-24: 3 tài khoản, 3 thị trường, 2 kết nối Drive, 30 dòng chi phí, 10 lượt chạy, khớp từng dòng. Chưa mở app với project mới, chưa thử lệnh `reset`. Đến ngày chuyển phải làm trống và chép lại.
+- **Chờ người dùng:** đổi mật khẩu database của project mới (mật khẩu hiện tại đã lộ trong một cuộc trò chuyện) và tắt đăng ký công khai.
 - Script chép: sai `TOKEN_ENCRYPTION_KEY` thì chỉ in `0/N` mà không cảnh báo. File `data/.worker-machine-id` hỏng thì phần "Kiểm tra máy" báo lỗi. Chưa sửa.
 - Project cũ: bảng `job_runs` (email, tên video) không được bật RLS trong migration, nên người có khóa công khai của project có thể đọc được. Project mới khóa cả 9 bảng.
 - Model và đơn giá OpenAI, Gemini trong cấu hình là giá trị mặc định, cần đối chiếu bảng giá thật.
