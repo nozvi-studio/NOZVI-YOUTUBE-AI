@@ -18,10 +18,13 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 | --- | --- | --- |
 | Nhà cung cấp và prompt dịch: một bản trên cloud cho mọi máy, mọi thành viên được sửa (`PATCH /markets/config` không cần quyền quản trị) | Người dùng chốt 2026-12-24: công cụ nội bộ, chỉnh một lần dùng cho mọi máy. Đánh đổi: một người sửa thì mọi máy đổi theo | `docs/prd` |
 | Khóa dịch vụ chỉ đọc từ `.env` của từng máy; các cột khóa trên cloud giữ lại nhưng bỏ qua | Người dùng chốt 2026-12-24. Đánh đổi: đổi khóa phải sửa từng máy. Giữ cột để không cần migration | `feat/shared-markets` |
-| Thị trường, thuật ngữ và giọng mẫu dùng chung cả nhóm; `user_id` chỉ ghi người tạo | Người dùng chốt 2026-12-24: bản dịch và giọng phải giống nhau giữa các tài khoản | `feat/shared-markets` |
+| Danh sách thị trường, thuật ngữ và thư viện giọng dùng chung cả nhóm; `user_id` chỉ ghi người tạo | Người dùng chốt 2026-12-24 | `feat/shared-markets` |
+| Giọng, tốc độ đọc, số ký tự/giây, câu cao trào riêng từng máy, lưu ở `data/.nozvi_machine.json` theo mã thị trường | Người dùng chốt 2026-12-24, thay quyết định "giọng giống nhau giữa các máy" cùng ngày. Đánh đổi: hai máy có thể ra bản dịch và giọng khác nhau. Không dùng cloud để khỏi cần migration | `feat/shared-markets` |
+| `with_machine_settings` trả về bản sao, không sửa đối tượng `Market` | Sửa thẳng thì lần commit kế tiếp sẽ ghi số của một máy lên cloud | `feat/shared-markets` |
+| Đã chọn giọng mà thiếu file thì dừng, không tự đổi giọng | Nghe nhầm giọng sau khi render tốn thời gian hơn một thông báo lỗi | `feat/shared-markets` |
 | Mỗi mã thị trường có một bản chuẩn: bản đang bật, rồi bản sửa gần nhất. Bộ quét chuyển video, bản đọc, file âm thanh và lượt render sang bản đó cùng lúc, và chờ nếu mã đó còn việc đang chạy | Bản trùng của nhiều tài khoản vẫn nằm trên cloud. Xóa đi sẽ mất lời đọc đã sửa tay | `feat/shared-markets` |
 | Chỉ quản trị viên được xóa thị trường | Xóa một thị trường ảnh hưởng video trên mọi máy | `feat/shared-markets` |
-| Chọn giọng thư viện thì lưu đường dẫn thư viện, không chép file vào `data/` | File chép chỉ có trên một máy, máy khác sẽ tự đổi sang giọng khác | `feat/shared-markets` |
+| Chọn giọng thư viện thì lưu đường dẫn thư viện, không chép file vào `data/` | Không nhân đôi file, và giọng luôn khớp bản đang có trong thư viện | `feat/shared-markets` |
 | Các tài khoản dùng chung một máy thấy video của nhau | Người dùng chốt 2026-12-24: nội bộ, mỗi người một tài khoản nhưng có thể chung máy | `docs/prd` |
 | Một gốc import duy nhất: `backend.app` | Hai gốc nạp cùng một file thành hai bản, test patch sẽ không có tác dụng | `refactor-modular` |
 | Không để lại file re-export khi chuyển module | Test patch vào file trung gian vẫn đạt nhưng không kiểm tra gì | `refactor-modular` |
