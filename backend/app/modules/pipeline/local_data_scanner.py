@@ -32,7 +32,7 @@ from backend.app.models.market import Market
 from backend.app.models.narration import Narration
 from backend.app.models.render_job import RenderJob
 from backend.app.models.transvoice import DubBatch, DubTask
-from backend.app.shared import media_processor
+from backend.app.shared import market_lookup, media_processor
 from backend.app.modules.speakers import speaker_review
 
 logger = logging.getLogger(__name__)
@@ -338,6 +338,35 @@ def deduplicate_visible_tasks(
     return [task for task in tasks if id(task) in winners or id(task) in passthrough_ids]
 
 
+async def _move_rows_to_canonical_market(
+    db: AsyncSession,
+    task_id: UUID,
+    replaced_ids: dict[str, str],
+) -> bool:
+    """Keep edited drafts and render results when their market copy was replaced.
+
+    Rows still being processed are left alone and move on a later scan. A row is also left
+    for the stale-row cleanup when the canonical market already has its own.
+    """
+    moved = False
+    for model, active_states in (
+        (Narration, _ACTIVE_NARRATION_STATES),
+        (RenderJob, _ACTIVE_RENDER_STATES),
+    ):
+        rows = list((await db.execute(select(model).where(model.task_id == task_id))).scalars().all())
+        taken = {row.market_id for row in rows}
+        for row in rows:
+            new_id = replaced_ids.get(str(row.market_id))
+            if new_id is None or row.state in active_states or UUID(new_id) in taken:
+                continue
+            row.market_id = UUID(new_id)
+            taken.add(row.market_id)
+            moved = True
+    if moved:
+        await db.flush()
+    return moved
+
+
 async def reconcile_local_data_for_user(
     user_id: UUID,
     *,
@@ -385,9 +414,7 @@ async def reconcile_local_data_for_user(
             async with market_factory() as mdb:
                 markets = list(
                     (
-                        await mdb.execute(
-                            select(Market).where(Market.user_id == user_id)
-                        )
+                        await mdb.execute(select(Market))
                     )
                     .scalars()
                     .all()
@@ -395,11 +422,14 @@ async def reconcile_local_data_for_user(
         except Exception as m_exc:
             logger.debug("Market lookup during local reconcile skipped: %s", m_exc)
 
+        # Videos of a duplicated code follow the one market the team uses.
         market_by_code: dict[str, Market] = {
-            _normalize_market_code(m.code): m for m in markets if m.code
+            _normalize_market_code(code): m
+            for code, m in market_lookup.canonical_markets(markets).items()
         }
-        valid_market_ids: set[str] = {str(m.id) for m in markets}
-        valid_market_uuids: set[UUID] = {m.id for m in markets}
+        replaced_ids = market_lookup.replaced_market_ids(markets)
+        valid_market_ids: set[str] = {str(m.id) for m in market_by_code.values()}
+        valid_market_uuids: set[UUID] = {m.id for m in market_by_code.values()}
         local_folders = scan_local_data_folders(
             resolved_dir,
             known_market_codes=set(market_by_code.keys()),
@@ -550,6 +580,23 @@ async def reconcile_local_data_for_user(
                     existing_mids = list(task.target_market_ids or [])
                     mtrans_updated = False
 
+                    if local_db.is_sqlite_session(db) and replaced_ids:
+                        moved_mids = [replaced_ids.get(m, m) for m in existing_mids]
+                        if moved_mids != existing_mids:
+                            existing_mids = moved_mids
+                            mtrans_updated = True
+                        for old_id in [k for k in existing_mtrans if k in replaced_ids]:
+                            entry = existing_mtrans[old_id]
+                            if isinstance(entry, dict) and entry.get("status") in {"queued", "translating"}:
+                                continue
+                            existing_mtrans.setdefault(replaced_ids[old_id], entry)
+                            del existing_mtrans[old_id]
+                            mtrans_updated = True
+                        target_id = str(task.target_market_id or "")
+                        if target_id in replaced_ids:
+                            task.target_market_id = UUID(replaced_ids[target_id])
+                            changed = True
+
                     # In SQLite mode (shared /data across accounts/sessions), prune stale
                     # or foreign market_ids that no longer belong to the current user's markets
                     # so duplicate "?" rows cannot accumulate alongside newly mapped UUIDs.
@@ -611,6 +658,10 @@ async def reconcile_local_data_for_user(
                             task.translate_progress_pct = 100
                             if not task.translated_srt_path and first_translated_rel:
                                 task.translated_srt_path = first_translated_rel
+                        changed = True
+
+                if local_db.is_sqlite_session(db) and replaced_ids:
+                    if await _move_rows_to_canonical_market(db, task.id, replaced_ids):
                         changed = True
 
                 # Prune stale/foreign Narration & RenderJob rows in shared SQLite mode

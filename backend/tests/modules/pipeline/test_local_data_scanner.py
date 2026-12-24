@@ -1,9 +1,13 @@
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from backend.app.core import local_db
 from backend.app.modules.narration import router as narration_api
 from backend.app.models.market import Market
 from backend.app.models.narration import Narration
@@ -11,6 +15,7 @@ from backend.app.models.render_job import RenderJob
 from backend.app.models.transvoice import DubBatch, DubTask
 from backend.app.modules.pipeline import local_data_scanner
 from backend.app.modules.speakers import speaker_review
+from backend.app.shared import market_lookup
 
 
 def test_scan_local_data_folders_detects_all_steps_and_skips_dot_dirs(tmp_path):
@@ -246,3 +251,130 @@ def test_deduplicate_visible_tasks_hides_superseded_cancelled_duplicate_folder(t
         local_folders=local_folders,
     )
     assert [t.id for t in result] == ["t-completed", "t-uploading"]
+
+
+def _market(code, *, active, updated, name=None):
+    return Market(
+        id=uuid4(),
+        user_id=uuid4(),
+        code=code,
+        name=name or code,
+        target_language=code,
+        chars_per_second=8.0,
+        tts_speaking_rate=1.0,
+        is_active=active,
+        updated_at=datetime(2026, 12, updated, tzinfo=timezone.utc),
+    )
+
+
+def test_canonical_market_prefers_active_then_newest():
+    paused_new = _market("KR", active=False, updated=20)
+    active_old = _market("kr", active=True, updated=1)
+    paused_a = _market("VI", active=False, updated=2)
+    paused_b = _market("VI", active=False, updated=3)
+    markets = [paused_new, active_old, paused_b, paused_a]
+
+    assert market_lookup.canonical_markets(markets) == {"KR": active_old, "VI": paused_b}
+    assert market_lookup.replaced_market_ids(markets) == {
+        str(paused_new.id): str(active_old.id),
+        str(paused_a.id): str(paused_b.id),
+    }
+
+
+async def _reconcile_one_video(tmp_path, monkeypatch, *, markets, target, files=(), narration=None):
+    """Run the real scanner on a temporary SQLite DB holding one task on market `target`."""
+    local_data_scanner.clear_scan_cache()
+    data_dir = tmp_path / "data"
+    folder = data_dir / "clip"
+    folder.mkdir(parents=True)
+    monkeypatch.setattr(speaker_review.settings, "MEDIA_DATA_DIR", str(data_dir))
+    (folder / "clip.mp4").write_bytes(b"video")
+    srt = "1\n00:00:00,000 --> 00:00:01,000\nHi\n"
+    (folder / "clip.srt").write_text(srt, encoding="utf-8")
+    for name in files:
+        (folder / name).write_text(srt, encoding="utf-8")
+
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{(tmp_path / 'local.db').as_posix()}",
+        execution_options={"schema_translate_map": {"public": None}},
+    )
+    async with engine.begin() as conn:
+        for ddl in local_db._LOCAL_DDL_STATEMENTS:
+            await conn.execute(text(ddl))
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+    @asynccontextmanager
+    async def cloud():
+        yield _InMemoryReconcileSession(markets)
+
+    user_id, batch_id, task_id = uuid4(), uuid4(), uuid4()
+    async with factory() as db:
+        db.add(DubBatch(id=batch_id, user_id=user_id, total_files=1, output_mode="per_video", status="completed"))
+        db.add(
+            DubTask(
+                id=task_id,
+                batch_id=batch_id,
+                user_id=user_id,
+                file_name="clip.mp4",
+                file_size=5,
+                source_type="upload",
+                target_output_folder_id="clip",
+                resolved_output_folder_id="clip",
+                status="completed",
+                progress_pct=100,
+                target_market_id=target.id,
+                target_market_ids=[str(target.id)],
+                market_translations={str(target.id): {"status": "completed", "note": "kept"}} if files else {},
+            )
+        )
+        if narration is not None:
+            now = datetime.now(timezone.utc)
+            db.add(Narration(task_id=task_id, market_id=target.id, volume="local", version=3, **narration))
+            db.add(
+                RenderJob(
+                    task_id=task_id, market_id=target.id, state="failed", progress_pct=0,
+                    stage="done", created_at=now, updated_at=now,
+                )
+            )
+        await db.commit()
+
+    await local_data_scanner.reconcile_local_data_for_user(
+        user_id, data_dir=data_dir, force=True, session_factory=factory, cloud_session_factory=cloud
+    )
+    async with factory() as db:
+        task = await db.get(DubTask, task_id)
+        narrations = list((await db.execute(select(Narration))).scalars().all())
+        renders = list((await db.execute(select(RenderJob))).scalars().all())
+    await engine.dispose()
+    return task, narrations, renders
+
+
+@pytest.mark.asyncio
+async def test_reconcile_moves_video_and_edited_draft_to_canonical_market(tmp_path, monkeypatch):
+    paused, active = _market("KR", active=False, updated=1), _market("KR", active=True, updated=2)
+    draft = {"lines": [{"text": "edited by hand"}]}
+    task, narrations, renders = await _reconcile_one_video(
+        tmp_path, monkeypatch, markets=[paused, active], target=paused,
+        files=["clip.KR.srt"], narration={"state": "review", "draft": draft},
+    )
+    assert task.target_market_id == active.id
+    assert task.target_market_ids == [str(active.id)]
+    assert task.market_translations == {str(active.id): {"status": "completed", "note": "kept"}}
+    assert [(n.market_id, n.state, n.version, n.draft) for n in narrations] == [
+        (active.id, "review", 3, draft)
+    ]
+    assert [r.market_id for r in renders] == [active.id]
+
+
+@pytest.mark.asyncio
+async def test_reconcile_keeps_target_of_video_without_files(tmp_path, monkeypatch):
+    paused, active = _market("KR", active=False, updated=1), _market("KR", active=True, updated=2)
+    task, _, _ = await _reconcile_one_video(tmp_path, monkeypatch, markets=[paused, active], target=paused)
+    assert (task.target_market_id, task.target_market_ids) == (active.id, [str(active.id)])
+
+
+@pytest.mark.asyncio
+async def test_reconcile_keeps_a_market_whose_only_copy_is_paused(tmp_path, monkeypatch):
+    paused = _market("VI", active=False, updated=1)
+    task, _, _ = await _reconcile_one_video(tmp_path, monkeypatch, markets=[paused], target=paused)
+    assert task.target_market_ids == [str(paused.id)]
