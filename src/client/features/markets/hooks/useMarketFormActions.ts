@@ -1,8 +1,9 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo } from "react";
 import type { useAuth } from "../../../contexts/AuthContext.tsx";
 import {
   createMarket,
   deleteMarket,
+  listMarkets,
   MarketHttpError,
   updateMarket,
 } from "../../../services/marketApi.ts";
@@ -13,7 +14,9 @@ import {
 } from "../../../utils/translationPrompt.ts";
 import { setDefaultMarketId } from "../../../utils/userSettings.ts";
 import {
+  changedMarketFields,
   EMPTY_FORM,
+  formToPayload,
   marketToForm,
 } from "../components/marketsWorkspace/helpers.ts";
 import type { MarketsWorkspaceState } from "./useMarketsWorkspaceState.ts";
@@ -46,6 +49,29 @@ export function useMarketFormActions(
     setIsDeleting,
     setTogglingId,
   } = state;
+
+  // Several markets can share one code, and with it this machine's voice settings,
+  // so a change to one of them can change the others too.
+  const reloadMarkets = async (isCurrent: () => boolean = () => true) => {
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      const rows = await listMarkets(token);
+      if (isCurrent()) setMarkets(rows);
+    } catch {
+      // Non-blocking: the list keeps its previous values.
+    }
+  };
+
+  useEffect(() => {
+    if (!editingMarket) return;
+    let current = true;
+    void reloadMarkets(() => current);
+    return () => {
+      current = false;
+    };
+    // Runs when a market is opened and after each voice change in the open form.
+  }, [editingMarket]);
 
   const openCreateModal = () => {
     setEditingMarket(null);
@@ -159,47 +185,24 @@ export function useMarketFormActions(
         return;
       }
 
-      const payload = {
-        code,
-        name,
-        targetLanguage,
-        charsPerSecond,
-        langNotes: formState.langNotes.trim(),
-        ttsVoiceMale: formState.ttsVoiceMale.trim(),
-        ttsVoiceFemale: formState.ttsVoiceFemale.trim(),
-        ttsSpeakingRate,
-        isActive: formState.isActive,
-      };
-
       if (editingMarket) {
-        const climaxThreshold = Math.max(
-          0.3,
-          Math.min(0.95, Number(formState.climaxThreshold) || 0.6)
+        const updated = await updateMarket(
+          token,
+          editingMarket.id,
+          changedMarketFields(formState, editingMarket)
         );
-        const climaxGainDb = Math.max(
-          0,
-          Math.min(6, Number(formState.climaxGainDb) || 2.0)
-        );
-        const updated = await updateMarket(token, editingMarket.id, {
-          ...payload,
-          ttsClimaxConfig: {
-            enabled: formState.climaxEnabled,
-            threshold: climaxThreshold,
-            gainDb: climaxGainDb,
-            geminiStyle: formState.climaxGeminiStyle.trim().slice(0, 300),
-          },
-        });
         setMarkets((prev) =>
           prev.map((item) => (item.id === updated.id ? updated : item))
         );
         setNoticeMessage(`Đã cập nhật thị trường "${updated.name}".`);
       } else {
-        const created = await createMarket(token, payload);
+        const created = await createMarket(token, formToPayload(formState));
         setMarkets((prev) => [created, ...prev]);
         setNoticeMessage(`Đã tạo thị trường "${created.name}".`);
       }
       setIsModalOpen(false);
       setEditingMarket(null);
+      void reloadMarkets();
     } catch (err) {
       if (err instanceof MarketHttpError) {
         setFormError(err.detail);

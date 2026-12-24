@@ -1664,3 +1664,111 @@ def test_omnivoice_fit_ignores_empty_duration_retry_and_skips_ultra_short(monkey
     assert mod_retry_calls == []
     assert len(out_short) >= tts_engines.BYTES_PER_MS * 60
     assert len(out_short) <= 640 * tts_engines.BYTES_PER_MS
+
+
+def _kr_market(**values):
+    from backend.app.models.market import Market
+
+    fields = {"chars_per_second": 8.0, "tts_speaking_rate": 1.0, "tts_ref_audio_male": "", **values}
+    return Market(id=uuid4(), user_id=uuid4(), code="KR", name="KR", target_language="Tiếng Hàn", **fields)
+
+
+def _male_draft():
+    line = {"group": 0, "start": 0, "end": 1500, "speaker": 1, "text": "안녕하세요"}
+    return {"fingerprint": "fp-ok", "voices": {"1": "male"}, "lines": [line]}
+
+
+async def _attach_through_the_api(monkeypatch, market):
+    """What the generate button does: load the market in the route, then fix the voice in the draft."""
+    from backend.app.modules.tts import voice_catalog
+
+    voice_catalog.clear_catalog_cache()
+    monkeypatch.setattr(narration_draft, "inputs", lambda t, m: ("src", "trg"))
+    monkeypatch.setattr(narration_draft, "fingerprint", lambda *args: "fp-ok")
+    profile = SimpleNamespace(id=uuid4(), role="member")
+    db, cloud_db = AsyncMock(), AsyncMock()
+    db.get.return_value = SimpleNamespace(id=uuid4(), user_id=profile.id, duration=5)
+    cloud_db.get.return_value = market
+    _, task, loaded = await context(uuid4(), market.id, profile, db, cloud_db)
+    db.get.return_value = SimpleNamespace(tts_provider="omnivoice")
+    draft = _male_draft()
+    await narration.attach_provider_config(db, task, loaded, draft)
+    return draft
+
+
+@pytest.mark.asyncio
+async def test_narration_uses_this_machines_voice_and_rate(monkeypatch):
+    from backend.app.shared.market_machine_settings import save_machine_settings
+
+    market = _kr_market()
+    save_machine_settings(
+        market, tts_speaking_rate=1.3, tts_ref_audio_male="catalog/omnivoice/ko/vxM1_d4.wav", tts_ref_text_male="mẫu"
+    )
+    draft = await _attach_through_the_api(monkeypatch, market)
+    assert draft["rate"] == 1.3
+    assert (draft["refAudio"]["male"], draft["refText"]["male"]) == ("catalog/omnivoice/ko/vxM1_d4.wav", "mẫu")
+    assert market.tts_speaking_rate == 1.0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("missing", ["catalog/omnivoice/ko/removed.wav", ".voices/other-machine/male.wav"])
+async def test_missing_chosen_voice_stops_with_a_clear_message(monkeypatch, missing):
+    with pytest.raises(narration.ReviewError) as err:
+        await _attach_through_the_api(monkeypatch, _kr_market(tts_ref_audio_male=missing))
+    assert str(err.value) == (
+        "Máy này thiếu file giọng nam của thị trường KR. Hãy chọn lại giọng trong mục Thị trường."
+    )
+
+
+@pytest.mark.asyncio
+async def test_recommended_voice_brings_its_own_transcript(monkeypatch):
+    draft = await _attach_through_the_api(monkeypatch, _kr_market(tts_ref_text_male="câu mẫu của giọng khác"))
+    assert draft["refAudio"]["male"].startswith("catalog/omnivoice/ko/")
+    assert draft["refText"]["male"] not in ("", "câu mẫu của giọng khác")
+
+
+@pytest.mark.asyncio
+async def test_narration_worker_uses_this_machines_characters_per_second(monkeypatch):
+    from backend.app.core import local_db
+    from backend.app.shared.market_machine_settings import save_machine_settings
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import StaticPool
+
+    market = _kr_market()
+    save_machine_settings(market, chars_per_second=12.0)
+    engine = create_async_engine(
+        "sqlite+aiosqlite://", poolclass=StaticPool, execution_options={"schema_translate_map": {"public": None}}
+    )
+    async with engine.begin() as conn:
+        for ddl in local_db._LOCAL_DDL_STATEMENTS:
+            await conn.exec_driver_sql(ddl)
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    async with factory() as db:
+        db.add(
+            Narration(
+                task_id=uuid4(), market_id=market.id, state="preparing", version=1, draft={},
+                volume=speaker_review.volume_id(create=True),
+            )
+        )
+        await db.commit()
+
+    @asynccontextmanager
+    async def cloud():
+        async def get(model, _key, **_kwargs):
+            return market if model is Market else None
+
+        yield SimpleNamespace(get=get)
+
+    seen = {}
+
+    async def _prepare(_task, loaded):
+        seen["cps"] = loaded.chars_per_second
+        raise narration.ReviewError("stop here")
+
+    monkeypatch.setattr(narration, "AsyncSessionLocal", cloud)
+    monkeypatch.setattr(narration.local_db, "LocalAsyncSessionLocal", factory)
+    monkeypatch.setattr(narration, "prepare", _prepare)
+    monkeypatch.setattr(narration, "_safe_emit_narration_update", AsyncMock())
+    await narration.process_next()
+    await engine.dispose()
+    assert seen["cps"] == 12.0

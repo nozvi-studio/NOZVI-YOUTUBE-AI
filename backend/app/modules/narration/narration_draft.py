@@ -50,6 +50,14 @@ def auto_assign_unresolved_speakers(lines: list[dict]) -> list[dict]:
     return resolved
 
 
+def missing_voice_error(role: str, market_code: str) -> ReviewError:
+    label = "nam" if role == "male" else "nữ"
+    return ReviewError(
+        f"Máy này thiếu file giọng {label} của thị trường {market_code}. "
+        "Hãy chọn lại giọng trong mục Thị trường."
+    )
+
+
 async def attach_provider_config(db, task, market, draft: dict) -> None:
     """Validate and attach active global TTS provider config onto a narration draft."""
     if fingerprint(*inputs(task, market)) != draft["fingerprint"]:
@@ -88,13 +96,14 @@ async def attach_provider_config(db, task, market, draft: dict) -> None:
         for role in used_roles:
             resolved_file = tts_voice_samples.resolve_voice_sample_file(ref_paths[role])
             matched_catalog = voice_catalog.find_voice_by_relative_path(ref_paths[role])
+            if resolved_file is None and ref_paths[role].strip():
+                raise missing_voice_error(role, market.code)
             if resolved_file is None:
                 fallback = voice_catalog.get_recommended_voice(catalog_lang, role)
                 if fallback is not None:
                     resolved_file = fallback.wav_path
                     effective_paths[role] = fallback.relative_path
-                    if not ref_texts[role].strip():
-                        ref_texts[role] = fallback.ref_text
+                    ref_texts[role] = fallback.ref_text
                     matched_catalog = fallback
             else:
                 effective_paths[role] = ref_paths[role]
@@ -131,10 +140,9 @@ async def attach_provider_config(db, task, market, draft: dict) -> None:
     elif provider == "gemini_tts":
         from backend.app.modules.markets import market_service
 
-        api_key = market_service.resolve_gemini_api_key(config)
-        if not api_key:
+        if not market_service.resolve_gemini_api_key():
             raise ReviewError(
-                "Chưa cấu hình API key Gemini. Hãy nhập API key trong mục Thị trường."
+                "Máy này chưa có khóa Gemini. Liên hệ quản trị viên để được cấp khóa."
             )
         raw_male = (market.tts_voice_male or "").strip()
         raw_female = (market.tts_voice_female or "").strip()

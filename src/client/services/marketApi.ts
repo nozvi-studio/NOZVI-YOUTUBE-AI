@@ -134,7 +134,7 @@ export async function deleteMarket(
 
 export async function checkOmnivoiceHealth(
   accessToken: string,
-  payload?: { omnivoiceApiUrl?: string; omnivoiceApiKey?: string }
+  payload?: { omnivoiceApiUrl?: string }
 ): Promise<OmnivoiceHealthResponse> {
   return requestMarketJson<OmnivoiceHealthResponse>(
     "/api/v1/markets/config/omnivoice-health",
@@ -152,8 +152,6 @@ export async function checkTtsHealth(
   payload?: {
     ttsProvider?: string;
     omnivoiceApiUrl?: string;
-    omnivoiceApiKey?: string;
-    geminiApiKey?: string;
     geminiTtsModel?: string;
   }
 ): Promise<OmnivoiceHealthResponse> {

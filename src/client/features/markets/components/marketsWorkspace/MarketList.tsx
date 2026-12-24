@@ -3,6 +3,7 @@ import {
   DEFAULT_LIST_PAGE_SIZE,
   PaginationBar,
 } from "../../../../components/common/PaginationBar.tsx";
+import { useAuth } from "../../../../contexts/AuthContext.tsx";
 import { MarketFormFields } from "./MarketFormModal.tsx";
 import type { MarketsWorkspaceViewModel } from "./types.ts";
 
@@ -91,6 +92,9 @@ export function MarketList({
   handleSubmitForm,
   activeModelName,
 }: MarketListProps) {
+  const { profile } = useAuth();
+  const canDelete = profile?.role === "admin";
+
   return isLoading ? (
     <div className="bg-surface border border-subtle rounded-2xl p-8 text-center text-xs sm:text-sm text-secondary shadow-card">
       Đang tải danh sách thị trường...
@@ -207,13 +211,15 @@ export function MarketList({
                         >
                           {market.isActive ? "Tạm tắt" : "Kích hoạt"}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeletingMarket(market)}
-                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                        >
-                          Xóa
-                        </button>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => setDeletingMarket(market)}
+                            className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                          >
+                            Xóa
+                          </button>
+                        )}
                       </>
                     }
                   />

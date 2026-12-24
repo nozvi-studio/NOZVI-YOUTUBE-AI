@@ -107,18 +107,6 @@ class UpdateMarketGlobalConfigRequest(BaseModel):
         validation_alias=AliasChoices("omnivoiceApiUrl", "omnivoice_api_url"),
         serialization_alias="omnivoiceApiUrl",
     )
-    omnivoice_api_key: str | None = Field(
-        default=None,
-        max_length=512,
-        validation_alias=AliasChoices("omnivoiceApiKey", "omnivoice_api_key"),
-        serialization_alias="omnivoiceApiKey",
-    )
-    gemini_api_key: str | None = Field(
-        default=None,
-        max_length=512,
-        validation_alias=AliasChoices("geminiApiKey", "gemini_api_key"),
-        serialization_alias="geminiApiKey",
-    )
     gemini_tts_model: str | None = Field(
         default=None,
         max_length=128,
@@ -138,12 +126,6 @@ class UpdateMarketGlobalConfigRequest(BaseModel):
         max_length=3,
         validation_alias=AliasChoices("translationProviderChain", "translation_provider_chain"),
         serialization_alias="translationProviderChain",
-    )
-    openai_api_key: str | None = Field(
-        default=None,
-        max_length=512,
-        validation_alias=AliasChoices("openaiApiKey", "openai_api_key"),
-        serialization_alias="openaiApiKey",
     )
 
     @field_validator("translation_provider_chain")

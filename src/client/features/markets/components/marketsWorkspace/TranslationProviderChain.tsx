@@ -1,17 +1,10 @@
 import type { TranslationProviderId } from "../../../../types/market.ts";
 import type { MarketsWorkspaceViewModel } from "./types.ts";
 
-type TranslationProviderChainProps = Pick<MarketsWorkspaceViewModel, "globalConfig" | "draftTtsProvider" | "draftGeminiKey" | "setDraftGeminiKey" | "draftOpenaiKey" | "setDraftOpenaiKey" | "clearOpenaiKey" | "setClearOpenaiKey" | "draftProviderChain" | "toggleProviderInChain" | "moveProviderInChain" | "activeModelName">;
+type TranslationProviderChainProps = Pick<MarketsWorkspaceViewModel, "globalConfig" | "draftProviderChain" | "toggleProviderInChain" | "moveProviderInChain" | "activeModelName">;
 
 export function TranslationProviderChain({
   globalConfig,
-  draftTtsProvider,
-  draftGeminiKey,
-  setDraftGeminiKey,
-  draftOpenaiKey,
-  setDraftOpenaiKey,
-  clearOpenaiKey,
-  setClearOpenaiKey,
   draftProviderChain,
   toggleProviderInChain,
   moveProviderInChain,
@@ -61,15 +54,7 @@ export function TranslationProviderChain({
           return ordered.map((provider) => {
             const chainIdx = draftProviderChain.indexOf(provider.id);
             const isEnabled = chainIdx >= 0;
-            const isConfigured =
-              provider.id === "openai"
-                ? !clearOpenaiKey &&
-                  (provider.configured ||
-                    draftOpenaiKey.trim().length > 0)
-                : provider.id === "gemini"
-                  ? provider.configured ||
-                    draftGeminiKey.trim().length > 0
-                  : provider.configured;
+            const isConfigured = provider.configured;
             return (
               <div
                 key={provider.id}
@@ -133,80 +118,6 @@ export function TranslationProviderChain({
             );
           });
         })()}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-        <div className="space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor="shared-openai-key"
-              className="block text-xs font-semibold text-primary"
-            >
-              Khóa API OpenAI (dự phòng dịch thuật)
-            </label>
-            {globalConfig?.hasOpenaiApiKey && !clearOpenaiKey && (
-              <button
-                type="button"
-                onClick={() => {
-                  setClearOpenaiKey(true);
-                  setDraftOpenaiKey("");
-                }}
-                className="text-[11px] font-semibold text-red-600 hover:underline"
-              >
-                Xóa khóa đã lưu
-              </button>
-            )}
-            {clearOpenaiKey && (
-              <button
-                type="button"
-                onClick={() => setClearOpenaiKey(false)}
-                className="text-[11px] font-semibold text-secondary hover:underline"
-              >
-                Hoàn tác
-              </button>
-            )}
-          </div>
-          <input
-            id="shared-openai-key"
-            type="password"
-            maxLength={512}
-            disabled={clearOpenaiKey}
-            value={draftOpenaiKey}
-            onChange={(e) => setDraftOpenaiKey(e.target.value)}
-            placeholder={
-              clearOpenaiKey
-                ? "Sẽ xóa khóa OpenAI khi nhấn Lưu"
-                : globalConfig?.hasOpenaiApiKey
-                  ? "Đã cấu hình (nhập mới để thay đổi)"
-                  : "sk-..."
-            }
-            className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs sm:text-sm text-primary focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-60"
-          />
-        </div>
-
-        {draftTtsProvider !== "gemini_tts" && (
-          <div className="space-y-1">
-            <label
-              htmlFor="shared-gemini-key-fallback"
-              className="block text-xs font-semibold text-primary"
-            >
-              Khóa API Gemini (dùng chung dịch thuật &amp; TTS)
-            </label>
-            <input
-              id="shared-gemini-key-fallback"
-              type="password"
-              maxLength={512}
-              value={draftGeminiKey}
-              onChange={(e) => setDraftGeminiKey(e.target.value)}
-              placeholder={
-                globalConfig?.hasGeminiApiKey
-                  ? "Đã cấu hình (nhập mới để thay đổi)"
-                  : "Dán khóa API từ Google AI Studio"
-              }
-              className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs sm:text-sm text-primary focus:outline-none focus:ring-2 focus:ring-accent"
-            />
-          </div>
-        )}
       </div>
     </div>
   );

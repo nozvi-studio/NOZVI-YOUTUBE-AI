@@ -2314,18 +2314,6 @@
       },
       "OmnivoiceHealthRequest": {
         "properties": {
-          "omnivoiceApiKey": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Omnivoiceapikey"
-          },
           "omnivoiceApiUrl": {
             "anyOf": [
               {
@@ -3203,18 +3191,6 @@
       },
       "TtsHealthRequest": {
         "properties": {
-          "geminiApiKey": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Geminiapikey"
-          },
           "geminiTtsModel": {
             "anyOf": [
               {
@@ -3226,18 +3202,6 @@
               }
             ],
             "title": "Geminittsmodel"
-          },
-          "omnivoiceApiKey": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Omnivoiceapikey"
           },
           "omnivoiceApiUrl": {
             "anyOf": [
@@ -3335,18 +3299,6 @@
       },
       "UpdateMarketGlobalConfigRequest": {
         "properties": {
-          "geminiApiKey": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Geminiapikey"
-          },
           "geminiTtsModel": {
             "anyOf": [
               {
@@ -3359,18 +3311,6 @@
             ],
             "title": "Geminittsmodel"
           },
-          "omnivoiceApiKey": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Omnivoiceapikey"
-          },
           "omnivoiceApiUrl": {
             "anyOf": [
               {
@@ -3382,18 +3322,6 @@
               }
             ],
             "title": "Omnivoiceapiurl"
-          },
-          "openaiApiKey": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Openaiapikey"
           },
           "translationPromptTemplate": {
             "anyOf": [
@@ -5147,7 +5075,7 @@
     },
     "/api/v1/markets/{market_id}": {
       "delete": {
-        "description": "Delete a target market configuration.",
+        "description": "Delete a shared market (admins only: videos on every machine use it).",
         "operationId": "delete_market_api_v1_markets__market_id__delete",
         "parameters": [
           {

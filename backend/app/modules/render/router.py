@@ -111,7 +111,6 @@ async def _load_context(
         not task
         or (not is_sqlite and task.user_id != profile.id)
         or not market
-        or (market.user_id != profile.id and profile.role != "admin")
     ):
         raise HTTPException(404, "Không tìm thấy video hoặc thị trường.")
     return db, task, market
@@ -189,17 +188,17 @@ async def list_render_jobs(
     valid_market_ids: set[UUID] | None = None
     if local_db.is_sqlite_session(db):
         try:
-            user_market_ids = list(
+            market_ids = list(
                 (
                     await market_db.execute(
-                        select(Market.id).where(Market.user_id == profile.id)
+                        select(Market.id)
                     )
                 )
                 .scalars()
                 .all()
             )
-            if user_market_ids:
-                valid_market_ids = set(user_market_ids)
+            if market_ids:
+                valid_market_ids = set(market_ids)
         except Exception:
             valid_market_ids = None
 

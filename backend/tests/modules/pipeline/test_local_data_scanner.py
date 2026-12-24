@@ -1,9 +1,14 @@
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+import pytest_asyncio
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from backend.app.core import local_db
 from backend.app.modules.narration import router as narration_api
 from backend.app.models.market import Market
 from backend.app.models.narration import Narration
@@ -11,6 +16,7 @@ from backend.app.models.render_job import RenderJob
 from backend.app.models.transvoice import DubBatch, DubTask
 from backend.app.modules.pipeline import local_data_scanner
 from backend.app.modules.speakers import speaker_review
+from backend.app.shared import market_lookup
 
 
 def test_scan_local_data_folders_detects_all_steps_and_skips_dot_dirs(tmp_path):
@@ -246,3 +252,326 @@ def test_deduplicate_visible_tasks_hides_superseded_cancelled_duplicate_folder(t
         local_folders=local_folders,
     )
     assert [t.id for t in result] == ["t-completed", "t-uploading"]
+
+
+def _market(code, *, active, updated, name=None):
+    return Market(
+        id=uuid4(),
+        user_id=uuid4(),
+        code=code,
+        name=name or code,
+        target_language=code,
+        chars_per_second=8.0,
+        tts_speaking_rate=1.0,
+        is_active=active,
+        updated_at=datetime(2026, 12, updated, tzinfo=timezone.utc),
+    )
+
+
+def test_canonical_market_prefers_active_then_newest():
+    paused_new = _market("KR", active=False, updated=20)
+    active_old = _market("kr", active=True, updated=1)
+    paused_a = _market("VI", active=False, updated=2)
+    paused_b = _market("VI", active=False, updated=3)
+    markets = [paused_new, active_old, paused_b, paused_a]
+
+    assert market_lookup.canonical_markets(markets) == {"KR": active_old, "VI": paused_b}
+    assert market_lookup.replaced_market_ids(markets) == {
+        str(paused_new.id): str(active_old.id),
+        str(paused_a.id): str(paused_b.id),
+    }
+
+
+async def _reconcile_one_video(tmp_path, monkeypatch, *, markets, target, files=(), narration=None):
+    """Run the real scanner on a temporary SQLite DB holding one task on market `target`."""
+    local_data_scanner.clear_scan_cache()
+    data_dir = tmp_path / "data"
+    folder = data_dir / "clip"
+    folder.mkdir(parents=True)
+    monkeypatch.setattr(speaker_review.settings, "MEDIA_DATA_DIR", str(data_dir))
+    (folder / "clip.mp4").write_bytes(b"video")
+    srt = "1\n00:00:00,000 --> 00:00:01,000\nHi\n"
+    (folder / "clip.srt").write_text(srt, encoding="utf-8")
+    for name in files:
+        (folder / name).write_text(srt, encoding="utf-8")
+
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{(tmp_path / 'local.db').as_posix()}",
+        execution_options={"schema_translate_map": {"public": None}},
+    )
+    async with engine.begin() as conn:
+        for ddl in local_db._LOCAL_DDL_STATEMENTS:
+            await conn.execute(text(ddl))
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+    @asynccontextmanager
+    async def cloud():
+        yield _InMemoryReconcileSession(markets)
+
+    user_id, batch_id, task_id = uuid4(), uuid4(), uuid4()
+    async with factory() as db:
+        db.add(DubBatch(id=batch_id, user_id=user_id, total_files=1, output_mode="per_video", status="completed"))
+        db.add(
+            DubTask(
+                id=task_id,
+                batch_id=batch_id,
+                user_id=user_id,
+                file_name="clip.mp4",
+                file_size=5,
+                source_type="upload",
+                target_output_folder_id="clip",
+                resolved_output_folder_id="clip",
+                status="completed",
+                progress_pct=100,
+                target_market_id=target.id,
+                target_market_ids=[str(target.id)],
+                market_translations={str(target.id): {"status": "completed", "note": "kept"}} if files else {},
+            )
+        )
+        if narration is not None:
+            now = datetime.now(timezone.utc)
+            db.add(Narration(task_id=task_id, market_id=target.id, volume="local", version=3, **narration))
+            db.add(
+                RenderJob(
+                    task_id=task_id, market_id=target.id, state="failed", progress_pct=0,
+                    stage="done", created_at=now, updated_at=now,
+                )
+            )
+        await db.commit()
+
+    await local_data_scanner.reconcile_local_data_for_user(
+        user_id, data_dir=data_dir, force=True, session_factory=factory, cloud_session_factory=cloud
+    )
+    async with factory() as db:
+        task = await db.get(DubTask, task_id)
+        narrations = list((await db.execute(select(Narration))).scalars().all())
+        renders = list((await db.execute(select(RenderJob))).scalars().all())
+    await engine.dispose()
+    return task, narrations, renders
+
+
+@pytest.mark.asyncio
+async def test_reconcile_moves_video_and_edited_draft_to_canonical_market(tmp_path, monkeypatch):
+    paused, active = _market("KR", active=False, updated=1), _market("KR", active=True, updated=2)
+    draft = {"lines": [{"text": "edited by hand"}]}
+    task, narrations, renders = await _reconcile_one_video(
+        tmp_path, monkeypatch, markets=[paused, active], target=paused,
+        files=["clip.KR.srt"], narration={"state": "review", "draft": draft},
+    )
+    assert task.target_market_id == active.id
+    assert task.target_market_ids == [str(active.id)]
+    assert task.market_translations == {str(active.id): {"status": "completed", "note": "kept"}}
+    assert [(n.market_id, n.state, n.version, n.draft) for n in narrations] == [
+        (active.id, "review", 3, draft)
+    ]
+    assert [r.market_id for r in renders] == [active.id]
+
+
+@pytest.mark.asyncio
+async def test_reconcile_keeps_target_of_video_without_files(tmp_path, monkeypatch):
+    paused, active = _market("KR", active=False, updated=1), _market("KR", active=True, updated=2)
+    task, _, _ = await _reconcile_one_video(tmp_path, monkeypatch, markets=[paused, active], target=paused)
+    assert (task.target_market_id, task.target_market_ids) == (active.id, [str(active.id)])
+
+
+@pytest.mark.asyncio
+async def test_reconcile_keeps_a_market_whose_only_copy_is_paused(tmp_path, monkeypatch):
+    paused = _market("VI", active=False, updated=1)
+    task, _, _ = await _reconcile_one_video(tmp_path, monkeypatch, markets=[paused], target=paused)
+    assert task.target_market_ids == [str(paused.id)]
+
+
+class _DuplicateMarketCase:
+    """One video on a temporary SQLite DB whose rows sit on duplicate copies of KR."""
+
+    def __init__(self, factory, data_dir, markets, task_id, user_id):
+        self.factory, self.data_dir, self.markets = factory, data_dir, markets
+        self.task_id, self.user_id = task_id, user_id
+        self.audio_dir = data_dir / ".narration" / str(task_id)
+
+    async def add(self, *rows):
+        async with self.factory() as db:
+            db.add_all(rows)
+            await db.commit()
+
+    def narration(self, market, state, draft):
+        return Narration(
+            task_id=self.task_id, market_id=market.id, volume="local", version=1, state=state, draft=draft
+        )
+
+    def render(self, market, state):
+        now = datetime.now(timezone.utc)
+        return RenderJob(
+            task_id=self.task_id, market_id=market.id, state=state, progress_pct=0,
+            stage="done", created_at=now, updated_at=now,
+        )
+
+    async def set(self, model, market, **values):
+        async with self.factory() as db:
+            row = await db.get(model, (self.task_id, market.id))
+            for name, value in values.items():
+                setattr(row, name, value)
+            await db.commit()
+
+    async def set_task(self, **values):
+        async with self.factory() as db:
+            task = await db.get(DubTask, self.task_id)
+            for name, value in values.items():
+                setattr(task, name, value)
+            await db.commit()
+
+    async def scan(self):
+        @asynccontextmanager
+        async def cloud():
+            yield _InMemoryReconcileSession(self.markets)
+
+        await local_data_scanner.reconcile_local_data_for_user(
+            self.user_id, data_dir=self.data_dir, force=True,
+            session_factory=self.factory, cloud_session_factory=cloud,
+        )
+        async with self.factory() as db:
+            task = await db.get(DubTask, self.task_id)
+            narrations = {n.market_id: n for n in (await db.execute(select(Narration))).scalars().all()}
+            renders = {r.market_id: r for r in (await db.execute(select(RenderJob))).scalars().all()}
+        return task, narrations, renders
+
+
+@pytest_asyncio.fixture
+async def kr_case(tmp_path, monkeypatch):
+    local_data_scanner.clear_scan_cache()
+    data_dir = tmp_path / "data"
+    folder = data_dir / "clip"
+    folder.mkdir(parents=True)
+    monkeypatch.setattr(speaker_review.settings, "MEDIA_DATA_DIR", str(data_dir))
+    srt = "1\n00:00:00,000 --> 00:00:01,000\nHi\n"
+    for name in ("clip.srt", "clip.KR.srt"):
+        (folder / name).write_text(srt, encoding="utf-8")
+    for name in ("clip.mp4", "clip.KR.mp3"):
+        (folder / name).write_bytes(b"exported")
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{(tmp_path / 'local.db').as_posix()}",
+        execution_options={"schema_translate_map": {"public": None}},
+    )
+    async with engine.begin() as conn:
+        for ddl in local_db._LOCAL_DDL_STATEMENTS:
+            await conn.execute(text(ddl))
+    # Listed oldest first; the last one is the market in use.
+    markets = [_market("KR", active=False, updated=day) for day in (1, 2)]
+    markets.append(_market("KR", active=True, updated=3))
+    old = markets[0]
+    batch_id = uuid4()
+    case = _DuplicateMarketCase(
+        async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False),
+        data_dir, markets, uuid4(), uuid4(),
+    )
+    await case.add(
+        DubBatch(id=batch_id, user_id=case.user_id, total_files=1, output_mode="per_video", status="completed")
+    )
+    await case.add(
+        DubTask(
+            id=case.task_id, batch_id=batch_id, user_id=case.user_id, file_name="clip.mp4", file_size=5,
+            source_type="upload", target_output_folder_id="clip", resolved_output_folder_id="clip",
+            status="completed", progress_pct=100, target_market_id=old.id, target_market_ids=[str(old.id)],
+            market_translations={str(old.id): {"status": "completed"}},
+        )
+    )
+    yield case
+    await engine.dispose()
+
+
+_EDITED = {"lines": [{"text": "edited by hand"}]}
+
+
+@pytest.mark.asyncio
+async def test_edited_draft_survives_scans_while_its_audio_is_generated(kr_case):
+    old, _, used = kr_case.markets
+    await kr_case.add(kr_case.narration(old, "running", _EDITED))
+    task, narrations, _ = await kr_case.scan()
+    assert set(narrations) == {old.id}
+    assert task.target_market_ids == [str(old.id)]
+
+    await kr_case.set(Narration, old, state="ready")
+    task, narrations, _ = await kr_case.scan()
+    assert {k: v.draft for k, v in narrations.items()} == {used.id: _EDITED}
+    assert (task.target_market_id, task.target_market_ids) == (used.id, [str(used.id)])
+
+
+@pytest.mark.asyncio
+async def test_edited_draft_wins_over_empty_copies(kr_case):
+    old, newer, used = kr_case.markets
+    await kr_case.add(
+        kr_case.narration(old, "ready", {}),
+        kr_case.narration(newer, "review", _EDITED),
+        kr_case.narration(used, "ready", {}),
+    )
+    _, narrations, _ = await kr_case.scan()
+    assert {k: v.draft for k, v in narrations.items()} == {used.id: _EDITED}
+
+
+@pytest.mark.asyncio
+async def test_two_edited_drafts_are_both_kept(kr_case):
+    old, _, used = kr_case.markets
+    other = {"lines": [{"text": "edited by someone else"}]}
+    await kr_case.add(kr_case.narration(old, "review", other), kr_case.narration(used, "review", _EDITED))
+    await kr_case.scan()
+    _, narrations, _ = await kr_case.scan()
+    assert {k: v.draft for k, v in narrations.items()} == {old.id: other, used.id: _EDITED}
+
+
+@pytest.mark.asyncio
+async def test_queued_render_keeps_its_narration(kr_case):
+    old, _, used = kr_case.markets
+    await kr_case.add(kr_case.narration(old, "ready", _EDITED), kr_case.render(old, "queued"))
+    _, narrations, renders = await kr_case.scan()
+    assert (set(narrations), set(renders)) == ({old.id}, {old.id})
+
+    await kr_case.set(RenderJob, old, state="ready")
+    _, narrations, renders = await kr_case.scan()
+    assert (set(narrations), set(renders)) == ({used.id}, {used.id})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("busy", ["translation", "video"])
+async def test_target_market_is_stable_while_the_video_is_processed(kr_case, busy):
+    old, _, used = kr_case.markets
+    if busy == "translation":
+        await kr_case.set_task(market_translations={str(old.id): {"status": "translating"}})
+    else:
+        await kr_case.set_task(status="transcribing")
+    task, _, _ = await kr_case.scan()
+    assert (task.target_market_id, task.target_market_ids) == (old.id, [str(old.id)])
+    assert list(task.market_translations) == [str(old.id)]
+
+    await kr_case.set_task(status="completed", market_translations={str(old.id): {"status": "completed"}})
+    task, _, _ = await kr_case.scan()
+    assert task.target_market_ids == list(task.market_translations) == [str(used.id)]
+
+
+@pytest.mark.asyncio
+async def test_audio_files_follow_the_moved_narration(kr_case):
+    old, _, used = kr_case.markets
+    audio = kr_case.audio_dir
+    for market, content in ((old, b"fresh"), (used, b"stale")):
+        cache = audio / ".cache" / str(market.id)
+        cache.mkdir(parents=True)
+        (audio / f"{market.id}.mp3").write_bytes(content)
+        (cache / "qc_report.json").write_bytes(content)
+    (audio / ".cache" / str(old.id) / "cue.flac").write_bytes(b"cue")
+    await kr_case.add(kr_case.narration(old, "ready", _EDITED))
+    await kr_case.scan()
+    cache = audio / ".cache" / str(used.id)
+    assert (audio / f"{used.id}.mp3").read_bytes() == b"fresh"
+    assert (cache / "qc_report.json").read_bytes() == b"fresh"
+    assert (cache / "cue.flac").read_bytes() == b"cue"
+    assert not (audio / f"{old.id}.mp3").exists()
+
+
+@pytest.mark.asyncio
+async def test_stale_audio_is_not_served_when_the_moved_narration_has_no_file(kr_case):
+    old, _, used = kr_case.markets
+    kr_case.audio_dir.mkdir(parents=True)
+    (kr_case.audio_dir / f"{used.id}.mp3").write_bytes(b"stale")
+    await kr_case.add(kr_case.narration(old, "ready", _EDITED))
+    await kr_case.scan()
+    # Playback falls back to the exported clip.KR.mp3, the file render uses.
+    assert not (kr_case.audio_dir / f"{used.id}.mp3").exists()

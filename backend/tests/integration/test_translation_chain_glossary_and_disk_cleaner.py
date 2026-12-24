@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+import pytest_asyncio
 
 from backend.app.core.config import settings
 from backend.app.schemas.market import (
@@ -662,3 +663,96 @@ def test_task_render_overrides_mask_mode():
     )
     assert effective_inherit["maskMode"] == "inpaint"
     assert effective_inherit["aspectPreset"] == "3:4"
+
+@pytest_asyncio.fixture
+async def glossary_db(tmp_path):
+    """Real glossary queries on a temporary SQLite database, with one market owned by A."""
+    from sqlalchemy import event
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+    from backend.app.models.market import Market, TranslationGlossaryTerm
+
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{(tmp_path / 'glossary.db').as_posix()}",
+        execution_options={"schema_translate_map": {"public": None}},
+    )
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _add_postgres_functions(connection, _record):
+        connection.create_function("char_length", 1, len, deterministic=True)
+        connection.create_function("gen_random_uuid", 0, lambda: uuid.uuid4().hex)
+
+    async with engine.begin() as conn:
+        for table in (Market.__table__, TranslationGlossaryTerm.__table__):
+            await conn.run_sync(table.create)
+    async with async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)() as db:
+        db.market = Market(
+            id=uuid.uuid4(), user_id=uuid.uuid4(), code="KR", name="Han Quoc", target_language="Korean",
+            chars_per_second=8.0, tts_speaking_rate=1.0, is_active=True,
+        )
+        db.add(db.market)
+        await db.commit()
+        yield db
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_glossary_is_shared_between_members(glossary_db):
+    from fastapi import HTTPException
+
+    from backend.app.schemas.market import UpdateGlossaryTermRequest
+
+    member_a, member_b = uuid.uuid4(), uuid.uuid4()
+    term = await glossary_service.create_term(
+        glossary_db, member_a, CreateGlossaryTermRequest(source_term="林动", target_term="Lam Dong")
+    )
+    assert [t.source_term for t in await glossary_service.list_terms(glossary_db)] == ["林动"]
+    with pytest.raises(HTTPException) as duplicate:
+        await glossary_service.create_term(
+            glossary_db, member_b, CreateGlossaryTermRequest(source_term="林动", target_term="Lin Dong")
+        )
+    assert duplicate.value.status_code == 409
+    updated = await glossary_service.update_term(
+        glossary_db, term.id, UpdateGlossaryTermRequest(target_term="Lâm Động")
+    )
+    assert updated.target_term == "Lâm Động"
+
+
+@pytest.mark.asyncio
+async def test_prompt_uses_terms_from_every_member(glossary_db):
+    # Neither author owns the market the video is translated for.
+    for source, target, market_id in (("林动", "Lam Dong", None), ("青阳镇", "Thanh Duong", glossary_db.market.id)):
+        await glossary_service.create_term(
+            glossary_db,
+            uuid.uuid4(),
+            CreateGlossaryTermRequest(source_term=source, target_term=target, market_id=market_id),
+        )
+    block, count = await glossary_service.build_glossary_prompt_block(
+        glossary_db, market_id=glossary_db.market.id, source_text="林动在青阳镇"
+    )
+    assert count == 2
+    assert "Lam Dong" in block and "Thanh Duong" in block
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("module", ["narration", "render"])
+async def test_member_opens_a_shared_market(module, monkeypatch):
+    from backend.app.core import local_db
+    from backend.app.modules.narration import router as narration_router
+    from backend.app.modules.render import router as render_router
+
+    load = narration_router.context if module == "narration" else render_router._load_context
+    monkeypatch.setattr(local_db, "is_sqlite_session", lambda _db: True)
+    task = SimpleNamespace(id=uuid.uuid4(), user_id=uuid.uuid4())
+    market = SimpleNamespace(id=uuid.uuid4(), user_id=uuid.uuid4())
+
+    class _Db:
+        def __init__(self, row):
+            self.row = row
+
+        async def get(self, _model, _key):
+            return self.row
+
+    member = SimpleNamespace(id=uuid.uuid4(), role="member")
+    _db, got_task, got_market = await load(task.id, market.id, member, _Db(task), _Db(market))
+    assert (got_task, got_market) == (task, market)

@@ -28,6 +28,7 @@ from backend.app.modules.translation import glossary_service
 from backend.app.modules.pipeline import job_tracker
 from backend.app.modules.markets import market_service
 from backend.app.shared import media_processor
+from backend.app.shared.market_machine_settings import with_machine_settings
 from backend.app.shared.srt_utils import (
     parse_srt_cues,
     render_srt_cues,
@@ -223,6 +224,7 @@ async def _execute_task_translation(
             error_message="Không tìm thấy thị trường mục tiêu đã chọn.",
         )
         return
+    market = with_machine_settings(market)
 
     data_dir = Path(settings.MEDIA_DATA_DIR).resolve()
     original_srt_path = media_processor.resolve_srt_file_path(
@@ -285,7 +287,6 @@ async def _execute_task_translation(
             async with AsyncSessionLocal() as glossary_db:
                 glossary_block, glossary_count = await glossary_service.build_glossary_prompt_block(
                     glossary_db,
-                    owner_id=market.user_id,
                     market_id=market.id,
                     source_text="\n".join(cue.text for cue in cues),
                 )

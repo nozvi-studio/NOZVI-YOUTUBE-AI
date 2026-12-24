@@ -27,7 +27,9 @@ Ví dụ: một tập phim Trung có phụ đề cứng được nhập một l�
 | Dữ liệu | Hiện nằm ở đâu |
 | --- | --- |
 | Tài khoản, kết nối Google Drive, chi phí, nhật ký | Cloud, đăng nhập máy nào cũng thấy |
-| Thị trường, bảng thuật ngữ | Cloud, theo từng tài khoản. Quản trị viên thấy tất cả |
+| Danh sách thị trường (tên, ngôn ngữ, ghi chú dịch), bảng thuật ngữ | Cloud, một bộ cho mọi tài khoản |
+| Giọng nam/nữ, tốc độ đọc, số ký tự/giây, câu cao trào của từng thị trường | Riêng từng máy. Máy chưa chỉnh thì dùng số ban đầu trên cloud và giọng khuyên dùng |
+| Khóa dịch vụ (Claude, OpenAI, Gemini, OmniVoice) | Riêng từng máy, trong file cấu hình của máy. Không lưu trên cloud |
 | Nhà cung cấp dịch và giọng đọc, prompt dịch chung | Cloud, một bản cho mọi máy và mọi tài khoản |
 | Video, phụ đề, giọng đọc, MP4, danh sách việc | Riêng từng máy |
 | Thư viện giọng mẫu dùng chung (82 giọng, 13 ngôn ngữ) | Trên git, máy nào cập nhật code cũng có cùng bộ giọng |
@@ -64,8 +66,11 @@ Hai vai khớp với hai quyền trong app. Quản trị viên cũng làm đư�
 **Quy tắc đã chốt (2026-12-24):**
 
 - Mỗi người một tài khoản riêng, không dùng chung.
-- Nhà cung cấp, khóa dịch vụ và prompt dịch chung: một bản cho mọi máy, mọi thành viên được sửa.
-- Thị trường và giọng mẫu dùng chung cho cả nhóm. Giọng mẫu dùng chung đã có qua thư viện trên git. **Chưa làm:** thị trường và bảng thuật ngữ hiện vẫn riêng theo tài khoản.
+- Nhà cung cấp và prompt dịch chung: một bản cho mọi máy, mọi thành viên được sửa.
+- Khóa dịch vụ chỉ nằm trong file cấu hình của từng máy, không nhập hay xem được trong app.
+- Danh sách thị trường, bảng thuật ngữ và thư viện giọng dùng chung cho cả nhóm.
+- Giọng, tốc độ đọc, số ký tự/giây và câu cao trào do từng máy tự chỉnh, không ảnh hưởng máy khác. Giao diện không ghi chú mục nào chung, mục nào riêng.
+- Mỗi mã thị trường chỉ có một bản đang bật. Mọi thành viên được thêm và sửa thị trường, chỉ quản trị viên được xóa.
 - Các tài khoản dùng chung một máy được thấy video của nhau.
 
 ## 4. User story
@@ -135,7 +140,7 @@ Tiêu chí nghiệm thu mô tả hành vi app phải giữ. Mã trong cột "Ch�
 | US-31 | Là quản trị viên, tôi muốn dọn ổ đĩa mà không lo xóa nhầm. | Xem trước dung lượng thu hồi. Mục đã dọn vào thùng rác và khôi phục được trong thời gian lưu giữ. | P1 | F-21 |
 | US-32 | Là quản trị viên, tôi muốn chỉ người có tài khoản mới vào được app. | Không có đăng ký công khai. Chức năng dọn ổ đĩa chỉ mở cho quản trị viên. | P0 | F-22 |
 | US-33 | Là người làm video không biết kỹ thuật, tôi muốn tự cài app trên máy mới. | Chép file cấu hình rồi bấm đúp một file là cài xong. Chạy lại chỉ bổ sung phần còn thiếu. | P1 | F-23 |
-| US-34 | Là người làm video, tôi muốn đổi sang máy khác mà không phải cấu hình lại thị trường. | Đăng nhập máy khác thấy đủ thị trường, thuật ngữ và đúng giọng đã chọn từ thư viện chung. | P1 | F-25 |
+| US-34 | Là người làm video, tôi muốn đổi sang máy khác mà không phải tạo lại thị trường. | Đăng nhập máy khác thấy đủ thị trường và thuật ngữ. Giọng và tốc độ bắt đầu từ mức ban đầu, chỉnh lại được trên máy đó. | P1 | F-25 |
 | US-35 | Là quản trị viên, tôi muốn xem việc của mọi máy ở một nơi. | Lịch sử công việc gộp từ các máy, tìm được theo tên máy, tên video hoặc người chạy. | P1 | F-19 |
 
 ## 5. Chức năng
@@ -167,7 +172,7 @@ Tình trạng: **Có** là đang dùng được. **Cần kiểm chứng** là đ
 | Mã | Chức năng | Mô tả | Tình trạng |
 | --- | --- | --- | --- |
 | F-16 | Nghiên cứu kênh YouTube | Tối đa 20 kênh mỗi lượt, 200 video mỗi kênh; giữ lại tối đa 10 video dài từ 60 giây. Đọc và tải kịch bản. | Có, **chưa đạt US-25** (xem mục 8) |
-| F-17 | Thị trường | Ngôn ngữ, ký tự/giây, tốc độ đọc (0,5 đến 2 lần), ghi chú dịch, giọng mẫu nam/nữ từ thư viện hoặc tự tải lên. Prompt dịch dùng chung và xem trước. | Có |
+| F-17 | Thị trường | Ngôn ngữ, ký tự/giây, tốc độ đọc (0,5 đến 2 lần), ghi chú dịch, giọng mẫu nam/nữ từ thư viện hoặc tự tải lên. Prompt dịch dùng chung và xem trước. Cả nhóm dùng chung, chỉ quản trị viên được xóa. | Có |
 | F-18 | Chi phí | Thống kê theo ngày và theo model. Số tiền là ước tính theo đơn giá trong cấu hình. | Có, đơn giá OpenAI và Gemini cần đối chiếu |
 | F-19 | Tiến độ và nhật ký | Trạng thái tự cập nhật, bảng giám sát CPU, ổ đĩa và việc đang chạy, lịch sử và chi tiết lỗi. | Có |
 | F-20 | Phần cứng và kiểm tra máy | Ba chế độ sử dụng máy. Đo máy để gợi ý bộ mã hóa và số video chạy cùng lúc. | Có |
@@ -183,7 +188,7 @@ Tình trạng: **Có** là đang dùng được. **Cần kiểm chứng** là đ
 | --- | --- |
 | **Ổn định** | Hủy hoặc gián đoạn không làm mất phần đã xong. Câu không tạo được tiếng thì để im lặng kèm cảnh báo, không dừng cả video. |
 | **Đúng kết quả** | Không lặng lẽ thay bằng kết quả sai: không nạp được giọng mẫu hoặc dịch sai ngôn ngữ thì dừng và báo lỗi. |
-| **Bảo mật** | Phải đăng nhập mới dùng được dữ liệu. Khóa dịch vụ không hiện lại trên giao diện sau khi lưu. |
+| **Bảo mật** | Phải đăng nhập mới dùng được dữ liệu. Khóa dịch vụ chỉ nằm trên từng máy, giao diện chỉ cho biết đã có hay chưa. |
 | **Dữ liệu** | Video và file kết quả nằm trên máy xử lý. Riêng phần cần dịch vụ ngoài sẽ được gửi đi: phụ đề khi dịch, âm thanh khi dùng Groq, lời đọc khi dùng Gemini TTS. |
 | **Phần cứng** | Windows 10/11 64-bit, trống ít nhất 20 GB chưa tính video. Nên có card NVIDIA. Không có card thì đọc chữ chậm hơn và giọng đọc dùng Gemini. |
 | **Giao diện** | Tiếng Việt tự nhiên, không lộ thuật ngữ nội bộ, không emoji. |
@@ -211,11 +216,11 @@ App chưa đặt mục tiêu bằng số. Nên theo dõi các chỉ số sau r�
 
 Danh sách đầy đủ ở [STATUS.md](STATUS.md).
 
-- **Thị trường và thuật ngữ chưa dùng chung** như đã chốt ở mục 3. Hiện mỗi tài khoản phải tự tạo, nội dung có thể lệch nhau.
 - **Cấu hình chung do mọi thành viên sửa** (đã chốt). Một người sửa thì mọi máy đổi theo, nên cần báo nhau trước khi đổi.
 - **Mỗi tài khoản chỉ ghép được một máy cho phần "Kiểm tra máy".** Kiểm tra ở máy thứ hai sẽ thay kết quả và bộ mã hóa đã chọn của máy trước.
-- **Các máy có thể chạy khác phiên bản.** Mỗi máy phải tự cập nhật code. Quên cập nhật thì kết quả có thể khác nhau, và giọng mới thêm vào thư viện chưa có trên máy đó: app tự dùng giọng khuyên dùng của ngôn ngữ đó mà không báo. Giọng tự tải lên trong app cũng gặp điều này ở máy khác.
-- **Khóa dịch vụ nằm trên từng máy.** Khi có người nghỉ hoặc mất máy, cần đổi khóa và tắt tài khoản.
+- **Các máy có thể chạy khác phiên bản.** Mỗi máy phải tự cập nhật code. Quên cập nhật thì kết quả có thể khác nhau, và giọng mới thêm vào thư viện chưa có trên máy đó. Đã chọn giọng mà máy thiếu file thì app dừng và báo.
+- **Cùng một video, hai máy có thể ra kết quả khác nhau** cả về giọng và độ dài bản dịch, vì giọng, tốc độ và số ký tự/giây là riêng từng máy.
+- **Khóa dịch vụ nằm trên từng máy.** Máy thiếu khóa của nhà cung cấp đang chọn thì không chạy được bước đó. Khi có người nghỉ hoặc mất máy, cần đổi khóa và tắt tài khoản.
 - **Nghiên cứu kênh xếp hạng thiếu.** App chỉ giữ 10 video có view/giờ cao nhất rồi mới sắp lại, nên chọn Top 20 hoặc 50 vẫn chỉ có 10, và xếp theo tổng view, tương tác hay mới nhất có thể bỏ sót video.
 - **Tách 3 lớp chậm** và chiếm card đồ họa suốt quá trình, giọng đọc của video khác phải chờ.
 - **Kiểm tra ngôn ngữ dựa vào chữ viết**, nên không phân biệt được hai ngôn ngữ cùng dùng chữ Latin, ví dụ Anh và Indonesia.

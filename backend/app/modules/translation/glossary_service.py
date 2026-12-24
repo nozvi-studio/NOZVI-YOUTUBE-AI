@@ -1,9 +1,9 @@
-"""Structured translation glossary: CRUD with owner scoping and prompt injection for Step 2.
+"""Structured translation glossary: CRUD shared by the team and prompt injection for Step 2.
 
 Scope rules:
-- A term with `market_id IS NULL` is global for its owner (applies to all of that owner's markets).
+- A term with `market_id IS NULL` is global (applies to every market).
 - A market-scoped term overrides a global term with the same case-folded source term.
-- Translation uses the glossary of the market owner (`Market.user_id`).
+- Terms belong to the whole team; `user_id` only records who created them.
 """
 
 from __future__ import annotations
@@ -34,32 +34,14 @@ def _serialize(term: TranslationGlossaryTerm) -> GlossaryTermResponse:
     return GlossaryTermResponse.model_validate(term)
 
 
-async def _ensure_market_access(
-    db: AsyncSession,
-    user_id: UUID,
-    market_id: UUID,
-    *,
-    is_admin: bool,
-) -> Market:
-    stmt = select(Market).where(Market.id == market_id)
-    if not is_admin:
-        stmt = stmt.where(Market.user_id == user_id)
-    market = (await db.execute(stmt)).scalar_one_or_none()
-    if market is None:
+async def _ensure_market_exists(db: AsyncSession, market_id: UUID) -> None:
+    stmt = select(Market.id).where(Market.id == market_id)
+    if (await db.execute(stmt)).scalar_one_or_none() is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy thị trường này.")
-    return market
 
 
-async def _get_owned_term(
-    db: AsyncSession,
-    user_id: UUID,
-    term_id: UUID,
-    *,
-    is_admin: bool,
-) -> TranslationGlossaryTerm:
+async def _get_term(db: AsyncSession, term_id: UUID) -> TranslationGlossaryTerm:
     stmt = select(TranslationGlossaryTerm).where(TranslationGlossaryTerm.id == term_id)
-    if not is_admin:
-        stmt = stmt.where(TranslationGlossaryTerm.user_id == user_id)
     term = (await db.execute(stmt)).scalar_one_or_none()
     if term is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy thuật ngữ này.")
@@ -69,13 +51,11 @@ async def _get_owned_term(
 async def _ensure_unique(
     db: AsyncSession,
     *,
-    owner_id: UUID,
     market_id: UUID | None,
     source_term: str,
     exclude_id: UUID | None = None,
 ) -> None:
     stmt = select(TranslationGlossaryTerm.id).where(
-        TranslationGlossaryTerm.user_id == owner_id,
         func.lower(TranslationGlossaryTerm.source_term) == source_term.lower(),
     )
     stmt = stmt.where(
@@ -94,20 +74,15 @@ async def _ensure_unique(
 
 async def list_terms(
     db: AsyncSession,
-    user_id: UUID,
     *,
-    is_admin: bool = False,
     market_id: UUID | None = None,
     scope: GlossaryScope = "all",
     search: str | None = None,
 ) -> list[GlossaryTermResponse]:
     """List terms. With `market_id` and scope "all", returns global + that market's terms."""
     stmt = select(TranslationGlossaryTerm)
-    owner_id = user_id
     if market_id is not None:
-        market = await _ensure_market_access(db, user_id, market_id, is_admin=is_admin)
-        owner_id = market.user_id
-    stmt = stmt.where(TranslationGlossaryTerm.user_id == owner_id)
+        await _ensure_market_exists(db, market_id)
 
     if scope == "global":
         stmt = stmt.where(TranslationGlossaryTerm.market_id.is_(None))
@@ -141,22 +116,17 @@ async def create_term(
     db: AsyncSession,
     user_id: UUID,
     payload: CreateGlossaryTermRequest,
-    *,
-    is_admin: bool = False,
 ) -> GlossaryTermResponse:
-    owner_id = user_id
     if payload.market_id is not None:
-        market = await _ensure_market_access(db, user_id, payload.market_id, is_admin=is_admin)
-        owner_id = market.user_id
+        await _ensure_market_exists(db, payload.market_id)
     await _ensure_unique(
         db,
-        owner_id=owner_id,
         market_id=payload.market_id,
         source_term=payload.source_term,
     )
     now = datetime.now(timezone.utc)
     term = TranslationGlossaryTerm(
-        user_id=owner_id,
+        user_id=user_id,
         market_id=payload.market_id,
         source_term=payload.source_term,
         target_term=payload.target_term,
@@ -181,17 +151,13 @@ async def create_term(
 
 async def update_term(
     db: AsyncSession,
-    user_id: UUID,
     term_id: UUID,
     payload: UpdateGlossaryTermRequest,
-    *,
-    is_admin: bool = False,
 ) -> GlossaryTermResponse:
-    term = await _get_owned_term(db, user_id, term_id, is_admin=is_admin)
+    term = await _get_term(db, term_id)
     if payload.source_term is not None and payload.source_term != term.source_term:
         await _ensure_unique(
             db,
-            owner_id=term.user_id,
             market_id=term.market_id,
             source_term=payload.source_term,
             exclude_id=term.id,
@@ -217,12 +183,9 @@ async def update_term(
 
 async def delete_term(
     db: AsyncSession,
-    user_id: UUID,
     term_id: UUID,
-    *,
-    is_admin: bool = False,
 ) -> DeleteGlossaryTermResponse:
-    term = await _get_owned_term(db, user_id, term_id, is_admin=is_admin)
+    term = await _get_term(db, term_id)
     deleted_id = term.id
     await db.delete(term)
     await db.commit()
@@ -297,13 +260,11 @@ def render_glossary_block(terms: Sequence[TranslationGlossaryTerm]) -> str:
 async def build_glossary_prompt_block(
     db: AsyncSession,
     *,
-    owner_id: UUID,
     market_id: UUID,
     source_text: str,
 ) -> tuple[str, int]:
-    """Load the owner's global + market terms and render the block for terms found in the text."""
+    """Load the team's global + market terms and render the block for terms found in the text."""
     stmt = select(TranslationGlossaryTerm).where(
-        TranslationGlossaryTerm.user_id == owner_id,
         TranslationGlossaryTerm.is_active.is_(True),
         or_(
             TranslationGlossaryTerm.market_id.is_(None),

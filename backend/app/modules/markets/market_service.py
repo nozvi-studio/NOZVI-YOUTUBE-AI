@@ -1,5 +1,7 @@
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+import logging
+from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
@@ -23,27 +25,26 @@ from backend.app.schemas.market import (
 from backend.app.modules.translation.translation_prompt import (
     DEFAULT_TRANSLATION_PROMPT_TEMPLATE,
 )
-from backend.app.shared import token_crypto
+from backend.app.shared import machine_settings
+from backend.app.shared.market_machine_settings import save_machine_settings, with_machine_settings
 from backend.app.modules.translation import translation_providers
 from backend.app.modules.tts import tts_engines
 
-
-GEMINI_API_KEY_AAD = "market_global_config:gemini_api_key"
-OPENAI_API_KEY_AAD = "market_global_config:openai_api_key"
+logger = logging.getLogger(__name__)
 
 
-def resolve_openai_api_key(config: MarketGlobalConfig | None) -> str:
-    encrypted = (getattr(config, "openai_api_key_encrypted", "") or "").strip() if config else ""
-    if encrypted:
-        try:
-            return token_crypto.decrypt_secret(
-                encrypted,
-                OPENAI_API_KEY_AAD,
-                settings.TOKEN_ENCRYPTION_KEY,
-            )
-        except ValueError:
-            return settings.OPENAI_API_KEY
+# API keys come from this machine's environment only. The key columns that still exist on
+# MarketGlobalConfig are ignored.
+def resolve_openai_api_key() -> str:
     return settings.OPENAI_API_KEY
+
+
+def resolve_gemini_api_key() -> str:
+    return settings.GEMINI_API_KEY
+
+
+def resolve_omnivoice_api_key() -> str:
+    return settings.OMNIVOICE_API_KEY
 
 
 def resolve_translation_chain(config: MarketGlobalConfig | None) -> list[str]:
@@ -59,16 +60,16 @@ def resolve_translation_provider_configs(
 ) -> list["translation_providers.TranslationProviderConfig"]:
     return translation_providers.resolve_provider_configs(
         resolve_translation_chain(config),
-        openai_api_key=resolve_openai_api_key(config),
-        gemini_api_key=resolve_gemini_api_key(config),
+        openai_api_key=resolve_openai_api_key(),
+        gemini_api_key=resolve_gemini_api_key(),
     )
 
 
 def _describe_translation_providers(config: MarketGlobalConfig) -> list[dict[str, object]]:
     configs = translation_providers.resolve_provider_configs(
         translation_providers.SUPPORTED_TRANSLATION_PROVIDERS,
-        openai_api_key=resolve_openai_api_key(config),
-        gemini_api_key=resolve_gemini_api_key(config),
+        openai_api_key=resolve_openai_api_key(),
+        gemini_api_key=resolve_gemini_api_key(),
     )
     return [
         {
@@ -81,31 +82,55 @@ def _describe_translation_providers(config: MarketGlobalConfig) -> list[dict[str
     ]
 
 
-def resolve_gemini_api_key(config: MarketGlobalConfig | None) -> str:
-    encrypted = (getattr(config, "gemini_api_key_encrypted", "") or "").strip() if config else ""
-    if encrypted:
-        try:
-            return token_crypto.decrypt_secret(
-                encrypted,
-                GEMINI_API_KEY_AAD,
-                settings.TOKEN_ENCRYPTION_KEY,
-            )
-        except ValueError:
-            return settings.GEMINI_API_KEY
-    return settings.GEMINI_API_KEY
-
-
 def serialize_market(market: Market) -> MarketResponse:
-    return MarketResponse.model_validate(market)
+    """The shared market with this machine's reading settings applied."""
+    return MarketResponse.model_validate(with_machine_settings(market))
+
+
+def _save_on_this_machine(market: Market, **changes: object) -> None:
+    """Store what the user chose, even when it equals the shared value.
+
+    Copies of one code can have different shared values, so a skipped choice would change
+    as soon as another copy is used.
+    """
+    changed = {k: v for k, v in changes.items() if v is not None}
+    if not changed:
+        return
+    current = with_machine_settings(market)
+    for gender in ("male", "female"):
+        # A transcript is only valid for its own audio, so the two are always stored together.
+        pair = (f"tts_ref_audio_{gender}", f"tts_ref_text_{gender}")
+        if any(name in changed for name in pair):
+            for name in pair:
+                changed.setdefault(name, getattr(current, name) or "")
+    try:
+        save_machine_settings(market, **changed)
+    except OSError as err:
+        raise HTTPException(
+            status_code=503,
+            detail="Chưa lưu được cài đặt trên máy này. Hãy thử lại.",
+        ) from err
+
+
+def _save_form_changes(market: Market, **values: object) -> None:
+    """The form sends every field; untouched ones keep following the shared market."""
+    current = with_machine_settings(market)
+    _save_on_this_machine(market, **{k: v for k, v in values.items() if v != getattr(current, k)})
+
+
+def _delete_unused_voice_file(market_id: UUID, slot: str) -> None:
+    """Remove an uploaded sample unless a market's settings on this machine still use it.
+
+    Files are stored per market, settings per code: another copy of the code may read it.
+    """
+    root = Path(settings.MEDIA_DATA_DIR).resolve()
+    path = tts_engines.voice_sample_path(market_id, slot).relative_to(root).as_posix()
+    if not machine_settings.market_settings_mention(path):
+        tts_engines.delete_voice_sample_file(market_id, slot)
 
 
 def _serialize_global_config(config: MarketGlobalConfig) -> MarketGlobalConfigResponse:
     effective_url = (getattr(config, "omnivoice_api_url", "") or "").strip() or settings.OMNIVOICE_API_URL
-    has_key = bool((getattr(config, "omnivoice_api_key", "") or "").strip() or settings.OMNIVOICE_API_KEY)
-    has_gemini_key = bool(
-        (getattr(config, "gemini_api_key_encrypted", "") or "").strip()
-        or settings.GEMINI_API_KEY
-    )
     effective_gemini_model = (
         (getattr(config, "gemini_tts_model", "") or "").strip()
         or settings.GEMINI_TTS_MODEL
@@ -122,15 +147,11 @@ def _serialize_global_config(config: MarketGlobalConfig) -> MarketGlobalConfigRe
         (info for info in provider_infos if info["id"] == chain[0]),
         provider_infos[0],
     )
-    has_openai_key = bool(
-        (getattr(config, "openai_api_key_encrypted", "") or "").strip()
-        or settings.OPENAI_API_KEY
-    )
     return MarketGlobalConfigResponse(
         tts_provider=provider_key,
         omnivoice_api_url=effective_url,
-        has_omnivoice_api_key=has_key,
-        has_gemini_api_key=has_gemini_key,
+        has_omnivoice_api_key=bool(resolve_omnivoice_api_key()),
+        has_gemini_api_key=bool(resolve_gemini_api_key()),
         gemini_tts_model=effective_gemini_model,
         tts_concurrency=effective_tts_concurrency,
         translation_prompt_template=config.translation_prompt_template,
@@ -139,7 +160,7 @@ def _serialize_global_config(config: MarketGlobalConfig) -> MarketGlobalConfigRe
         translation_model=str(primary_info["model"]),
         translation_provider_chain=chain,
         translation_providers=provider_infos,
-        has_openai_api_key=has_openai_key,
+        has_openai_api_key=bool(resolve_openai_api_key()),
         updated_at=config.updated_at,
     )
 
@@ -190,43 +211,6 @@ async def update_global_config(
             )
         config.omnivoice_api_url = clean_url
 
-    if payload.omnivoice_api_key is not None:
-        config.omnivoice_api_key = payload.omnivoice_api_key.strip()
-
-    if payload.gemini_api_key is not None:
-        clean_gemini_key = payload.gemini_api_key.strip()
-        if not clean_gemini_key:
-            config.gemini_api_key_encrypted = ""
-        else:
-            try:
-                config.gemini_api_key_encrypted = token_crypto.encrypt_secret(
-                    clean_gemini_key,
-                    GEMINI_API_KEY_AAD,
-                    settings.TOKEN_ENCRYPTION_KEY,
-                )
-            except ValueError as exc:
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"Không thể mã hóa API key Gemini: {exc}",
-                ) from exc
-
-    if payload.openai_api_key is not None:
-        clean_openai_key = payload.openai_api_key.strip()
-        if not clean_openai_key:
-            config.openai_api_key_encrypted = ""
-        else:
-            try:
-                config.openai_api_key_encrypted = token_crypto.encrypt_secret(
-                    clean_openai_key,
-                    OPENAI_API_KEY_AAD,
-                    settings.TOKEN_ENCRYPTION_KEY,
-                )
-            except ValueError as exc:
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"Không thể mã hóa API key OpenAI: {exc}",
-                ) from exc
-
     if payload.translation_provider_chain is not None:
         if not payload.translation_provider_chain:
             raise HTTPException(
@@ -254,7 +238,6 @@ async def check_omnivoice_connection(
     db: AsyncSession,
     *,
     override_url: str | None = None,
-    override_api_key: str | None = None,
 ) -> dict[str, object]:
     config = await _get_or_create_global_config(db)
     api_url = (
@@ -262,12 +245,7 @@ async def check_omnivoice_connection(
         if override_url is not None
         else ((config.omnivoice_api_url or "").strip() or settings.OMNIVOICE_API_URL)
     )
-    api_key = (
-        override_api_key.strip()
-        if override_api_key is not None and override_api_key.strip()
-        else ((config.omnivoice_api_key or "").strip() or settings.OMNIVOICE_API_KEY)
-    )
-    return await tts_engines.check_omnivoice_health(api_url, api_key)
+    return await tts_engines.check_omnivoice_health(api_url, resolve_omnivoice_api_key())
 
 
 async def check_tts_connection(
@@ -275,31 +253,20 @@ async def check_tts_connection(
     *,
     provider: str | None = None,
     override_url: str | None = None,
-    override_api_key: str | None = None,
-    override_gemini_api_key: str | None = None,
     override_gemini_model: str | None = None,
 ) -> dict[str, object]:
     config = await _get_or_create_global_config(db)
     raw_target = (provider or config.tts_provider or "omnivoice").strip().lower()
     target = "omnivoice" if raw_target in ("", "edge_tts") else raw_target
     if target == "gemini_tts":
-        api_key = (
-            override_gemini_api_key.strip()
-            if override_gemini_api_key is not None and override_gemini_api_key.strip()
-            else resolve_gemini_api_key(config)
-        )
         model = (
             override_gemini_model.strip()
             if override_gemini_model is not None and override_gemini_model.strip()
             else ((getattr(config, "gemini_tts_model", "") or "").strip() or settings.GEMINI_TTS_MODEL)
         )
-        return await tts_engines.check_gemini_tts_health(api_key, model)
+        return await tts_engines.check_gemini_tts_health(resolve_gemini_api_key(), model)
     if target == "omnivoice":
-        return await check_omnivoice_connection(
-            db,
-            override_url=override_url,
-            override_api_key=override_api_key,
-        )
+        return await check_omnivoice_connection(db, override_url=override_url)
     return {
         "ok": False,
         "mode": "unsupported",
@@ -563,16 +530,13 @@ async def get_daily_api_usage(
 
 
 async def list_markets(
-    user_id: UUID,
     db: AsyncSession,
     *,
-    is_admin: bool = False,
     search: str | None = None,
     is_active: bool | None = None,
 ) -> list[MarketResponse]:
+    """Every market of the team; `Market.user_id` only records who created it."""
     stmt = select(Market).order_by(desc(Market.created_at))
-    if not is_admin:
-        stmt = stmt.where(Market.user_id == user_id)
     if is_active is not None:
         stmt = stmt.where(Market.is_active == is_active)
     clean_search = (search or "").strip()
@@ -589,20 +553,33 @@ async def list_markets(
     return [serialize_market(item) for item in rows]
 
 
-async def _find_market(
-    user_id: UUID,
-    market_id: UUID,
-    db: AsyncSession,
-    *,
-    is_admin: bool = False,
-) -> Market:
+async def _find_market(market_id: UUID, db: AsyncSession) -> Market:
     stmt = select(Market).where(Market.id == market_id)
-    if not is_admin:
-        stmt = stmt.where(Market.user_id == user_id)
     market = (await db.execute(stmt)).scalar_one_or_none()
     if market is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy thị trường này.")
     return market
+
+
+async def _ensure_code_free(
+    db: AsyncSession,
+    code: str,
+    *,
+    exclude_id: UUID | None = None,
+) -> None:
+    """The team may keep paused copies of a code, but only one active market."""
+    stmt = select(Market).where(Market.code == code, Market.is_active.is_(True))
+    rows = (await db.execute(stmt)).scalars().all()
+    if any(m.is_active and m.id != exclude_id for m in rows):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Mã thị trường '{code}' đang được dùng.",
+        )
+
+
+async def _code_used_elsewhere(db: AsyncSession, code: str, market_id: UUID) -> bool:
+    rows = (await db.execute(select(Market).where(Market.code == code))).scalars().all()
+    return any(m.id != market_id for m in rows)
 
 
 async def create_market(
@@ -610,15 +587,23 @@ async def create_market(
     payload: CreateMarketRequest,
     db: AsyncSession,
 ) -> MarketResponse:
-    dup_stmt = select(Market).where(
-        Market.user_id == user_id,
-        Market.code == payload.code,
-    )
-    existing = (await db.execute(dup_stmt)).scalar_one_or_none()
-    if existing is not None:
+    if payload.is_active:
+        await _ensure_code_free(db, payload.code)
+    # The DB allows one row per creator and code, so their paused copy must be reused.
+    own_stmt = select(Market).where(Market.user_id == user_id, Market.code == payload.code)
+    own = next(iter((await db.execute(own_stmt)).scalars().all()), None)
+    if own is not None and own.is_active:
         raise HTTPException(
             status_code=409,
-            detail=f"Mã thị trường '{payload.code}' đã tồn tại.",
+            detail=f"Mã thị trường '{payload.code}' đang được dùng.",
+        )
+    if own is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Bạn đã có thị trường '{payload.code}' đang tạm tắt. "
+                "Hãy bấm Kích hoạt để dùng lại."
+            ),
         )
 
     now = datetime.now(timezone.utc)
@@ -646,97 +631,106 @@ async def create_market(
             status_code=409,
             detail=f"Mã thị trường '{payload.code}' đã tồn tại.",
         ) from err
+    if not await _code_used_elsewhere(db, market.code, market.id):
+        # Leftovers of a deleted market must not hide the numbers just entered.
+        machine_settings.clear_market_settings(market.code)
+    elif market.is_active:
+        # Paused copies share these settings, so the numbers just entered replace them.
+        entered = ("chars_per_second", "tts_speaking_rate", "tts_voice_male", "tts_voice_female")
+        _save_on_this_machine(market, **{name: getattr(market, name) for name in entered})
     return serialize_market(market)
 
 
 async def update_market(
-    user_id: UUID,
     market_id: UUID,
     payload: UpdateMarketRequest,
     db: AsyncSession,
-    *,
-    is_admin: bool = False,
 ) -> MarketResponse:
-    market = await _find_market(user_id, market_id, db, is_admin=is_admin)
+    market = await _find_market(market_id, db)
 
-    if payload.code is not None and payload.code != market.code:
-        dup_stmt = select(Market).where(
-            Market.user_id == market.user_id,
-            Market.code == payload.code,
-            Market.id != market.id,
-        )
-        if (await db.execute(dup_stmt)).scalar_one_or_none() is not None:
+    old_code = market.code
+    new_code = payload.code if payload.code is not None else old_code
+    will_be_active = market.is_active if payload.is_active is None else bool(payload.is_active)
+    if will_be_active and (new_code != old_code or not market.is_active):
+        await _ensure_code_free(db, new_code, exclude_id=market.id)
+
+    shared = {
+        "code": new_code,
+        "name": payload.name.strip() if payload.name is not None else None,
+        "target_language": payload.target_language.strip() if payload.target_language is not None else None,
+        "lang_notes": payload.lang_notes.strip() if payload.lang_notes is not None else None,
+        "is_active": bool(payload.is_active) if payload.is_active is not None else None,
+    }
+    # The form sends every field. Only a real change may touch `updated_at`, because the
+    # latest edit decides which copy of a duplicated code the team uses.
+    shared_changed = {k: v for k, v in shared.items() if v is not None and v != getattr(market, k)}
+    if shared_changed:
+        for name, value in shared_changed.items():
+            setattr(market, name, value)
+        market.updated_at = datetime.now(timezone.utc)
+        try:
+            await db.commit()
+        except IntegrityError as err:
+            await db.rollback()
             raise HTTPException(
                 status_code=409,
-                detail=f"Mã thị trường '{payload.code}' đã tồn tại.",
-            )
-        market.code = payload.code
+                detail="Mã thị trường bị trùng lặp.",
+            ) from err
+    if new_code != old_code and not await _code_used_elsewhere(db, new_code, market.id):
+        machine_settings.copy_market_settings(old_code, new_code)
 
-    if payload.name is not None:
-        market.name = payload.name.strip()
-    if payload.target_language is not None:
-        market.target_language = payload.target_language.strip()
-    if payload.chars_per_second is not None:
-        market.chars_per_second = float(payload.chars_per_second)
-    if payload.lang_notes is not None:
-        market.lang_notes = payload.lang_notes.strip()
-    if payload.tts_voice_male is not None:
-        market.tts_voice_male = payload.tts_voice_male.strip()
-    if payload.tts_voice_female is not None:
-        market.tts_voice_female = payload.tts_voice_female.strip()
-    if payload.tts_ref_text_male is not None:
-        market.tts_ref_text_male = payload.tts_ref_text_male.strip()
-    if payload.tts_ref_text_female is not None:
-        market.tts_ref_text_female = payload.tts_ref_text_female.strip()
-    if payload.tts_speaking_rate is not None:
-        market.tts_speaking_rate = float(payload.tts_speaking_rate)
+    climax_config = None
     if payload.tts_climax_config is not None:
         from backend.app.modules.speakers import climax_voice
 
-        current = climax_voice.normalize_climax_config(market.tts_climax_config)
+        current = climax_voice.normalize_climax_config(with_machine_settings(market).tts_climax_config)
         incoming = dict(payload.tts_climax_config)
         # Reference samples are managed by the voice-sample endpoints, never by this PATCH.
         incoming.pop("refAudio", None)
-        merged = climax_voice.normalize_climax_config({**current, **incoming})
-        merged["refAudio"] = current["refAudio"]
+        climax_config = climax_voice.normalize_climax_config({**current, **incoming})
+        climax_config["refAudio"] = current["refAudio"]
         if not isinstance(incoming.get("refText"), dict):
-            merged["refText"] = current["refText"]
-        market.tts_climax_config = merged
-    if payload.is_active is not None:
-        market.is_active = bool(payload.is_active)
+            climax_config["refText"] = current["refText"]
 
-    market.updated_at = datetime.now(timezone.utc)
-    try:
-        await db.commit()
-    except IntegrityError as err:
-        await db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Mã thị trường bị trùng lặp.",
-        ) from err
+    texts = {
+        name: value.strip() if value is not None else None
+        for name, value in (
+            ("tts_voice_male", payload.tts_voice_male),
+            ("tts_voice_female", payload.tts_voice_female),
+            ("tts_ref_text_male", payload.tts_ref_text_male),
+            ("tts_ref_text_female", payload.tts_ref_text_female),
+        )
+    }
+    _save_form_changes(
+        market,
+        chars_per_second=payload.chars_per_second,
+        tts_speaking_rate=payload.tts_speaking_rate,
+        tts_climax_config=climax_config,
+        **texts,
+    )
     return serialize_market(market)
 
 
 async def delete_market(
-    user_id: UUID,
     market_id: UUID,
     db: AsyncSession,
-    *,
-    is_admin: bool = False,
 ) -> DeleteMarketResponse:
-    market = await _find_market(user_id, market_id, db, is_admin=is_admin)
+    market = await _find_market(market_id, db)
+    code = market.code
     await db.delete(market)
     await db.commit()
-    for gender in ("male", "female"):
-        try:
-            tts_engines.delete_voice_sample_file(market_id, gender)
-        except Exception:
-            pass
+    try:
+        if not await _code_used_elsewhere(db, code, market_id):
+            machine_settings.clear_market_settings(code)
+        for gender in ("male", "female"):
+            _delete_unused_voice_file(market_id, gender)
+    except Exception as err:
+        # The market is already gone; a leftover file is harmless.
+        logger.warning("event=market_voice_cleanup_failed market=%s error=%s", market_id, type(err).__name__)
     return DeleteMarketResponse(deleted=True, market_id=market_id)
 
 
 async def upload_market_voice_sample(
-    user_id: UUID,
     market_id: UUID,
     gender: tts_engines.VoiceGender,
     raw_bytes: bytes,
@@ -744,10 +738,9 @@ async def upload_market_voice_sample(
     ref_text: str | None,
     db: AsyncSession,
     *,
-    is_admin: bool = False,
     variant: str | None = None,
 ) -> MarketResponse:
-    market = await _find_market(user_id, market_id, db, is_admin=is_admin)
+    market = await _find_market(market_id, db)
     slot = f"{gender}_climax" if variant == "climax" else gender
     try:
         meta = tts_engines.normalize_voice_sample(
@@ -762,35 +755,30 @@ async def upload_market_voice_sample(
     if variant == "climax":
         from backend.app.modules.speakers import climax_voice
 
-        cfg = climax_voice.normalize_climax_config(market.tts_climax_config)
+        cfg = climax_voice.normalize_climax_config(with_machine_settings(market).tts_climax_config)
         cfg["refAudio"][gender] = meta.relative_path
         if ref_text is not None:
             cfg["refText"][gender] = ref_text.strip()
-        market.tts_climax_config = cfg
-    elif gender == "male":
-        market.tts_ref_audio_male = meta.relative_path
-        if ref_text is not None:
-            market.tts_ref_text_male = ref_text.strip()
+        _save_on_this_machine(market, tts_climax_config=cfg)
     else:
-        market.tts_ref_audio_female = meta.relative_path
-        if ref_text is not None:
-            market.tts_ref_text_female = ref_text.strip()
-
-    market.updated_at = datetime.now(timezone.utc)
-    await db.commit()
+        _save_on_this_machine(
+            market,
+            **{
+                f"tts_ref_audio_{gender}": meta.relative_path,
+                f"tts_ref_text_{gender}": ref_text.strip() if ref_text is not None else None,
+            },
+        )
     return serialize_market(market)
 
 
 async def get_market_voice_sample_path(
-    user_id: UUID,
     market_id: UUID,
     gender: tts_engines.VoiceGender,
     db: AsyncSession,
     *,
-    is_admin: bool = False,
     variant: str | None = None,
 ):
-    market = await _find_market(user_id, market_id, db, is_admin=is_admin)
+    market = with_machine_settings(await _find_market(market_id, db))
     if variant == "climax":
         from backend.app.modules.speakers import climax_voice
 
@@ -806,35 +794,24 @@ async def get_market_voice_sample_path(
 
 
 async def delete_market_voice_sample(
-    user_id: UUID,
     market_id: UUID,
     gender: tts_engines.VoiceGender,
     db: AsyncSession,
     *,
-    is_admin: bool = False,
     variant: str | None = None,
 ) -> MarketResponse:
-    market = await _find_market(user_id, market_id, db, is_admin=is_admin)
+    market = await _find_market(market_id, db)
     if variant == "climax":
         from backend.app.modules.speakers import climax_voice
 
-        tts_engines.delete_voice_sample_file(market.id, f"{gender}_climax")
-        cfg = climax_voice.normalize_climax_config(market.tts_climax_config)
+        cfg = climax_voice.normalize_climax_config(with_machine_settings(market).tts_climax_config)
         cfg["refAudio"][gender] = ""
         cfg["refText"][gender] = ""
-        market.tts_climax_config = cfg
-        market.updated_at = datetime.now(timezone.utc)
-        await db.commit()
+        _save_on_this_machine(market, tts_climax_config=cfg)
+        _delete_unused_voice_file(market.id, f"{gender}_climax")
         return serialize_market(market)
-    tts_engines.delete_voice_sample_file(market.id, gender)
-    if gender == "male":
-        market.tts_ref_audio_male = ""
-        market.tts_ref_text_male = ""
-    else:
-        market.tts_ref_audio_female = ""
-        market.tts_ref_text_female = ""
-    market.updated_at = datetime.now(timezone.utc)
-    await db.commit()
+    _save_on_this_machine(market, **{f"tts_ref_audio_{gender}": "", f"tts_ref_text_{gender}": ""})
+    _delete_unused_voice_file(market.id, gender)
     return serialize_market(market)
 
 
@@ -872,7 +849,6 @@ def get_voice_catalog_preview_path(lang: str, voice_id: str):
 
 
 async def apply_market_voice_catalog_preset(
-    user_id: UUID,
     market_id: UUID,
     gender: tts_engines.VoiceGender,
     *,
@@ -880,36 +856,20 @@ async def apply_market_voice_catalog_preset(
     voice_id: str,
     sync_cps: bool,
     db: AsyncSession,
-    is_admin: bool = False,
 ) -> MarketResponse:
     from backend.app.modules.tts import voice_catalog
 
-    market = await _find_market(user_id, market_id, db, is_admin=is_admin)
+    market = await _find_market(market_id, db)
     voice = voice_catalog.get_catalog_voice(lang, voice_id)
     if voice is None or not voice.wav_path.is_file():
         raise HTTPException(status_code=404, detail="Không tìm thấy giọng mẫu trong thư viện.")
 
-    raw_bytes = voice.wav_path.read_bytes()
-    try:
-        meta = tts_engines.normalize_voice_sample(
-            raw_bytes,
-            market_id=market.id,
-            gender=gender,
-            original_filename=voice.wav_filename,
-        )
-    except tts_engines.TtsEngineError as err:
-        raise HTTPException(status_code=422, detail=str(err)) from err
-
-    if gender == "male":
-        market.tts_ref_audio_male = meta.relative_path
-        market.tts_ref_text_male = voice.ref_text
-    else:
-        market.tts_ref_audio_female = meta.relative_path
-        market.tts_ref_text_female = voice.ref_text
-
-    if sync_cps and voice.cps is not None and 0 < voice.cps <= 50:
-        market.chars_per_second = round(float(voice.cps), 1)
-
-    market.updated_at = datetime.now(timezone.utc)
-    await db.commit()
+    # Keep the library path: the library ships with the code, so every machine can resolve
+    # it. A copy under the local data folder would exist on this machine only.
+    sync_rate = sync_cps and voice.cps is not None and 0 < voice.cps <= 50
+    _save_on_this_machine(
+        market,
+        chars_per_second=round(float(voice.cps), 1) if sync_rate else None,
+        **{f"tts_ref_audio_{gender}": voice.relative_path, f"tts_ref_text_{gender}": voice.ref_text},
+    )
     return serialize_market(market)

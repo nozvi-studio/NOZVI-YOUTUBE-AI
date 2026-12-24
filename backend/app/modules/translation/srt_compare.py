@@ -2,7 +2,6 @@
 
 import json
 from pathlib import Path
-from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +16,8 @@ from backend.app.schemas.transvoice import (
     SrtCompareCueResponse,
     TaskSrtCompareResponse,
 )
-from backend.app.shared import media_processor
+from backend.app.shared import market_lookup, media_processor
+from backend.app.shared.market_machine_settings import with_machine_settings
 from backend.app.shared.srt_utils import SrtCue, parse_srt_cues
 from backend.app.modules.translation.translated_srt_files import (
     list_task_translated_srt_files,
@@ -61,33 +61,20 @@ async def build_task_srt_compare(
 
     translated_files = list_task_translated_srt_files(root, task)
 
-    # Load user's markets (plus any assigned target_market_ids) to enrich all tabs
+    # Load the team's markets to enrich all tabs
     assigned_ids_raw: list[str] = [str(mid) for mid in (task.target_market_ids or []) if mid]
     if not assigned_ids_raw and task.target_market_id is not None:
         assigned_ids_raw = [str(task.target_market_id)]
-    assigned_uuids: list[UUID] = []
-    for mid_str in assigned_ids_raw:
-        try:
-            assigned_uuids.append(UUID(mid_str))
-        except (TypeError, ValueError):
-            continue
 
     markets_by_code: dict[str, Market] = {}
     markets_by_id: dict[str, Market] = {}
     selected_task_market: Market | None = None
     try:
-        from sqlalchemy import or_
-
-        market_filter = (
-            or_(Market.user_id == task.user_id, Market.id.in_(assigned_uuids))
-            if assigned_uuids
-            else (Market.user_id == task.user_id)
-        )
-        all_markets_res = await db.execute(select(Market).where(market_filter))
-        all_markets = list(all_markets_res.scalars().all())
+        all_markets = [
+            with_machine_settings(m) for m in (await db.execute(select(Market))).scalars().all()
+        ]
+        markets_by_code.update(market_lookup.canonical_markets(all_markets))
         for m in all_markets:
-            code_u = m.code.upper()
-            markets_by_code[code_u] = m
             markets_by_id[str(m.id)] = m
             if task.target_market_id and m.id == task.target_market_id:
                 selected_task_market = m
@@ -100,6 +87,7 @@ async def build_task_srt_compare(
                 )
             ).scalar_one_or_none()
             if selected_task_market is not None:
+                selected_task_market = with_machine_settings(selected_task_market)
                 markets_by_code[selected_task_market.code.upper()] = selected_task_market
                 markets_by_id[str(selected_task_market.id)] = selected_task_market
 
