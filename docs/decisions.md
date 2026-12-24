@@ -16,8 +16,12 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
-| Nhà cung cấp, khóa dịch vụ và prompt dịch: một bản trên cloud cho mọi máy, mọi thành viên được sửa (`PATCH /markets/config` không cần quyền quản trị) | Người dùng chốt 2026-12-24: công cụ nội bộ, chỉnh một lần dùng cho mọi máy. Đánh đổi: một người sửa thì mọi máy đổi theo | `docs/prd` |
-| Thị trường, thuật ngữ và giọng mẫu dùng chung cả nhóm (thị trường và thuật ngữ: chưa làm) | Người dùng chốt 2026-12-24: bản dịch và giọng phải giống nhau giữa các tài khoản | `docs/prd` |
+| Nhà cung cấp và prompt dịch: một bản trên cloud cho mọi máy, mọi thành viên được sửa (`PATCH /markets/config` không cần quyền quản trị) | Người dùng chốt 2026-12-24: công cụ nội bộ, chỉnh một lần dùng cho mọi máy. Đánh đổi: một người sửa thì mọi máy đổi theo | `docs/prd` |
+| Khóa dịch vụ chỉ đọc từ `.env` của từng máy; các cột khóa trên cloud giữ lại nhưng bỏ qua | Người dùng chốt 2026-12-24. Đánh đổi: đổi khóa phải sửa từng máy. Giữ cột để không cần migration | `feat/shared-markets` |
+| Thị trường, thuật ngữ và giọng mẫu dùng chung cả nhóm; `user_id` chỉ ghi người tạo | Người dùng chốt 2026-12-24: bản dịch và giọng phải giống nhau giữa các tài khoản | `feat/shared-markets` |
+| Mỗi mã thị trường có một bản chuẩn: bản đang bật, rồi bản sửa gần nhất. Bộ quét chuyển video, bản đọc và lượt render sang bản đó | Bản trùng của nhiều tài khoản vẫn nằm trên cloud. Xóa đi sẽ mất lời đọc đã sửa tay | `feat/shared-markets` |
+| Chỉ quản trị viên được xóa thị trường | Xóa một thị trường ảnh hưởng video trên mọi máy | `feat/shared-markets` |
+| Chọn giọng thư viện thì lưu đường dẫn thư viện, không chép file vào `data/` | File chép chỉ có trên một máy, máy khác sẽ tự đổi sang giọng khác | `feat/shared-markets` |
 | Các tài khoản dùng chung một máy thấy video của nhau | Người dùng chốt 2026-12-24: nội bộ, mỗi người một tài khoản nhưng có thể chung máy | `docs/prd` |
 | Một gốc import duy nhất: `backend.app` | Hai gốc nạp cùng một file thành hai bản, test patch sẽ không có tác dụng | `refactor-modular` |
 | Không để lại file re-export khi chuyển module | Test patch vào file trung gian vẫn đạt nhưng không kiểm tra gì | `refactor-modular` |

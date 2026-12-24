@@ -58,8 +58,10 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 
 **Giới hạn đã biết**
 - Nhiều máy: giọng mẫu dùng chung nằm trong `voices/` trên git. Nếu máy thiếu file giọng đã chọn (chưa pull, hoặc giọng tự tải lên ở máy khác), `narration_draft.py` dùng giọng khuyên dùng của ngôn ngữ đó mà không báo. Chưa sửa.
-- Nhiều máy: `worker_machines` khóa theo `user_id`, nên mỗi tài khoản chỉ ghép một máy. Thị trường và thuật ngữ lưu theo tài khoản, thành viên không thấy của nhau. Chưa sửa.
-- Đã chốt, chưa làm: thị trường và thuật ngữ dùng chung cho mọi tài khoản (hiện lọc theo `user_id`).
+- Nhiều máy: `worker_machines` khóa theo `user_id`, nên mỗi tài khoản chỉ ghép một máy. Chưa sửa.
+- Thị trường trùng mã: 7 bản trên cloud cho 3 mã (KR 3, PH 3, VI 1, đọc ngày 2026-12-24). Video tự theo bản đang bật, nếu có nhiều bản đang bật thì theo bản sửa gần nhất. **Chờ người dùng:** tắt 4 bản KR, PH cũ, rồi từng máy quét lại thư mục dữ liệu.
+- **Chờ người dùng:** xóa khóa OmniVoice cũ còn nằm trong `market_global_config` trên cloud. App không đọc khóa này nữa.
+- Câu báo thiếu khóa ở `tts/tts_gemini.py` còn bảo nhập khóa trong mục Thị trường. `token_crypto.encrypt_secret` và `decrypt_secret` không còn nơi dùng trong app. Chưa sửa.
 - Nghiên cứu kênh: backend chỉ trả 10 video có view/giờ cao nhất (`max_videos=10` trong `research/router.py`), trong khi giao diện cho chọn Top 20 và 50. Xếp theo tổng view, tương tác hoặc mới nhất cũng chỉ sắp trong 10 video này. Chưa sửa.
 - Tách 3 lớp: AI chỉ gỡ lời thoại. Tách nhạc với tiếng động vẫn là bộ lọc, vì chưa có model nào làm việc này. Không có DeepFilterNet trên Windows (cần Rust). Cổng tiếng nói PANNs chạy trên video 88 phút nhưng không giảm âm đoạn nào, chưa kiểm chứng là nó bắt được tiếng nói lọt vào nhạc.
 - Tách 3 lớp giữ lượt GPU suốt quá trình (khoảng 40 giây cho mỗi phút video), giọng đọc phải chờ. Sidecar ở máy khác vẫn dùng đường tải lên cũ, chưa chia đoạn phía backend.

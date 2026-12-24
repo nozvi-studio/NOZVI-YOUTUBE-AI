@@ -18,6 +18,23 @@ Mẫu:
 
 ---
 
+## feat/shared-markets
+- **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2026-12-24
+- **Mục tiêu:** mọi tài khoản dùng chung một bộ thị trường và thuật ngữ; khóa dịch vụ chỉ nằm trong `.env` của từng máy.
+- **Đã xong:**
+  - Thành viên thấy và sửa được mọi thị trường, thuật ngữ. Chỉ quản trị viên được xóa thị trường. Mỗi mã chỉ có một bản đang bật.
+  - Video đang gắn với bản thị trường trùng tự chuyển sang bản cả nhóm dùng, giữ nguyên lời đọc đã sửa tay và kết quả render.
+  - Chọn giọng từ thư viện thì máy nào cũng dùng đúng giọng đó. Trước đây file được chép vào `data/` nên chỉ có trên máy đã chọn.
+  - App chỉ đọc khóa Claude, OpenAI, Gemini, OmniVoice từ `.env`. Bỏ các ô nhập khóa trên trang Thị trường.
+- **Còn lại, cần người dùng khi triển khai:**
+  1. Mỗi máy: thêm `OMNIVOICE_API_KEY` vào `.env` nếu máy chủ OmniVoice đặt khóa. Cập nhật code, khởi động lại.
+  2. Tạo giọng xong các video đang duyệt dở.
+  3. Tắt 4 bản KR, PH cũ trên cloud.
+  4. Từng máy quét lại thư mục dữ liệu.
+  5. Xóa khóa OmniVoice cũ trên cloud.
+- **Phạm vi:** backend `markets`, `translation`, `narration`, `render`, `pipeline`, file mới `shared/market_lookup.py`; trang Thị trường ở frontend. API bỏ các trường khóa ở request. Không có migration.
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. Phần bị ảnh hưởng đạt: 273 test backend (`markets`, `pipeline`, `translation`, `narration`, `render`, `contracts`, 2 file integration, 1 file core), `lint-imports`, build, `uiCopyGuardrail`. Toàn bộ backend, frontend và E2E chưa chạy, để tới lúc merge. Chưa thử trên app với dữ liệu cloud thật.
+
 ## docs/prd
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-24
 - **Mục tiêu:** có một tài liệu mô tả sản phẩm làm gì, cho ai và thế nào là đạt.

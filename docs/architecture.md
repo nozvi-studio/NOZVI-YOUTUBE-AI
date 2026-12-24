@@ -49,7 +49,7 @@ Tầng trên được gọi tầng dưới, không ngược lại:
 | `translation` | Bước 2: dịch, glossary, cache theo lô, so sánh SRT |
 | `narration`, `tts` | Bước 3: duyệt lời đọc và tổng hợp, các engine giọng và kiểm tra chất lượng |
 | `render` | Bước 4: tách nhạc nền, trộn âm, phụ đề, mã hóa |
-| `markets` | Thị trường, giọng mẫu, cấu hình chung, chi phí |
+| `markets` | Thị trường, giọng mẫu, cấu hình chung (cả nhóm dùng chung), chi phí. Khóa dịch vụ chỉ đọc từ `.env` |
 | `drive`, `research` | Google Drive, YouTube |
 | `auth`, `storage`, `system` | Tài khoản, dọn ổ đĩa, health và máy worker |
 
@@ -78,6 +78,7 @@ Tất cả realtime dùng **một** kết nối SSE trong `TransVoiceUploadConte
 | Thêm engine giọng | `tts/`, `narration/narration_render.py`, `markets/` |
 | Đổi cách gộp dòng thành câu khi tạo giọng | `narration/narration_grouping.py` |
 | Đổi cách nhận diện phụ đề | `ocr/ocr_quality.py`, `ocr/ocr_roi_detect.py` |
+| Đổi cách chọn thị trường khi trùng mã | `shared/market_lookup.py`, dùng ở `pipeline/local_data_scanner.py` và `translation/srt_compare.py` |
 | Đổi bộ lọc hoặc mã hóa video | `render/render_filters.py`, `render/render_encoders.py` |
 | Thêm biến cấu hình | `core/config_defaults.py`, `core/config.py`, `.env.example` |
 | Đổi bảng danh sách video | `VideoListShared.tsx`, ảnh hưởng cả 4 bước |
