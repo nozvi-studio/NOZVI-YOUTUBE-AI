@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 import uuid
 
 import pytest
@@ -17,7 +18,7 @@ from backend.app.modules.translation.translation_prompt import (
     render_market_translation_prompt,
 )
 from backend.app.modules.tts import tts_engines
-from backend.app.shared import token_crypto
+from backend.app.shared import machine_settings, token_crypto
 
 
 def _make_profile(email: str = "member@nozvi.test", role: str = "member") -> Profile:
@@ -526,6 +527,75 @@ def test_settings_follow_a_renamed_code(market_api):
     url = f"/api/v1/markets/{client.post('/api/v1/markets', json=_korean()).json()['id']}"
     client.patch(url, json={"ttsSpeakingRate": 1.3})
     assert client.patch(url, json={"code": "KO"}).json()["ttsSpeakingRate"] == 1.3
+
+
+def _uploaded(market_id: str) -> str:
+    """A voice file uploaded while editing this market, as the upload endpoint stores it."""
+    path = tts_engines.voice_sample_path(market_id, "male")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"RIFF")
+    return path.relative_to(Path(settings.MEDIA_DATA_DIR).resolve()).as_posix()
+
+
+def _two_copies(market_api):
+    """The market in use and a teammate's paused copy of the same code."""
+    client = market_api(_make_profile("b@nozvi.test"))
+    paused = client.post("/api/v1/markets", json=_korean(isActive=False)).json()["id"]
+    client = market_api(_make_profile("a@nozvi.test", role="admin"))
+    used = client.post("/api/v1/markets", json=_korean()).json()["id"]
+    rows = {str(m.id): m for m in market_api.db.markets}
+    return client, rows[used], rows[paused]
+
+
+def _listed(client, row) -> dict:
+    return next(m for m in client.get("/api/v1/markets").json() if m["id"] == str(row.id))
+
+
+def test_deleting_a_copy_keeps_the_voice_file_still_in_use(market_api):
+    client, used, paused = _two_copies(market_api)
+    machine_settings.save_market_settings("KR", {"tts_ref_audio_male": _uploaded(str(paused.id))})
+    assert client.delete(f"/api/v1/markets/{paused.id}").status_code == 200
+    assert client.get(f"/api/v1/markets/{used.id}/voice-sample/male").status_code == 200
+
+
+def test_deleting_the_last_market_of_a_code_removes_its_voice_file(market_api):
+    client = market_api(_make_profile(role="admin"))
+    market_id = client.post("/api/v1/markets", json=_korean()).json()["id"]
+    path = _uploaded(market_id)
+    machine_settings.save_market_settings("KR", {"tts_ref_audio_male": path})
+    client.delete(f"/api/v1/markets/{market_id}")
+    assert not (Path(settings.MEDIA_DATA_DIR) / path).exists()
+    assert machine_settings.load_market_settings("KR") == {}
+
+
+def test_library_voice_applies_to_every_copy_even_if_one_already_has_it(market_api):
+    client, used, paused = _two_copies(market_api)
+    preset = {"lang": "ko", "voiceId": "vxM1_d4"}
+    chosen = client.post(f"/api/v1/markets/{used.id}/voice-sample/male/preset", json=preset).json()
+    machine_settings.clear_market_settings("KR")
+    used.tts_ref_audio_male, used.tts_ref_text_male = chosen["ttsRefAudioMale"], chosen["ttsRefTextMale"]
+    used.chars_per_second = chosen["charsPerSecond"]
+    client.post(f"/api/v1/markets/{used.id}/voice-sample/male/preset", json=preset)
+    other = _listed(client, paused)
+    for name in ("ttsRefAudioMale", "ttsRefTextMale", "charsPerSecond"):
+        assert other[name] == chosen[name]
+
+
+def test_edited_transcript_stays_with_its_own_audio(market_api):
+    client, used, paused = _two_copies(market_api)
+    used.tts_ref_audio_male, used.tts_ref_text_male = "a.wav", "text a"
+    paused.tts_ref_audio_male, paused.tts_ref_text_male = "b.wav", "text b"
+    client.patch(f"/api/v1/markets/{used.id}", json={"ttsRefTextMale": "edited a"})
+    other = _listed(client, paused)
+    assert (other["ttsRefAudioMale"], other["ttsRefTextMale"]) == ("a.wav", "edited a")
+
+
+def test_new_market_uses_the_numbers_just_entered_despite_a_paused_copy(market_api):
+    client = market_api(_make_profile("b@nozvi.test"))
+    client.post("/api/v1/markets", json=_korean(isActive=False))
+    machine_settings.save_market_settings("KR", {"tts_speaking_rate": 1.3, "chars_per_second": 8.5})
+    created = market_api(_make_profile("a@nozvi.test")).post("/api/v1/markets", json=_korean(**_READING)).json()
+    assert _reading(created) == _READING
 
 
 def test_recreated_code_starts_from_the_numbers_just_entered(market_api):

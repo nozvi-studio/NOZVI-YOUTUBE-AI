@@ -1,5 +1,7 @@
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+import logging
+from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
@@ -27,6 +29,8 @@ from backend.app.shared import machine_settings
 from backend.app.shared.market_machine_settings import save_machine_settings, with_machine_settings
 from backend.app.modules.translation import translation_providers
 from backend.app.modules.tts import tts_engines
+
+logger = logging.getLogger(__name__)
 
 
 # API keys come from this machine's environment only. The key columns that still exist on
@@ -84,11 +88,21 @@ def serialize_market(market: Market) -> MarketResponse:
 
 
 def _save_on_this_machine(market: Market, **changes: object) -> None:
-    current = with_machine_settings(market)
-    # Untouched values keep following the shared market.
-    changed = {k: v for k, v in changes.items() if v is not None and v != getattr(current, k)}
+    """Store what the user chose, even when it equals the shared value.
+
+    Copies of one code can have different shared values, so a skipped choice would change
+    as soon as another copy is used.
+    """
+    changed = {k: v for k, v in changes.items() if v is not None}
     if not changed:
         return
+    current = with_machine_settings(market)
+    for gender in ("male", "female"):
+        # A transcript is only valid for its own audio, so the two are always stored together.
+        pair = (f"tts_ref_audio_{gender}", f"tts_ref_text_{gender}")
+        if any(name in changed for name in pair):
+            for name in pair:
+                changed.setdefault(name, getattr(current, name) or "")
     try:
         save_machine_settings(market, **changed)
     except OSError as err:
@@ -96,6 +110,23 @@ def _save_on_this_machine(market: Market, **changes: object) -> None:
             status_code=503,
             detail="Chưa lưu được cài đặt trên máy này. Hãy thử lại.",
         ) from err
+
+
+def _save_form_changes(market: Market, **values: object) -> None:
+    """The form sends every field; untouched ones keep following the shared market."""
+    current = with_machine_settings(market)
+    _save_on_this_machine(market, **{k: v for k, v in values.items() if v != getattr(current, k)})
+
+
+def _delete_unused_voice_file(market_id: UUID, slot: str) -> None:
+    """Remove an uploaded sample unless a market's settings on this machine still use it.
+
+    Files are stored per market, settings per code: another copy of the code may read it.
+    """
+    root = Path(settings.MEDIA_DATA_DIR).resolve()
+    path = tts_engines.voice_sample_path(market_id, slot).relative_to(root).as_posix()
+    if not machine_settings.market_settings_mention(path):
+        tts_engines.delete_voice_sample_file(market_id, slot)
 
 
 def _serialize_global_config(config: MarketGlobalConfig) -> MarketGlobalConfigResponse:
@@ -603,6 +634,10 @@ async def create_market(
     if not await _code_used_elsewhere(db, market.code, market.id):
         # Leftovers of a deleted market must not hide the numbers just entered.
         machine_settings.clear_market_settings(market.code)
+    elif market.is_active:
+        # Paused copies share these settings, so the numbers just entered replace them.
+        entered = ("chars_per_second", "tts_speaking_rate", "tts_voice_male", "tts_voice_female")
+        _save_on_this_machine(market, **{name: getattr(market, name) for name in entered})
     return serialize_market(market)
 
 
@@ -666,7 +701,7 @@ async def update_market(
             ("tts_ref_text_female", payload.tts_ref_text_female),
         )
     }
-    _save_on_this_machine(
+    _save_form_changes(
         market,
         chars_per_second=payload.chars_per_second,
         tts_speaking_rate=payload.tts_speaking_rate,
@@ -681,13 +716,17 @@ async def delete_market(
     db: AsyncSession,
 ) -> DeleteMarketResponse:
     market = await _find_market(market_id, db)
+    code = market.code
     await db.delete(market)
     await db.commit()
-    for gender in ("male", "female"):
-        try:
-            tts_engines.delete_voice_sample_file(market_id, gender)
-        except Exception:
-            pass
+    try:
+        if not await _code_used_elsewhere(db, code, market_id):
+            machine_settings.clear_market_settings(code)
+        for gender in ("male", "female"):
+            _delete_unused_voice_file(market_id, gender)
+    except Exception as err:
+        # The market is already gone; a leftover file is harmless.
+        logger.warning("event=market_voice_cleanup_failed market=%s error=%s", market_id, type(err).__name__)
     return DeleteMarketResponse(deleted=True, market_id=market_id)
 
 
@@ -765,14 +804,14 @@ async def delete_market_voice_sample(
     if variant == "climax":
         from backend.app.modules.speakers import climax_voice
 
-        tts_engines.delete_voice_sample_file(market.id, f"{gender}_climax")
         cfg = climax_voice.normalize_climax_config(with_machine_settings(market).tts_climax_config)
         cfg["refAudio"][gender] = ""
         cfg["refText"][gender] = ""
         _save_on_this_machine(market, tts_climax_config=cfg)
+        _delete_unused_voice_file(market.id, f"{gender}_climax")
         return serialize_market(market)
-    tts_engines.delete_voice_sample_file(market.id, gender)
     _save_on_this_machine(market, **{f"tts_ref_audio_{gender}": "", f"tts_ref_text_{gender}": ""})
+    _delete_unused_voice_file(market.id, gender)
     return serialize_market(market)
 
 

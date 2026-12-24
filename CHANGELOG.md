@@ -34,7 +34,7 @@ Mẫu:
   4. Không xóa 4 bản cũ trước khi mọi máy đã chuyển xong, nếu không video còn gắn với bản đó sẽ mất liên kết.
   5. Xóa khóa OmniVoice cũ trên cloud.
 - **Phạm vi:** backend `markets`, `translation`, `narration`, `render`, `pipeline`, file mới `shared/market_lookup.py` và `shared/market_machine_settings.py`; trang Thị trường ở frontend. API bỏ các trường khóa ở request. Không có migration.
-- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. Phần bị ảnh hưởng đạt: 342 test backend (`markets`, `pipeline`, `translation`, `narration`, `render`, `shared`, `contracts`, 2 file integration), `lint-imports`, build, `uiCopyGuardrail`. Toàn bộ backend, frontend và E2E chưa chạy, để tới lúc merge. Chưa thử trên app với dữ liệu cloud thật.
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. Phần bị ảnh hưởng đạt: 347 test backend (`markets`, `pipeline`, `translation`, `narration`, `render`, `shared`, `contracts`, 2 file integration), `lint-imports`, build, `uiCopyGuardrail`. Toàn bộ backend, frontend và E2E chưa chạy, để tới lúc merge. Chưa thử trên app với dữ liệu cloud thật.
 
 ## docs/prd
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-24

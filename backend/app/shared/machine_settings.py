@@ -49,19 +49,25 @@ def load_hardware_mode(data_dir: Path | None = None) -> HardwareMode:
     return normalize_hardware_mode(_read(_settings_path(data_dir)).get(_HARDWARE_MODE_KEY))
 
 
+def _read_or_raise(path: Path) -> dict[str, Any]:
+    """Like `_read`, but a file that is merely in use raises.
+
+    Treating it as empty would overwrite, or delete files named in, everything saved before.
+    """
+    try:
+        loaded = json.loads(_with_retry(lambda: path.read_text(encoding="utf-8")))
+    except FileNotFoundError:
+        return {}
+    except ValueError as err:
+        logger.warning("event=machine_settings_unreadable path=%s error=%s", path, type(err).__name__)
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
 def _update(path: Path, change: Callable[[dict[str, Any]], None]) -> None:
     """Apply `change` to the stored settings and replace the file atomically."""
     with _write_lock:
-        data: dict[str, Any] = {}
-        try:
-            # Unlike `_read`, a file that is merely in use must raise: treating it as empty
-            # would overwrite everything saved before.
-            loaded = json.loads(_with_retry(lambda: path.read_text(encoding="utf-8")))
-            data = loaded if isinstance(loaded, dict) else {}
-        except FileNotFoundError:
-            pass
-        except ValueError as err:
-            logger.warning("event=machine_settings_unreadable path=%s error=%s", path, type(err).__name__)
+        data = _read_or_raise(path)
         change(data)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".json.tmp")
@@ -100,6 +106,17 @@ def load_market_settings(code: str, data_dir: Path | None = None) -> dict[str, A
     """Reading settings changed on this machine for one market code; empty when none."""
     saved = _markets(_read(_settings_path(data_dir))).get(_market_key(code))
     return dict(saved) if isinstance(saved, dict) else {}
+
+
+def market_settings_mention(text: str, data_dir: Path | None = None) -> bool:
+    """Whether any market's settings on this machine hold exactly this text, e.g. a file path."""
+
+    def _holds(value: Any) -> bool:
+        if isinstance(value, dict):
+            return any(_holds(item) for item in value.values())
+        return value == text
+
+    return _holds(_markets(_read_or_raise(_settings_path(data_dir))))
 
 
 def save_market_settings(code: str, changes: dict[str, Any], data_dir: Path | None = None) -> None:

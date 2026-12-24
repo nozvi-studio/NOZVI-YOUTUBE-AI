@@ -57,6 +57,8 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 `SrtCompareModal.tsx` 1183, `transvoice_service.py` 975, `transVoiceApi.ts` 956, `SystemLogsWorkspace.tsx` 949, `BatchQueueTable.tsx` 928, `market_service.py` 915, `config.py` 906.
 
 **Giới hạn đã biết**
+- Form thị trường gửi lại mọi mục khi bấm Lưu, kể cả mục không sửa. Trang mở từ lâu có thể ghi đè ghi chú dịch của người khác, hoặc trả tốc độ của máy về số cũ. Chọn giọng thư viện rồi bấm Lưu cũng trả số ký tự/giây về số cũ.
+- File giọng bị xóa sau khi video đã vào hàng đợi thì bước tạo giọng chưa dừng, câu đọc ra giọng ngẫu nhiên.
 - Nhiều máy: giọng, tốc độ đọc, số ký tự/giây và câu cao trào lưu ở `data/.nozvi_machine.json` theo mã thị trường, không tự sang máy khác. Cùng một video, hai máy có thể ra giọng và độ dài bản dịch khác nhau. Mất thư mục `data/` thì phải chỉnh lại. Đã chọn giọng mà máy thiếu file thì tạo giọng dừng và báo lỗi. Riêng giọng mẫu cao trào thiếu file thì vẫn dùng giọng thường mà không báo.
 - Nhiều máy: `worker_machines` khóa theo `user_id`, nên mỗi tài khoản chỉ ghép một máy. Chưa sửa.
 - Thị trường trùng mã: 7 bản trên cloud cho 3 mã (KR 3, PH 3, VI 1, đọc ngày 2026-12-24). Video tự theo bản đang bật, nếu có nhiều bản đang bật thì theo bản sửa gần nhất. **Chờ người dùng:** tắt 4 bản KR, PH cũ ngay sau khi cập nhật, mở app trên từng máy để video tự chuyển, chưa xóa bản cũ trước lúc đó. Nếu hai bản cùng mã đều có lời đọc sửa tay thì app dùng bản của thị trường đang dùng, bản kia vẫn nằm trong SQLite nhưng không hiện.
