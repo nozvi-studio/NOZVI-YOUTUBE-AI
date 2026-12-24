@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import uuid
 
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.core.config import settings
@@ -348,17 +349,9 @@ def test_markets_crud_lifecycle_and_duplicate_code():
         assert len(list_res.json()) == 1
         assert list_res.json()[0]["id"] == market_id
 
-        # 4. Ownership isolation
+        # 4. Another member shares the same market
         current_user["profile"] = other_profile
-        other_list = client.get("/api/v1/markets")
-        assert other_list.status_code == 200
-        assert other_list.json() == []
-        other_patch = client.patch(
-            f"/api/v1/markets/{market_id}", json={"name": "Hijacked"}
-        )
-        assert other_patch.status_code == 404
-        other_delete = client.delete(f"/api/v1/markets/{market_id}")
-        assert other_delete.status_code == 404
+        assert [m["id"] for m in client.get("/api/v1/markets").json()] == [market_id]
 
         # 5. Owner updates market
         current_user["profile"] = profile
@@ -378,7 +371,8 @@ def test_markets_crud_lifecycle_and_duplicate_code():
         assert updated["ttsVoiceMale"] == "voice-male-2"
         assert updated["isActive"] is False
 
-        # 6. Owner deletes market
+        # 6. An admin deletes the market
+        current_user["profile"] = _make_profile("admin@nozvi.test", role="admin")
         del_res = client.delete(f"/api/v1/markets/{market_id}")
         assert del_res.status_code == 200
         assert del_res.json() == {"deleted": True, "marketId": market_id}
@@ -386,3 +380,90 @@ def test_markets_crud_lifecycle_and_duplicate_code():
     finally:
         app.dependency_overrides.pop(get_db, None)
         app.dependency_overrides.pop(get_current_profile, None)
+
+
+@pytest.fixture
+def market_api():
+    """Client factory over one shared in-memory DB: `as_(profile)` switches the caller."""
+    fake_db = _InMemoryMarketSession()
+    caller: dict[str, Profile] = {}
+
+    async def _override_db():
+        yield fake_db
+
+    async def _override_profile():
+        return caller["profile"]
+
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_current_profile] = _override_profile
+    client = TestClient(app)
+
+    def as_(profile: Profile) -> TestClient:
+        caller["profile"] = profile
+        return client
+
+    as_.db = fake_db
+    try:
+        yield as_
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_profile, None)
+
+
+def _korean(**overrides) -> dict:
+    return {"code": "KR", "name": "Hàn Quốc", "targetLanguage": "Tiếng Hàn", **overrides}
+
+
+def test_members_share_markets(market_api):
+    owner, other = _make_profile("a@nozvi.test"), _make_profile("b@nozvi.test")
+    market_id = market_api(owner).post("/api/v1/markets", json=_korean()).json()["id"]
+
+    assert [m["code"] for m in market_api(other).get("/api/v1/markets").json()] == ["KR"]
+    res = market_api(other).patch(f"/api/v1/markets/{market_id}", json={"name": "Hàn Quốc 2"})
+    assert res.status_code == 200
+    assert market_api(owner).get("/api/v1/markets").json()[0]["name"] == "Hàn Quốc 2"
+
+
+def test_only_admin_deletes_market(market_api):
+    owner = _make_profile("a@nozvi.test")
+    admin = _make_profile("admin@nozvi.test", role="admin")
+    market_id = market_api(owner).post("/api/v1/markets", json=_korean()).json()["id"]
+
+    assert market_api(owner).delete(f"/api/v1/markets/{market_id}").status_code == 403
+    assert market_api(admin).delete(f"/api/v1/markets/{market_id}").status_code == 200
+
+
+def test_one_active_market_per_code(market_api):
+    a, b, c = (_make_profile(f"{n}@nozvi.test") for n in "abc")
+    first = market_api(a).post("/api/v1/markets", json=_korean()).json()["id"]
+    second = market_api(b).post("/api/v1/markets", json=_korean(isActive=False)).json()["id"]
+
+    assert market_api(c).post("/api/v1/markets", json=_korean()).status_code == 409
+    url = f"/api/v1/markets/{second}"
+    assert market_api(b).patch(url, json={"isActive": True}).status_code == 409
+    # Editing a paused copy without switching it on stays allowed.
+    assert market_api(b).patch(url, json={"name": "Bản cũ"}).status_code == 200
+
+    market_api(a).patch(f"/api/v1/markets/{first}", json={"isActive": False})
+    assert market_api(b).patch(url, json={"isActive": True}).status_code == 200
+
+
+def test_recreating_own_paused_code_asks_to_reactivate(market_api):
+    owner = _make_profile("a@nozvi.test")
+    market_api(owner).post("/api/v1/markets", json=_korean(isActive=False))
+    res = market_api(owner).post("/api/v1/markets", json=_korean())
+    assert res.status_code == 409
+    assert "Kích hoạt" in res.json()["detail"]
+
+
+def test_library_voice_is_stored_as_a_path_every_machine_has(market_api, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "MEDIA_DATA_DIR", str(tmp_path))
+    owner = _make_profile("a@nozvi.test")
+    market_id = market_api(owner).post("/api/v1/markets", json=_korean()).json()["id"]
+    res = market_api(owner).post(
+        f"/api/v1/markets/{market_id}/voice-sample/male/preset",
+        json={"lang": "ko", "voiceId": "vxM1_d4"},
+    )
+    assert res.status_code == 200, res.text
+    assert market_api.db.markets[0].tts_ref_audio_male == "catalog/omnivoice/ko/vxM1_d4.wav"
+    assert market_api.db.markets[0].tts_ref_text_male

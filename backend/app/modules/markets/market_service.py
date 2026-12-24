@@ -563,16 +563,13 @@ async def get_daily_api_usage(
 
 
 async def list_markets(
-    user_id: UUID,
     db: AsyncSession,
     *,
-    is_admin: bool = False,
     search: str | None = None,
     is_active: bool | None = None,
 ) -> list[MarketResponse]:
+    """Every market of the team; `Market.user_id` only records who created it."""
     stmt = select(Market).order_by(desc(Market.created_at))
-    if not is_admin:
-        stmt = stmt.where(Market.user_id == user_id)
     if is_active is not None:
         stmt = stmt.where(Market.is_active == is_active)
     clean_search = (search or "").strip()
@@ -589,20 +586,28 @@ async def list_markets(
     return [serialize_market(item) for item in rows]
 
 
-async def _find_market(
-    user_id: UUID,
-    market_id: UUID,
-    db: AsyncSession,
-    *,
-    is_admin: bool = False,
-) -> Market:
+async def _find_market(market_id: UUID, db: AsyncSession) -> Market:
     stmt = select(Market).where(Market.id == market_id)
-    if not is_admin:
-        stmt = stmt.where(Market.user_id == user_id)
     market = (await db.execute(stmt)).scalar_one_or_none()
     if market is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy thị trường này.")
     return market
+
+
+async def _ensure_code_free(
+    db: AsyncSession,
+    code: str,
+    *,
+    exclude_id: UUID | None = None,
+) -> None:
+    """The team may keep paused copies of a code, but only one active market."""
+    stmt = select(Market).where(Market.code == code, Market.is_active.is_(True))
+    rows = (await db.execute(stmt)).scalars().all()
+    if any(m.is_active and m.id != exclude_id for m in rows):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Mã thị trường '{code}' đang được dùng.",
+        )
 
 
 async def create_market(
@@ -610,15 +615,23 @@ async def create_market(
     payload: CreateMarketRequest,
     db: AsyncSession,
 ) -> MarketResponse:
-    dup_stmt = select(Market).where(
-        Market.user_id == user_id,
-        Market.code == payload.code,
-    )
-    existing = (await db.execute(dup_stmt)).scalar_one_or_none()
-    if existing is not None:
+    if payload.is_active:
+        await _ensure_code_free(db, payload.code)
+    # The DB allows one row per creator and code, so their paused copy must be reused.
+    own_stmt = select(Market).where(Market.user_id == user_id, Market.code == payload.code)
+    own = next(iter((await db.execute(own_stmt)).scalars().all()), None)
+    if own is not None and own.is_active:
         raise HTTPException(
             status_code=409,
-            detail=f"Mã thị trường '{payload.code}' đã tồn tại.",
+            detail=f"Mã thị trường '{payload.code}' đang được dùng.",
+        )
+    if own is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Bạn đã có thị trường '{payload.code}' đang tạm tắt. "
+                "Hãy bấm Kích hoạt để dùng lại."
+            ),
         )
 
     now = datetime.now(timezone.utc)
@@ -650,27 +663,17 @@ async def create_market(
 
 
 async def update_market(
-    user_id: UUID,
     market_id: UUID,
     payload: UpdateMarketRequest,
     db: AsyncSession,
-    *,
-    is_admin: bool = False,
 ) -> MarketResponse:
-    market = await _find_market(user_id, market_id, db, is_admin=is_admin)
+    market = await _find_market(market_id, db)
 
-    if payload.code is not None and payload.code != market.code:
-        dup_stmt = select(Market).where(
-            Market.user_id == market.user_id,
-            Market.code == payload.code,
-            Market.id != market.id,
-        )
-        if (await db.execute(dup_stmt)).scalar_one_or_none() is not None:
-            raise HTTPException(
-                status_code=409,
-                detail=f"Mã thị trường '{payload.code}' đã tồn tại.",
-            )
-        market.code = payload.code
+    new_code = payload.code if payload.code is not None else market.code
+    will_be_active = market.is_active if payload.is_active is None else bool(payload.is_active)
+    if will_be_active and (new_code != market.code or not market.is_active):
+        await _ensure_code_free(db, new_code, exclude_id=market.id)
+    market.code = new_code
 
     if payload.name is not None:
         market.name = payload.name.strip()
@@ -718,13 +721,10 @@ async def update_market(
 
 
 async def delete_market(
-    user_id: UUID,
     market_id: UUID,
     db: AsyncSession,
-    *,
-    is_admin: bool = False,
 ) -> DeleteMarketResponse:
-    market = await _find_market(user_id, market_id, db, is_admin=is_admin)
+    market = await _find_market(market_id, db)
     await db.delete(market)
     await db.commit()
     for gender in ("male", "female"):
@@ -736,7 +736,6 @@ async def delete_market(
 
 
 async def upload_market_voice_sample(
-    user_id: UUID,
     market_id: UUID,
     gender: tts_engines.VoiceGender,
     raw_bytes: bytes,
@@ -744,10 +743,9 @@ async def upload_market_voice_sample(
     ref_text: str | None,
     db: AsyncSession,
     *,
-    is_admin: bool = False,
     variant: str | None = None,
 ) -> MarketResponse:
-    market = await _find_market(user_id, market_id, db, is_admin=is_admin)
+    market = await _find_market(market_id, db)
     slot = f"{gender}_climax" if variant == "climax" else gender
     try:
         meta = tts_engines.normalize_voice_sample(
@@ -782,15 +780,13 @@ async def upload_market_voice_sample(
 
 
 async def get_market_voice_sample_path(
-    user_id: UUID,
     market_id: UUID,
     gender: tts_engines.VoiceGender,
     db: AsyncSession,
     *,
-    is_admin: bool = False,
     variant: str | None = None,
 ):
-    market = await _find_market(user_id, market_id, db, is_admin=is_admin)
+    market = await _find_market(market_id, db)
     if variant == "climax":
         from backend.app.modules.speakers import climax_voice
 
@@ -806,15 +802,13 @@ async def get_market_voice_sample_path(
 
 
 async def delete_market_voice_sample(
-    user_id: UUID,
     market_id: UUID,
     gender: tts_engines.VoiceGender,
     db: AsyncSession,
     *,
-    is_admin: bool = False,
     variant: str | None = None,
 ) -> MarketResponse:
-    market = await _find_market(user_id, market_id, db, is_admin=is_admin)
+    market = await _find_market(market_id, db)
     if variant == "climax":
         from backend.app.modules.speakers import climax_voice
 
@@ -872,7 +866,6 @@ def get_voice_catalog_preview_path(lang: str, voice_id: str):
 
 
 async def apply_market_voice_catalog_preset(
-    user_id: UUID,
     market_id: UUID,
     gender: tts_engines.VoiceGender,
     *,
@@ -880,31 +873,21 @@ async def apply_market_voice_catalog_preset(
     voice_id: str,
     sync_cps: bool,
     db: AsyncSession,
-    is_admin: bool = False,
 ) -> MarketResponse:
     from backend.app.modules.tts import voice_catalog
 
-    market = await _find_market(user_id, market_id, db, is_admin=is_admin)
+    market = await _find_market(market_id, db)
     voice = voice_catalog.get_catalog_voice(lang, voice_id)
     if voice is None or not voice.wav_path.is_file():
         raise HTTPException(status_code=404, detail="Không tìm thấy giọng mẫu trong thư viện.")
 
-    raw_bytes = voice.wav_path.read_bytes()
-    try:
-        meta = tts_engines.normalize_voice_sample(
-            raw_bytes,
-            market_id=market.id,
-            gender=gender,
-            original_filename=voice.wav_filename,
-        )
-    except tts_engines.TtsEngineError as err:
-        raise HTTPException(status_code=422, detail=str(err)) from err
-
+    # Keep the library path: the library ships with the code, so every machine can resolve
+    # it. A copy under the local data folder would exist on this machine only.
     if gender == "male":
-        market.tts_ref_audio_male = meta.relative_path
+        market.tts_ref_audio_male = voice.relative_path
         market.tts_ref_text_male = voice.ref_text
     else:
-        market.tts_ref_audio_female = meta.relative_path
+        market.tts_ref_audio_female = voice.relative_path
         market.tts_ref_text_female = voice.ref_text
 
     if sync_cps and voice.cps is not None and 0 < voice.cps <= 50:

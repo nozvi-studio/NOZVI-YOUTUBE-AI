@@ -7,7 +7,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.database import get_db
-from backend.app.core.security import get_current_profile
+from backend.app.core.security import get_current_profile, require_admin
 from backend.app.models.profile import Profile
 from backend.app.schemas.market import (
     CreateGlossaryTermRequest,
@@ -250,14 +250,12 @@ async def get_daily_api_usage(
 async def list_markets(
     search: str | None = Query(default=None),
     isActive: bool | None = Query(default=None),
-    current_profile: Profile = Depends(get_current_profile),
+    _current_profile: Profile = Depends(get_current_profile),
     db: AsyncSession = Depends(get_db),
 ) -> list[MarketResponse]:
     """List configured target markets for translation and TTS."""
     return await market_service.list_markets(
-        current_profile.id,
         db,
-        is_admin=current_profile.role == "admin",
         search=search,
         is_active=isActive,
     )
@@ -277,31 +275,27 @@ async def create_market(
 async def update_market(
     market_id: UUID,
     payload: UpdateMarketRequest,
-    current_profile: Profile = Depends(get_current_profile),
+    _current_profile: Profile = Depends(get_current_profile),
     db: AsyncSession = Depends(get_db),
 ) -> MarketResponse:
     """Update an existing target market configuration."""
     return await market_service.update_market(
-        current_profile.id,
         market_id,
         payload,
         db,
-        is_admin=current_profile.role == "admin",
     )
 
 
 @router.delete("/{market_id}", response_model=DeleteMarketResponse)
 async def delete_market(
     market_id: UUID,
-    current_profile: Profile = Depends(get_current_profile),
+    _admin: Profile = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> DeleteMarketResponse:
-    """Delete a target market configuration."""
+    """Delete a shared market (admins only: videos on every machine use it)."""
     return await market_service.delete_market(
-        current_profile.id,
         market_id,
         db,
-        is_admin=current_profile.role == "admin",
     )
 
 
@@ -312,20 +306,18 @@ async def upload_market_voice_sample(
     file: UploadFile = File(...),
     ref_text: str | None = Form(default=None, alias="refText"),
     variant: Literal["climax"] | None = Query(default=None, description="climax = climax reference voice"),
-    current_profile: Profile = Depends(get_current_profile),
+    _current_profile: Profile = Depends(get_current_profile),
     db: AsyncSession = Depends(get_db),
 ) -> MarketResponse:
     """Upload and normalize a reference voice sample (WAV/MP3/M4A) for OmniVoice cloning."""
     raw_bytes = await file.read()
     return await market_service.upload_market_voice_sample(
-        current_profile.id,
         market_id,
         gender,
         raw_bytes,
         file.filename or f"{gender}.wav",
         ref_text,
         db,
-        is_admin=current_profile.role == "admin",
         variant=variant,
     )
 
@@ -335,19 +327,17 @@ async def apply_market_voice_catalog_preset(
     market_id: UUID,
     gender: Literal["male", "female"],
     payload: ApplyVoiceCatalogPresetRequest,
-    current_profile: Profile = Depends(get_current_profile),
+    _current_profile: Profile = Depends(get_current_profile),
     db: AsyncSession = Depends(get_db),
 ) -> MarketResponse:
     """Apply a built-in catalog reference voice (WAV + transcript + optional CPS sync) to a market."""
     return await market_service.apply_market_voice_catalog_preset(
-        current_profile.id,
         market_id,
         gender,
         lang=payload.lang,
         voice_id=payload.voice_id,
         sync_cps=payload.sync_cps,
         db=db,
-        is_admin=current_profile.role == "admin",
     )
 
 
@@ -356,16 +346,14 @@ async def get_market_voice_sample(
     market_id: UUID,
     gender: Literal["male", "female"],
     variant: Literal["climax"] | None = Query(default=None, description="climax = climax reference voice"),
-    current_profile: Profile = Depends(get_current_profile),
+    _current_profile: Profile = Depends(get_current_profile),
     db: AsyncSession = Depends(get_db),
 ) -> FileResponse:
     """Stream the uploaded reference voice sample for preview playback."""
     sample_path = await market_service.get_market_voice_sample_path(
-        current_profile.id,
         market_id,
         gender,
         db,
-        is_admin=current_profile.role == "admin",
         variant=variant,
     )
     return FileResponse(
@@ -380,15 +368,13 @@ async def delete_market_voice_sample(
     market_id: UUID,
     gender: Literal["male", "female"],
     variant: Literal["climax"] | None = Query(default=None, description="climax = climax reference voice"),
-    current_profile: Profile = Depends(get_current_profile),
+    _current_profile: Profile = Depends(get_current_profile),
     db: AsyncSession = Depends(get_db),
 ) -> MarketResponse:
     """Delete the uploaded reference voice sample for a market gender role."""
     return await market_service.delete_market_voice_sample(
-        current_profile.id,
         market_id,
         gender,
         db,
-        is_admin=current_profile.role == "admin",
         variant=variant,
     )
