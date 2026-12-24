@@ -15,15 +15,21 @@ from backend.app.worker.local_control import local_listener
 from backend.app.worker.machine import pair
 
 from backend.app.core.config import settings
-from backend.app.core.database import engine, ensure_schema_revision
+from backend.app.core.database import engine, ensure_schema_revision, watch_schema_revision
 from backend.app.worker.runner import run_worker_loop
 
 logger = logging.getLogger(__name__)
 
 
 async def run_single() -> None:
-    async with local_listener():
-        await run_worker_loop()
+    stop_event = asyncio.Event()
+    # The check at startup is skipped when the machine is offline.
+    watcher = asyncio.create_task(watch_schema_revision(stop_event.set))
+    try:
+        async with local_listener():
+            await run_worker_loop(stop_event=stop_event)
+    finally:
+        watcher.cancel()
 
 
 async def check_database() -> None:

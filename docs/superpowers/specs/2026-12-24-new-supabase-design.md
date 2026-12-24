@@ -163,3 +163,8 @@ không ảnh hưởng, vì mã tài khoản và mã thị trường được gi�
 - Giữ tên bảng cũ, kể cả `transvoice_event_logs`.
 - Đổi `CASCADE` thành `RESTRICT` khi xóa tài khoản.
 - Giữ Supabase cũ 30 ngày.
+
+## Bổ sung sau review (2026-12-24)
+
+- Mở app lúc mất mạng thì kiểm tra lại mỗi 30 giây. Có mạng mà thấy cơ sở dữ liệu cũ thì backend và worker tự dừng.
+- Script chép có cờ `--drop-market-columns`: chỉ dùng khi người dùng đã xem và đồng ý bỏ các giá trị giọng cũ còn trong bảng thị trường.

@@ -72,8 +72,8 @@ Bước cài đặt không đụng tới cơ sở dữ liệu, không chạy mig
 Chỉ làm khi quản trị viên báo đã chuyển. Làm đúng thứ tự:
 
 1. Chờ mọi video chạy xong, rồi đóng cửa sổ app.
-2. Cập nhật mã nguồn (`git pull`).
-3. Mở `.env`, thay ba dòng bằng giá trị quản trị viên gửi: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `DATABASE_URL`. Nếu file có dòng `SUPABASE_URL` hoặc `SUPABASE_JWT_SECRET` không bắt đầu bằng `#` thì thay luôn hai dòng đó.
+2. Cập nhật mã nguồn (`git pull`, hoặc tải bản ZIP mới), rồi bấm đúp `setup-nozvi.bat`.
+3. Mở `.env`, thay ba dòng bằng giá trị quản trị viên gửi: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `DATABASE_URL`. Nếu file có dòng `SUPABASE_URL` hoặc `SUPABASE_JWT_SECRET` không bắt đầu bằng `#` thì thay luôn hai dòng đó. Nếu có dòng `VITE_SUPABASE_PUBLISHABLE_KEY` thì thay cả dòng này, vì app ưu tiên nó.
 4. **Giữ nguyên** `TOKEN_ENCRYPTION_KEY`. Đổi dòng này thì phải kết nối lại Google Drive.
 5. Mở app và đăng nhập lại bằng email và mật khẩu cũ. Video, lời đọc đã sửa và giọng đã chọn trên máy vẫn còn.
 

@@ -68,6 +68,41 @@ def test_no_network_does_not_block_startup(monkeypatch, caplog, hangs):
     assert "secret-host" not in caplog.text
 
 
+@pytest.mark.parametrize(("revision", "stops"), [("0028_remove_edge_tts_default", 1), ("1001_baseline", 0)])
+def test_check_is_repeated_once_the_network_returns(monkeypatch, revision, stops):
+    attempts, stopped = [], []
+
+    async def read():
+        attempts.append(1)
+        if len(attempts) < 3:
+            raise OSError("offline")
+        return revision
+
+    monkeypatch.setattr(database, "_read_schema_revision", read)
+    monkeypatch.setattr(database, "_REVISION_RETRY_SEC", 0)
+    asyncio.run(database.watch_schema_revision(lambda: stopped.append(1)))
+    assert (len(attempts), len(stopped)) == (3, stops)
+
+
 def test_postgres_state_mode_is_no_longer_accepted(monkeypatch):
     monkeypatch.setenv("LOCAL_STATE_MODE", "postgres")
     assert Settings().LOCAL_STATE_MODE == "sqlite"
+
+
+def test_worker_stops_when_the_database_turns_out_to_be_old(monkeypatch):
+    from backend.app.worker import __main__ as worker_main
+
+    @asynccontextmanager
+    async def listener():
+        yield
+
+    async def loop(*, stop_event):
+        await asyncio.wait_for(stop_event.wait(), 5)
+
+    async def old():
+        return "0028_remove_edge_tts_default"
+
+    monkeypatch.setattr(database, "_read_schema_revision", old)
+    monkeypatch.setattr(worker_main, "local_listener", listener)
+    monkeypatch.setattr(worker_main, "run_worker_loop", loop)
+    asyncio.run(worker_main.run_single())

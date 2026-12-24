@@ -29,7 +29,7 @@ Mẫu:
   - Script `scripts/copy_to_new_supabase.py`: tạo bảng, xem trước, chép trong một giao dịch, so lại, làm trống để chép lại. Project cũ chỉ được đọc.
 - **Còn lại, cần người dùng đồng ý từng bước:** chạy thử trên project mới; chọn ngày chuyển; merge vào `dev` trong ngày đó; đổi `.env` trên từng máy theo [SETUP.md](SETUP.md); giữ project cũ ít nhất 30 ngày.
 - **Phạm vi:** backend `alembic`, `models`, `shared`, `markets`, `pipeline`, `system`, `worker`, `core`, `main.py`; 1 script mới. API và giao diện không đổi.
-- **Kiểm tra:** xem cuối mục, cập nhật sau review.
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. Phần bị ảnh hưởng đạt trước review: 539 test backend, `lint-imports`, build. Opus review độc lập: 0 lỗi nghiêm trọng, 4 quan trọng. Đã sửa 3 và chạy lại 235 test (`core`, `scripts`, `contracts`, `worker`, `integration`). Còn 1: thông báo cơ sở dữ liệu cũ chưa hiện rõ trên cửa sổ mở app (`setup/launch.ps1`). Chưa chạy trên PostgreSQL thật, chưa chạy E2E và toàn bộ test.
 
 ## feat/shared-markets
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-24

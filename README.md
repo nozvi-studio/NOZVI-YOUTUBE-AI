@@ -29,8 +29,7 @@ Tùy chọn của `setup\install.ps1` (chạy bằng `powershell -ExecutionPolic
 
 ## Thiết lập ban đầu
 
-1. **Supabase Auth:** Tắt đăng ký công khai (`Authentication -> Providers -> Email -> Allow new users to sign up = OFF`), tạo tài khoản quản trị viên đầu tiên trong `Authentication -> Users` và gán `role = 'admin'` trong bảng `public.profiles`.
-2. **Tạo `.env`:** Sao chép mẫu từ `.env.example` (đã chú thích đầy đủ biến bắt buộc và tùy chọn) và sinh `TOKEN_ENCRYPTION_KEY`:
+1. **Tạo `.env`:** Sao chép mẫu từ `.env.example` (đã chú thích đầy đủ biến bắt buộc và tùy chọn) và sinh `TOKEN_ENCRYPTION_KEY`:
 
 ```bash
 cp .env.example .env
@@ -39,7 +38,7 @@ python -c "import secrets; print(secrets.token_hex(32))"
 
 > Lưu ý: `DATABASE_URL` phải dùng Session Pooler cổng `5432` kèm `?sslmode=require` (không dùng cổng `6543`).
 
-3. **Chạy migration cơ sở dữ liệu:**
+2. **Chạy migration cơ sở dữ liệu** (trước khi tạo tài khoản, vì hồ sơ chỉ được tạo cho tài khoản mới):
 
 ```bash
 pip install -r backend/requirements.txt
@@ -48,9 +47,11 @@ alembic -c backend/alembic.ini upgrade head
 
 > Migration bắt đầu lại từ `1001_baseline` và chỉ chạy trên project trống. App từ chối chạy với cơ sở dữ liệu trước mốc này.
 
+3. **Supabase Auth:** Tắt đăng ký công khai (`Authentication -> Providers -> Email -> Allow new users to sign up = OFF`), tạo tài khoản quản trị viên đầu tiên trong `Authentication -> Users` và gán `role = 'admin'` trong bảng `public.profiles`.
+
 ### Chuyển dữ liệu từ project cũ
 
-Đặt `NEW_DATABASE_URL` trong `.env` rồi chạy từ thư mục gốc. Project cũ chỉ được đọc:
+Đặt `NEW_DATABASE_URL` trong `.env` rồi chạy từ thư mục gốc. Project cũ chỉ được đọc. Không tạo tài khoản nào trên project mới trước khi chép:
 
 ```bash
 python -m scripts.copy_to_new_supabase migrate   # tạo bảng trên project mới
@@ -59,6 +60,8 @@ python -m scripts.copy_to_new_supabase copy      # chép trong một lần, lỗ
 python -m scripts.copy_to_new_supabase verify    # so lại hai bên
 python -m scripts.copy_to_new_supabase reset --project-ref <mã project mới>   # xóa sạch project mới để chép lại
 ```
+
+**Không chạy `reset` sau khi cả nhóm đã dùng project mới:** lệnh này xóa mọi dữ liệu và tài khoản ở đó.
 
 Việc cần làm trên từng máy: xem mục "Chuyển máy sang cơ sở dữ liệu mới" trong [SETUP.md](SETUP.md).
 

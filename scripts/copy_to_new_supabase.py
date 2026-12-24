@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 from collections.abc import Iterable, Mapping
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -137,7 +138,7 @@ def plan_markets(rows: Iterable[Mapping[str, Any]]) -> tuple[Rows, dict[UUID, UU
     return kept, moved
 
 
-def find_blockers(source: Mapping[str, Rows]) -> list[str]:
+def find_blockers(source: Mapping[str, Rows], *, drop_market_columns: bool = False) -> list[str]:
     """Problems in the old data that the new tables cannot hold."""
     kept, moved = plan_markets(source["public.markets"])
     problems = []
@@ -145,16 +146,26 @@ def find_blockers(source: Mapping[str, Rows]) -> list[str]:
         if not market["code"]:
             problems.append("Có thị trường không có mã.")
         used = [name for name in DROPPED_MARKET_COLUMNS if market.get(name) not in (None, "", "{}", "null")]
-        if used:
-            problems.append(f"Thị trường {market['code']} còn dữ liệu ở cột sẽ bỏ: {', '.join(used)}.")
+        if used and drop_market_columns:
+            print(f"Bỏ lại theo yêu cầu, thị trường {market['code']}: {', '.join(used)}.")
+        elif used:
+            problems.append(
+                f"Thị trường {market['code']} còn dữ liệu ở cột sẽ bỏ: {', '.join(used)}. "
+                "Nếu không cần nữa, chạy lại với --drop-market-columns."
+            )
+    codes = {market["id"]: market["code"] for market in kept}
     seen = set()
-    duplicates = 0
+    duplicates = set()
     for term in source["public.translation_glossary_terms"]:
         key = (term["user_id"], moved.get(term["market_id"]), term["source_term"].lower())
-        duplicates += key in seen
+        if key in seen:
+            duplicates.add(f"{codes.get(key[1], 'mọi thị trường')}: {key[2]}")
         seen.add(key)
     if duplicates:
-        problems.append(f"Có {duplicates} thuật ngữ bị trùng sau khi gộp thị trường. Hãy xóa bớt trong app.")
+        problems.append(
+            "Các thuật ngữ bị trùng sau khi gộp thị trường, hãy xóa bớt bằng app bản cũ:\n  "
+            + "\n  ".join(sorted(duplicates))
+        )
     return problems
 
 
@@ -259,13 +270,13 @@ def _report_drive_tokens(rows: Rows) -> None:
 # ---------------------------------------------------------------- commands
 
 
-async def _check(old: Any, new: Any) -> tuple[dict[str, list[str]], dict[str, Rows]]:
+async def _check(old: Any, new: Any, drop_market_columns: bool) -> tuple[dict[str, list[str]], dict[str, Rows]]:
     await _require_revisions(old, new)
     filled = [table for table in TABLES if await _count(new, table)]
     if filled:
         raise Refused(f"Project mới đã có dữ liệu ở: {', '.join(filled)}.")
     columns, source = await _load(old, new)
-    problems = find_blockers(source)
+    problems = find_blockers(source, drop_market_columns=drop_market_columns)
     if problems:
         raise Refused("\n".join(problems))
     rows = transform(source)
@@ -275,13 +286,13 @@ async def _check(old: Any, new: Any) -> tuple[dict[str, list[str]], dict[str, Ro
     return columns, rows
 
 
-async def check(old: Any, new: Any) -> None:
-    await _check(old, new)
+async def check(old: Any, new: Any, *, drop_market_columns: bool = False) -> None:
+    await _check(old, new, drop_market_columns)
     print("Có thể chép.")
 
 
-async def copy(old: Any, new: Any) -> None:
-    columns, rows = await _check(old, new)
+async def copy(old: Any, new: Any, *, drop_market_columns: bool = False) -> None:
+    columns, rows = await _check(old, new, drop_market_columns)
     async with new.transaction():
         for table, names in columns.items():
             if table == "public.profiles":
@@ -359,6 +370,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Chép dữ liệu của nhóm sang project Supabase mới.")
     parser.add_argument("command", choices=("migrate", "check", "copy", "verify", "reset"))
     parser.add_argument("--project-ref", default="", help="Mã project mới, bắt buộc với reset")
+    parser.add_argument(
+        "--drop-market-columns", action="store_true", help="Chấp nhận bỏ giọng cũ lưu trong bảng thị trường"
+    )
     args = parser.parse_args(argv)
     try:
         old_url, new_url = addresses(os.environ)
@@ -367,14 +381,19 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "reset" and args.project_ref != project_ref(new_url):
             raise Refused("Mã project không khớp với project mới. Không xóa gì.")
-        commands = {"check": check, "copy": copy, "verify": verify, "reset": reset}
+        options = {"drop_market_columns": args.drop_market_columns}
+        commands = {
+            "check": partial(check, **options), "copy": partial(copy, **options), "verify": verify, "reset": reset,
+        }
         asyncio.run(_with_both(commands[args.command], old_url, new_url))
         return 0
     except Refused as reason:
         print(f"Dừng lại: {reason}")
     except Exception as error:
-        # The message may quote a row or the address, so only names are shown.
-        place = " ".join(filter(None, (getattr(error, "table_name", None), getattr(error, "constraint_name", None))))
+        # The message may quote a row or the address, so only names and the SQL code are shown.
+        cause = getattr(error, "orig", None) or error
+        names = (getattr(cause, name, None) for name in ("sqlstate", "table_name", "constraint_name"))
+        place = " ".join(filter(None, names))
         print(f"Dừng lại vì lỗi {type(error).__name__} {place}".rstrip())
     return 1
 

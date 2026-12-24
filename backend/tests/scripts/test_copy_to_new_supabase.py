@@ -241,12 +241,33 @@ def test_blocks_when_a_dropped_column_has_data(run, databases, values):
     assert databases[1].tables["auth.users"] == []
 
 
+def test_dropped_columns_are_left_behind_only_on_request(run, databases):
+    databases[0].tables["public.markets"][0]["tts_voice_male"] = "ko-KR-InJoonNeural"
+    assert run("copy") == 1
+    assert run("copy", "--drop-market-columns") == 0
+    assert "tts_voice_male" not in databases[1].tables["public.markets"][0]
+
+
+def test_sql_errors_show_their_code(run, databases, monkeypatch, capsys):
+    class Failure(Exception):
+        sqlstate = "42501"
+
+    async def fails(*_args):
+        raise Failure("permission denied for owner@example.test")
+
+    monkeypatch.setattr(databases[1], "executemany", fails)
+    assert run("copy") == 1
+    output = capsys.readouterr().out
+    assert "42501" in output and "example.test" not in output
+
+
 def test_duplicate_terms_after_merging_are_reported(run, databases, capsys):
     old, new = databases
     used, paused = old.tables["public.markets"]
     old.tables["public.translation_glossary_terms"] = [_term(used["id"], "Lin"), _term(paused["id"], "lin")]
     assert run("copy") == 1
-    assert "thuật ngữ" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "thuật ngữ" in output and "KR: lin" in output
     assert new.tables["auth.users"] == []
 
 
