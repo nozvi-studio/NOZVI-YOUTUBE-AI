@@ -12,8 +12,9 @@ class WorkerMachine(Base):
     __tablename__ = "worker_machines"
     __table_args__ = {"schema": "public"}
 
-    user_id: Mapped[UUID] = mapped_column(ForeignKey("public.profiles.id", ondelete="CASCADE"), primary_key=True)
-    machine_id: Mapped[UUID | None] = mapped_column(unique=True)
+    machine_id: Mapped[UUID] = mapped_column(primary_key=True)
+    # The account that paired the machine last; one account can use several machines.
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("public.profiles.id", ondelete="SET NULL"))
     name: Mapped[str | None] = mapped_column(String(255))
     pairing_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     pairing_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

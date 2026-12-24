@@ -501,6 +501,7 @@ def test_local_reconcile_prunes_stale_foreign_market_ids(tmp_path):
             name="Han Quoc",
             target_language="Korean",
             is_active=True,
+            previous_ids=[],
         )
 
         class _FakeMarketResult:
@@ -755,4 +756,4 @@ async def test_member_opens_a_shared_market(module, monkeypatch):
 
     member = SimpleNamespace(id=uuid.uuid4(), role="member")
     _db, got_task, got_market = await load(task.id, market.id, member, _Db(task), _Db(market))
-    assert (got_task, got_market) == (task, market)
+    assert (got_task, got_market.id) == (task, market.id)

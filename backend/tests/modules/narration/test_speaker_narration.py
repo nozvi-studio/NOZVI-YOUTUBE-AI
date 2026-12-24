@@ -1666,11 +1666,15 @@ def test_omnivoice_fit_ignores_empty_duration_retry_and_skips_ultra_short(monkey
     assert len(out_short) <= 640 * tts_engines.BYTES_PER_MS
 
 
-def _kr_market(**values):
+def _kr_market(**chosen_here):
+    """The shared Korean market, with voices chosen on this machine."""
     from backend.app.models.market import Market
+    from backend.app.shared.market_machine_settings import save_machine_settings
 
-    fields = {"chars_per_second": 8.0, "tts_speaking_rate": 1.0, "tts_ref_audio_male": "", **values}
-    return Market(id=uuid4(), user_id=uuid4(), code="KR", name="KR", target_language="Tiếng Hàn", **fields)
+    fields = {"chars_per_second": 8.0, "tts_speaking_rate": 1.0}
+    market = Market(id=uuid4(), user_id=uuid4(), code="KR", name="KR", target_language="Tiếng Hàn", **fields)
+    save_machine_settings(market, **chosen_here)
+    return market
 
 
 def _male_draft():

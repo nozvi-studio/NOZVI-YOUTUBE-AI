@@ -155,15 +155,15 @@ def test_env_hygiene_and_dynamic_upload_size_limit(monkeypatch: pytest.MonkeyPat
     env_example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
     dockerfile = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
     compose = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-    migration_0001 = (
-        REPO_ROOT / "backend" / "alembic" / "versions" / "0001_create_public_profiles_and_rls.py"
+    baseline = (
+        REPO_ROOT / "backend" / "alembic" / "versions" / "1001_baseline.py"
     ).read_text(encoding="utf-8")
 
     for dead_key in ("ADMIN_BOOTSTRAP_EMAIL", "VITE_GOOGLE_CLIENT_ID", "TUS_CHUNK_SIZE_MB", "FASTAPI_PORT"):
         assert dead_key not in env_example
         assert dead_key not in dockerfile
         assert dead_key not in compose
-        assert dead_key not in migration_0001
+        assert dead_key not in baseline
 
     assert "BLOCK 1: REQUIRED CONFIGURATION" in env_example
     assert "BLOCK 2: OPTIONAL TUNING & LEGACY FALLBACKS" in env_example

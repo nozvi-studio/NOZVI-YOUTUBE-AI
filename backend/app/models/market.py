@@ -50,18 +50,6 @@ class MarketGlobalConfig(Base):
         default="",
         server_default=text("''"),
     )
-    omnivoice_api_key: Mapped[str] = mapped_column(
-        Text,
-        nullable=False,
-        default="",
-        server_default=text("''"),
-    )
-    gemini_api_key_encrypted: Mapped[str] = mapped_column(
-        Text,
-        nullable=False,
-        default="",
-        server_default=text("''"),
-    )
     gemini_tts_model: Mapped[str] = mapped_column(
         Text,
         nullable=False,
@@ -78,12 +66,6 @@ class MarketGlobalConfig(Base):
         default=list,
         server_default=text("'[]'"),
     )
-    openai_api_key_encrypted: Mapped[str] = mapped_column(
-        Text,
-        nullable=False,
-        default="",
-        server_default=text("''"),
-    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -92,7 +74,11 @@ class MarketGlobalConfig(Base):
 
 
 class Market(Base):
-    """Target market configuration for TransVoice translation and TTS steps."""
+    """Target market shared by the team, one row per code.
+
+    Voices and climax settings belong to each machine (`shared/market_machine_settings.py`).
+    `chars_per_second` and `tts_speaking_rate` are only the starting values.
+    """
 
     __tablename__ = "markets"
     __table_args__ = (
@@ -104,8 +90,9 @@ class Market(Base):
             "chars_per_second > 0 AND chars_per_second <= 50",
             name="ck_markets_chars_per_second",
         ),
-        UniqueConstraint("user_id", "code", name="uq_markets_user_code"),
-        Index("idx_markets_user_created", "user_id", text("created_at DESC")),
+        CheckConstraint("code = upper(code)", name="ck_markets_code_upper"),
+        UniqueConstraint("code", name="uq_markets_code"),
+        Index("idx_markets_created", text("created_at DESC")),
         {"schema": "public"},
     )
 
@@ -116,7 +103,7 @@ class Market(Base):
     )
     user_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("public.profiles.id", ondelete="CASCADE"),
+        ForeignKey("public.profiles.id", ondelete="RESTRICT"),
         nullable=False,
     )
     code: Mapped[str] = mapped_column(Text, nullable=False)
@@ -132,47 +119,18 @@ class Market(Base):
         nullable=False,
         server_default=text("''"),
     )
-    tts_voice_male: Mapped[str] = mapped_column(
-        Text,
-        nullable=False,
-        server_default=text("''"),
-    )
-    tts_voice_female: Mapped[str] = mapped_column(
-        Text,
-        nullable=False,
-        server_default=text("''"),
-    )
-    tts_ref_audio_male: Mapped[str] = mapped_column(
-        Text,
-        nullable=False,
-        default="",
-        server_default=text("''"),
-    )
-    tts_ref_text_male: Mapped[str] = mapped_column(
-        Text,
-        nullable=False,
-        default="",
-        server_default=text("''"),
-    )
-    tts_ref_audio_female: Mapped[str] = mapped_column(
-        Text,
-        nullable=False,
-        default="",
-        server_default=text("''"),
-    )
-    tts_ref_text_female: Mapped[str] = mapped_column(
-        Text,
-        nullable=False,
-        default="",
-        server_default=text("''"),
-    )
     tts_speaking_rate: Mapped[float] = mapped_column(
         Double,
         nullable=False,
         server_default=text("1.0"),
     )
-    # Climax voice settings (see services/climax_voice.py); NULL = defaults (disabled).
-    tts_climax_config: Mapped[dict | None] = mapped_column(_JSONType, nullable=True)
+    # Ids of duplicate markets merged into this one. Videos on a machine may still use them.
+    previous_ids: Mapped[list[str]] = mapped_column(
+        _JSONType,
+        nullable=False,
+        default=list,
+        server_default=text("'[]'"),
+    )
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
@@ -207,7 +165,7 @@ class ApiUsageLog(Base):
     )
     user_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("public.profiles.id", ondelete="CASCADE"),
+        ForeignKey("public.profiles.id", ondelete="RESTRICT"),
         nullable=False,
     )
     market_id: Mapped[UUID | None] = mapped_column(
@@ -263,7 +221,7 @@ class ApiUsageLog(Base):
 class TranslationGlossaryTerm(Base):
     """Structured glossary entry injected into Step 2 translation prompts.
 
-    `market_id IS NULL` means the term applies to every market of its owner.
+    `market_id IS NULL` means the term applies to every market.
     """
 
     __tablename__ = "translation_glossary_terms"
@@ -287,7 +245,7 @@ class TranslationGlossaryTerm(Base):
     )
     user_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("public.profiles.id", ondelete="CASCADE"),
+        ForeignKey("public.profiles.id", ondelete="RESTRICT"),
         nullable=False,
     )
     market_id: Mapped[UUID | None] = mapped_column(

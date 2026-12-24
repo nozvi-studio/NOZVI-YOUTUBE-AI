@@ -41,7 +41,7 @@ def test_saving_keeps_other_keys(tmp_path):
 
 
 def _market(code="KR", **values):
-    fields = {"chars_per_second": 8.0, "tts_speaking_rate": 1.05, "tts_ref_audio_male": "", **values}
+    fields = {"chars_per_second": 8.0, "tts_speaking_rate": 1.05, **values}
     return Market(id=uuid.uuid4(), user_id=uuid.uuid4(), code=code, name=code, target_language=code, **fields)
 
 
@@ -87,16 +87,27 @@ def test_market_settings_can_be_copied_and_cleared(tmp_path):
 
 def test_unset_fields_use_the_shared_market(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "MEDIA_DATA_DIR", str(tmp_path))
-    market = _market(tts_ref_audio_male="shared.wav")
-    market_machine_settings.save_machine_settings(market, tts_speaking_rate=1.2, tts_ref_audio_male="")
+    market = _market()
+    market_machine_settings.save_machine_settings(market, tts_speaking_rate=1.2)
     local = market_machine_settings.with_machine_settings(market)
     assert (local.id, local.code, local.tts_speaking_rate) == (market.id, "KR", 1.2)
-    assert (local.chars_per_second, local.tts_ref_audio_male) == (8.0, "")
+    assert local.chars_per_second == 8.0
     # The database row must stay untouched, or a later commit would publish it.
-    assert (market.tts_speaking_rate, market.tts_ref_audio_male) == (1.05, "shared.wav")
+    assert market.tts_speaking_rate == 1.05
 
 
-def test_duplicate_markets_read_the_same_settings(tmp_path, monkeypatch):
+def test_unchosen_voices_have_empty_defaults(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "MEDIA_DATA_DIR", str(tmp_path))
+    local = market_machine_settings.with_machine_settings(_market())
+    assert {name: getattr(local, name) for name in market_machine_settings.MACHINE_MARKET_FIELDS} == {
+        "chars_per_second": 8.0, "tts_speaking_rate": 1.05, "tts_climax_config": None,
+        "tts_voice_male": "", "tts_voice_female": "",
+        "tts_ref_audio_male": "", "tts_ref_text_male": "",
+        "tts_ref_audio_female": "", "tts_ref_text_female": "",
+    }
+
+
+def test_market_code_case_does_not_matter(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "MEDIA_DATA_DIR", str(tmp_path))
     market_machine_settings.save_machine_settings(_market("KR"), tts_speaking_rate=1.2)
     assert market_machine_settings.with_machine_settings(_market("kr")).tts_speaking_rate == 1.2

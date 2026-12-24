@@ -126,8 +126,6 @@ def test_build_task_srt_compare_pairs_original_and_translated(tmp_path: Path):
         target_language="Tiếng Hàn",
         chars_per_second=8.0,
         lang_notes="",
-        tts_voice_male="ko-KR-InJoonNeural",
-        tts_voice_female="ko-KR-SunHiNeural",
         tts_speaking_rate=1.0,
         is_active=True,
         created_at=datetime.now(timezone.utc),
