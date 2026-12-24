@@ -285,7 +285,6 @@ async def _execute_task_translation(
             async with AsyncSessionLocal() as glossary_db:
                 glossary_block, glossary_count = await glossary_service.build_glossary_prompt_block(
                     glossary_db,
-                    owner_id=market.user_id,
                     market_id=market.id,
                     source_text="\n".join(cue.text for cue in cues),
                 )

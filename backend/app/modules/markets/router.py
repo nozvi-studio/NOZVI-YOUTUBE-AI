@@ -77,14 +77,12 @@ async def list_glossary_terms(
     market_id: UUID | None = Query(default=None, alias="marketId"),
     scope: Literal["all", "global", "market"] = Query(default="all"),
     search: str | None = Query(default=None, max_length=200),
-    current_profile: Profile = Depends(get_current_profile),
+    _current_profile: Profile = Depends(get_current_profile),
     db: AsyncSession = Depends(get_db),
 ) -> list[GlossaryTermResponse]:
     """List glossary terms (global, per market, or global + one market)."""
     return await glossary_service.list_terms(
         db,
-        current_profile.id,
-        is_admin=current_profile.role == "admin",
         market_id=market_id,
         scope=scope,
         search=search,
@@ -102,7 +100,6 @@ async def create_glossary_term(
         db,
         current_profile.id,
         payload,
-        is_admin=current_profile.role == "admin",
     )
 
 
@@ -110,29 +107,25 @@ async def create_glossary_term(
 async def update_glossary_term(
     term_id: UUID,
     payload: UpdateGlossaryTermRequest,
-    current_profile: Profile = Depends(get_current_profile),
+    _current_profile: Profile = Depends(get_current_profile),
     db: AsyncSession = Depends(get_db),
 ) -> GlossaryTermResponse:
     return await glossary_service.update_term(
         db,
-        current_profile.id,
         term_id,
         payload,
-        is_admin=current_profile.role == "admin",
     )
 
 
 @router.delete("/glossary/{term_id}", response_model=DeleteGlossaryTermResponse)
 async def delete_glossary_term(
     term_id: UUID,
-    current_profile: Profile = Depends(get_current_profile),
+    _current_profile: Profile = Depends(get_current_profile),
     db: AsyncSession = Depends(get_db),
 ) -> DeleteGlossaryTermResponse:
     return await glossary_service.delete_term(
         db,
-        current_profile.id,
         term_id,
-        is_admin=current_profile.role == "admin",
     )
 
 

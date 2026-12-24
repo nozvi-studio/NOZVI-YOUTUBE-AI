@@ -129,7 +129,6 @@ async def context(
         not task
         or (not is_sqlite and task.user_id != profile.id)
         or not market
-        or (market.user_id != profile.id and profile.role != "admin")
     ):
         raise HTTPException(404, "Không tìm thấy video hoặc thị trường.")
     return db, task, market
