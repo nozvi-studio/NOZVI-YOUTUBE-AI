@@ -18,6 +18,19 @@ Mẫu:
 
 ---
 
+## feat/new-supabase
+- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-24
+- **Mục tiêu:** chuyển sang một project Supabase mới, gọn và khóa kín, không mất tài khoản và dữ liệu đang dùng.
+- **Đã xong:**
+  - Một migration gốc tạo 9 bảng, thay 29 migration cũ. Mọi bảng đều đóng với khóa công khai.
+  - Mỗi mã thị trường chỉ có một dòng. Video gắn với bản cũ tự nối sang, giữ lời đọc đã sửa và bản render.
+  - Một tài khoản dùng được nhiều máy, nhiều tài khoản dùng chung được một máy.
+  - App và worker dừng kèm thông báo nếu còn trỏ vào cơ sở dữ liệu cũ.
+  - Script `scripts/copy_to_new_supabase.py`: tạo bảng, xem trước, chép trong một giao dịch, so lại, làm trống để chép lại. Project cũ chỉ được đọc.
+- **Còn lại, cần người dùng đồng ý từng bước:** chạy thử trên project mới; chọn ngày chuyển; merge vào `dev` trong ngày đó; đổi `.env` trên từng máy theo [SETUP.md](SETUP.md); giữ project cũ ít nhất 30 ngày.
+- **Phạm vi:** backend `alembic`, `models`, `shared`, `markets`, `pipeline`, `system`, `worker`, `core`, `main.py`; 1 script mới. API và giao diện không đổi.
+- **Kiểm tra:** xem cuối mục, cập nhật sau review.
+
 ## feat/shared-markets
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-24
 - **Mục tiêu:** mọi tài khoản dùng chung một bộ thị trường và thuật ngữ; giọng, tốc độ và khóa dịch vụ riêng từng máy.

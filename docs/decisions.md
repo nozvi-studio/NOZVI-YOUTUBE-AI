@@ -17,7 +17,7 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
 | Nhà cung cấp và prompt dịch: một bản trên cloud cho mọi máy, mọi thành viên được sửa (`PATCH /markets/config` không cần quyền quản trị) | Người dùng chốt 2026-12-24: công cụ nội bộ, chỉnh một lần dùng cho mọi máy. Đánh đổi: một người sửa thì mọi máy đổi theo | `docs/prd` |
-| Khóa dịch vụ chỉ đọc từ `.env` của từng máy; các cột khóa trên cloud giữ lại nhưng bỏ qua | Người dùng chốt 2026-12-24. Đánh đổi: đổi khóa phải sửa từng máy. Giữ cột để không cần migration | `feat/shared-markets` |
+| Khóa dịch vụ chỉ đọc từ `.env` của từng máy; cloud không còn cột chứa khóa | Người dùng chốt 2026-12-24. Đánh đổi: đổi khóa phải sửa từng máy. Giữ cột để không cần migration | `feat/shared-markets` |
 | Danh sách thị trường, thuật ngữ và thư viện giọng dùng chung cả nhóm; `user_id` chỉ ghi người tạo | Người dùng chốt 2026-12-24 | `feat/shared-markets` |
 | Giọng, tốc độ đọc, số ký tự/giây, câu cao trào riêng từng máy, lưu ở `data/.nozvi_machine.json` theo mã thị trường | Người dùng chốt 2026-12-24, thay quyết định "giọng giống nhau giữa các máy" cùng ngày. Đánh đổi: hai máy có thể ra bản dịch và giọng khác nhau. Không dùng cloud để khỏi cần migration | `feat/shared-markets` |
 | `with_machine_settings` trả về bản sao, không sửa đối tượng `Market` | Sửa thẳng thì lần commit kế tiếp sẽ ghi số của một máy lên cloud | `feat/shared-markets` |
@@ -25,6 +25,12 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 | Mỗi mã thị trường có một bản chuẩn: bản đang bật, rồi bản sửa gần nhất. Bộ quét chuyển video, bản đọc, file âm thanh và lượt render sang bản đó cùng lúc, và chờ nếu mã đó còn việc đang chạy | Bản trùng của nhiều tài khoản vẫn nằm trên cloud. Xóa đi sẽ mất lời đọc đã sửa tay | `feat/shared-markets` |
 | Chỉ quản trị viên được xóa thị trường | Xóa một thị trường ảnh hưởng video trên mọi máy | `feat/shared-markets` |
 | Chọn giọng thư viện thì lưu đường dẫn thư viện, không chép file vào `data/` | Không nhân đôi file, và giọng luôn khớp bản đang có trong thư viện | `feat/shared-markets` |
+| Dựng project Supabase mới với một migration gốc, thay vì dọn project cũ | Người dùng chốt 2026-12-24. Bỏ được 7 bảng và các cột chết một lần, project cũ còn nguyên để quay lui. Đổi lại mọi máy phải đổi `.env` cùng đợt và đăng nhập lại | `feat/new-supabase` |
+| Chép tài khoản bằng SQL, giữ nguyên mã và mật khẩu đã băm | Mã tài khoản là một phần của khóa mã hóa token Drive và nằm trong SQLite của từng máy. Tạo lại tài khoản thì mất cả hai | `feat/new-supabase` |
+| Mỗi mã thị trường một dòng, mã của các bản trùng nằm trong `previous_ids` | Database tự chặn trùng, không cần quy tắc chọn bản. Video cũ trên máy vẫn nối được dù máy đó chuyển muộn | `feat/new-supabase` |
+| Xóa tài khoản không xóa thị trường, thuật ngữ, chi phí (khóa ngoại `RESTRICT`) | Dữ liệu dùng chung không được mất theo một người. Người nghỉ thì tắt tài khoản | `feat/new-supabase` |
+| App dừng khi gặp cơ sở dữ liệu cũ, nhưng nhận mọi phiên bản sau `1001_baseline` | Chạy nhầm project cũ sẽ lẫn dữ liệu. Chặn cả phiên bản mới hơn thì mỗi migration sau này làm dừng mọi máy chưa cập nhật | `feat/new-supabase` |
+| Máy được nhận theo mã trong `data/`, không theo tài khoản | Một người dùng nhiều máy, nhiều người chung một máy đều đúng | `feat/new-supabase` |
 | Các tài khoản dùng chung một máy thấy video của nhau | Người dùng chốt 2026-12-24: nội bộ, mỗi người một tài khoản nhưng có thể chung máy | `docs/prd` |
 | Một gốc import duy nhất: `backend.app` | Hai gốc nạp cùng một file thành hai bản, test patch sẽ không có tác dụng | `refactor-modular` |
 | Không để lại file re-export khi chuyển module | Test patch vào file trung gian vẫn đạt nhưng không kiểm tra gì | `refactor-modular` |

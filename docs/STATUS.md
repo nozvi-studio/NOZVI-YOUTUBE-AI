@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-22**, nhánh `dev` (vừa merge `feat/per-video-separation`; migration `0029` chưa chạy trên Supabase).
+Cập nhật: **2026-12-24**, nhánh `feat/new-supabase` (code xong, chưa chuyển dữ liệu, chưa merge).
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -41,12 +41,14 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 ## Việc cần chú ý
 
 **Trước khi triển khai**
-- Supabase dùng chung đang ở `0028_remove_edge_tts_default`. Migration `0029_drop_dead_tables` xóa dữ liệu: chỉ chạy sau khi mọi máy đã cập nhật code và đã sao lưu (xem mục `feat/supabase-drop-dead-tables` trong CHANGELOG).
+- Đang chuyển sang project Supabase mới (nhánh `feat/new-supabase`). Mọi máy vẫn dùng project cũ, đang ở `0028_remove_edge_tts_default`. **Không merge nhánh này vào `dev` trước ngày chuyển:** code mới từ chối project cũ. Không cần chạy migration `0029`, tắt bản thị trường trùng hay xóa khóa OmniVoice cũ trên project cũ nữa.
+- Migration gốc và script chép chưa chạy với PostgreSQL thật, mới kiểm tra bằng test giả lập. Phải chạy thử trước ngày chuyển.
+- Project cũ: bảng `job_runs` (email, tên video) không được bật RLS trong migration, nên người có khóa công khai của project có thể đọc được. Project mới khóa cả 9 bảng.
 - Model và đơn giá OpenAI, Gemini trong cấu hình là giá trị mặc định, cần đối chiếu bảng giá thật.
 - GitNexus dùng giấy phép PolyForm Noncommercial. **Xem lại trước khi thương mại hóa.** Đây chỉ là công cụ dev, không nằm trong sản phẩm.
 
 **Nợ kỹ thuật**
-- Supabase còn 5 bảng xử lý cũ (`dub_batches`, `dub_tasks`, `dub_task_chunks`, `narrations`, `render_jobs`) và code của chế độ `LOCAL_STATE_MODE=postgres`, không ai bật. Dọn ở bước 2 (nhánh riêng).
+- Code của chế độ `LOCAL_STATE_MODE=postgres` không còn bật được, nhưng chưa gỡ vì nhiều bộ test còn mô phỏng nó. Gỡ ở nhánh riêng.
 - Nhiều tiến trình worker (`WORKER_PROCESSES` > 1): mỗi tiến trình tự đếm CPU/GPU, chưa có bộ điều phối chung. Tách nhạc nền sớm bị tắt ở chế độ này.
 - 2 ngoại lệ về tầng trong `.importlinter`: `core.security` dùng `models.profile`, `schemas.market` dùng `speakers.climax_voice`.
 - `pyflakes` báo vài import và biến thừa. Cảnh báo `pause_err`, `err` trong `srt_translator.py` là báo nhầm.
@@ -58,9 +60,8 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 
 **Giới hạn đã biết**
 - Nhiều máy: giọng, tốc độ đọc, số ký tự/giây và câu cao trào lưu ở `data/.nozvi_machine.json` theo mã thị trường, không tự sang máy khác. Cùng một video, hai máy có thể ra giọng và độ dài bản dịch khác nhau. Mất thư mục `data/` thì phải chỉnh lại. Đã chọn giọng mà máy thiếu file thì tạo giọng dừng và báo lỗi. Riêng giọng mẫu cao trào thiếu file thì vẫn dùng giọng thường mà không báo.
-- Nhiều máy: `worker_machines` khóa theo `user_id`, nên mỗi tài khoản chỉ ghép một máy. Chưa sửa.
-- Thị trường trùng mã: 7 bản trên cloud cho 3 mã (KR 3, PH 3, VI 1, đọc ngày 2026-12-24). Video tự theo bản đang bật, nếu có nhiều bản đang bật thì theo bản sửa gần nhất. **Chờ người dùng:** tắt 4 bản KR, PH cũ ngay sau khi cập nhật, mở app trên từng máy để video tự chuyển, chưa xóa bản cũ trước lúc đó. Nếu hai bản cùng mã đều có lời đọc sửa tay thì app dùng bản của thị trường đang dùng, bản kia vẫn nằm trong SQLite nhưng không hiện.
-- **Chờ người dùng:** xóa khóa OmniVoice cũ còn nằm trong `market_global_config` trên cloud. App không đọc khóa này nữa.
+- Chạy kiểm tra máy chỉ áp dụng cho máy đang chạy app. Mở trang web từ máy khác thì bị từ chối kèm thông báo.
+- Thị trường trùng mã: project cũ có 7 bản cho 3 mã (KR 3, PH 3, VI 1). Khi chép sang project mới, mỗi mã giữ một bản, video trên máy tự nối theo khi mở danh sách. Nếu hai bản cùng mã đều có lời đọc sửa tay thì app dùng bản của thị trường đang dùng, bản kia vẫn nằm trong SQLite nhưng không hiện.
 - Câu báo thiếu khóa ở `tts/tts_gemini.py` còn bảo nhập khóa trong mục Thị trường. `token_crypto.encrypt_secret` và `decrypt_secret` không còn nơi dùng trong app. Chưa sửa.
 - Nghiên cứu kênh: backend chỉ trả 10 video có view/giờ cao nhất (`max_videos=10` trong `research/router.py`), trong khi giao diện cho chọn Top 20 và 50. Xếp theo tổng view, tương tác hoặc mới nhất cũng chỉ sắp trong 10 video này. Chưa sửa.
 - Tách 3 lớp: AI chỉ gỡ lời thoại. Tách nhạc với tiếng động vẫn là bộ lọc, vì chưa có model nào làm việc này. Không có DeepFilterNet trên Windows (cần Rust). Cổng tiếng nói PANNs chạy trên video 88 phút nhưng không giảm âm đoạn nào, chưa kiểm chứng là nó bắt được tiếng nói lọt vào nhạc.
