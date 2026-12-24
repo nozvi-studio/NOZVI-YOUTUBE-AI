@@ -115,15 +115,21 @@ def save_market_settings(code: str, changes: dict[str, Any], data_dir: Path | No
     _update(_settings_path(data_dir), _change)
 
 
-def rename_market_settings(old: str, new: str, data_dir: Path | None = None) -> None:
-    """Carry this machine's settings over when a market code is renamed."""
-    old_key, new_key = _market_key(old), _market_key(new)
-    if old_key == new_key or not load_market_settings(old, data_dir):
+def copy_market_settings(source: str, target: str, data_dir: Path | None = None) -> None:
+    """Give `target` the settings `source` has on this machine (used when a code is renamed)."""
+    saved = load_market_settings(source, data_dir)
+    if not saved or _market_key(source) == _market_key(target):
+        return
+    clear_market_settings(target, data_dir)
+    save_market_settings(target, saved, data_dir)
+
+
+def clear_market_settings(code: str, data_dir: Path | None = None) -> None:
+    """Forget this machine's settings of one market code."""
+    if not load_market_settings(code, data_dir):
         return
 
     def _change(data: dict[str, Any]) -> None:
-        markets = _markets(data)
-        markets[new_key] = markets.pop(old_key)
-        data[_MARKETS_KEY] = markets
+        _markets(data).pop(_market_key(code), None)
 
     _update(_settings_path(data_dir), _change)

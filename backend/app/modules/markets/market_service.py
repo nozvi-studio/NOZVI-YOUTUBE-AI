@@ -23,6 +23,8 @@ from backend.app.schemas.market import (
 from backend.app.modules.translation.translation_prompt import (
     DEFAULT_TRANSLATION_PROMPT_TEMPLATE,
 )
+from backend.app.shared import machine_settings
+from backend.app.shared.market_machine_settings import save_machine_settings, with_machine_settings
 from backend.app.modules.translation import translation_providers
 from backend.app.modules.tts import tts_engines
 
@@ -77,7 +79,23 @@ def _describe_translation_providers(config: MarketGlobalConfig) -> list[dict[str
 
 
 def serialize_market(market: Market) -> MarketResponse:
-    return MarketResponse.model_validate(market)
+    """The shared market with this machine's reading settings applied."""
+    return MarketResponse.model_validate(with_machine_settings(market))
+
+
+def _save_on_this_machine(market: Market, **changes: object) -> None:
+    current = with_machine_settings(market)
+    # Untouched values keep following the shared market.
+    changed = {k: v for k, v in changes.items() if v is not None and v != getattr(current, k)}
+    if not changed:
+        return
+    try:
+        save_machine_settings(market, **changed)
+    except OSError as err:
+        raise HTTPException(
+            status_code=503,
+            detail="Chưa lưu được cài đặt trên máy này. Hãy thử lại.",
+        ) from err
 
 
 def _serialize_global_config(config: MarketGlobalConfig) -> MarketGlobalConfigResponse:
@@ -528,6 +546,11 @@ async def _ensure_code_free(
         )
 
 
+async def _code_used_elsewhere(db: AsyncSession, code: str, market_id: UUID) -> bool:
+    rows = (await db.execute(select(Market).where(Market.code == code))).scalars().all()
+    return any(m.id != market_id for m in rows)
+
+
 async def create_market(
     user_id: UUID,
     payload: CreateMarketRequest,
@@ -577,6 +600,9 @@ async def create_market(
             status_code=409,
             detail=f"Mã thị trường '{payload.code}' đã tồn tại.",
         ) from err
+    if not await _code_used_elsewhere(db, market.code, market.id):
+        # Leftovers of a deleted market must not hide the numbers just entered.
+        machine_settings.clear_market_settings(market.code)
     return serialize_market(market)
 
 
@@ -587,54 +613,66 @@ async def update_market(
 ) -> MarketResponse:
     market = await _find_market(market_id, db)
 
-    new_code = payload.code if payload.code is not None else market.code
+    old_code = market.code
+    new_code = payload.code if payload.code is not None else old_code
     will_be_active = market.is_active if payload.is_active is None else bool(payload.is_active)
-    if will_be_active and (new_code != market.code or not market.is_active):
+    if will_be_active and (new_code != old_code or not market.is_active):
         await _ensure_code_free(db, new_code, exclude_id=market.id)
-    market.code = new_code
 
-    if payload.name is not None:
-        market.name = payload.name.strip()
-    if payload.target_language is not None:
-        market.target_language = payload.target_language.strip()
-    if payload.chars_per_second is not None:
-        market.chars_per_second = float(payload.chars_per_second)
-    if payload.lang_notes is not None:
-        market.lang_notes = payload.lang_notes.strip()
-    if payload.tts_voice_male is not None:
-        market.tts_voice_male = payload.tts_voice_male.strip()
-    if payload.tts_voice_female is not None:
-        market.tts_voice_female = payload.tts_voice_female.strip()
-    if payload.tts_ref_text_male is not None:
-        market.tts_ref_text_male = payload.tts_ref_text_male.strip()
-    if payload.tts_ref_text_female is not None:
-        market.tts_ref_text_female = payload.tts_ref_text_female.strip()
-    if payload.tts_speaking_rate is not None:
-        market.tts_speaking_rate = float(payload.tts_speaking_rate)
+    shared = {
+        "code": new_code,
+        "name": payload.name.strip() if payload.name is not None else None,
+        "target_language": payload.target_language.strip() if payload.target_language is not None else None,
+        "lang_notes": payload.lang_notes.strip() if payload.lang_notes is not None else None,
+        "is_active": bool(payload.is_active) if payload.is_active is not None else None,
+    }
+    # The form sends every field. Only a real change may touch `updated_at`, because the
+    # latest edit decides which copy of a duplicated code the team uses.
+    shared_changed = {k: v for k, v in shared.items() if v is not None and v != getattr(market, k)}
+    if shared_changed:
+        for name, value in shared_changed.items():
+            setattr(market, name, value)
+        market.updated_at = datetime.now(timezone.utc)
+        try:
+            await db.commit()
+        except IntegrityError as err:
+            await db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Mã thị trường bị trùng lặp.",
+            ) from err
+    if new_code != old_code and not await _code_used_elsewhere(db, new_code, market.id):
+        machine_settings.copy_market_settings(old_code, new_code)
+
+    climax_config = None
     if payload.tts_climax_config is not None:
         from backend.app.modules.speakers import climax_voice
 
-        current = climax_voice.normalize_climax_config(market.tts_climax_config)
+        current = climax_voice.normalize_climax_config(with_machine_settings(market).tts_climax_config)
         incoming = dict(payload.tts_climax_config)
         # Reference samples are managed by the voice-sample endpoints, never by this PATCH.
         incoming.pop("refAudio", None)
-        merged = climax_voice.normalize_climax_config({**current, **incoming})
-        merged["refAudio"] = current["refAudio"]
+        climax_config = climax_voice.normalize_climax_config({**current, **incoming})
+        climax_config["refAudio"] = current["refAudio"]
         if not isinstance(incoming.get("refText"), dict):
-            merged["refText"] = current["refText"]
-        market.tts_climax_config = merged
-    if payload.is_active is not None:
-        market.is_active = bool(payload.is_active)
+            climax_config["refText"] = current["refText"]
 
-    market.updated_at = datetime.now(timezone.utc)
-    try:
-        await db.commit()
-    except IntegrityError as err:
-        await db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Mã thị trường bị trùng lặp.",
-        ) from err
+    texts = {
+        name: value.strip() if value is not None else None
+        for name, value in (
+            ("tts_voice_male", payload.tts_voice_male),
+            ("tts_voice_female", payload.tts_voice_female),
+            ("tts_ref_text_male", payload.tts_ref_text_male),
+            ("tts_ref_text_female", payload.tts_ref_text_female),
+        )
+    }
+    _save_on_this_machine(
+        market,
+        chars_per_second=payload.chars_per_second,
+        tts_speaking_rate=payload.tts_speaking_rate,
+        tts_climax_config=climax_config,
+        **texts,
+    )
     return serialize_market(market)
 
 
@@ -678,22 +716,19 @@ async def upload_market_voice_sample(
     if variant == "climax":
         from backend.app.modules.speakers import climax_voice
 
-        cfg = climax_voice.normalize_climax_config(market.tts_climax_config)
+        cfg = climax_voice.normalize_climax_config(with_machine_settings(market).tts_climax_config)
         cfg["refAudio"][gender] = meta.relative_path
         if ref_text is not None:
             cfg["refText"][gender] = ref_text.strip()
-        market.tts_climax_config = cfg
-    elif gender == "male":
-        market.tts_ref_audio_male = meta.relative_path
-        if ref_text is not None:
-            market.tts_ref_text_male = ref_text.strip()
+        _save_on_this_machine(market, tts_climax_config=cfg)
     else:
-        market.tts_ref_audio_female = meta.relative_path
-        if ref_text is not None:
-            market.tts_ref_text_female = ref_text.strip()
-
-    market.updated_at = datetime.now(timezone.utc)
-    await db.commit()
+        _save_on_this_machine(
+            market,
+            **{
+                f"tts_ref_audio_{gender}": meta.relative_path,
+                f"tts_ref_text_{gender}": ref_text.strip() if ref_text is not None else None,
+            },
+        )
     return serialize_market(market)
 
 
@@ -704,7 +739,7 @@ async def get_market_voice_sample_path(
     *,
     variant: str | None = None,
 ):
-    market = await _find_market(market_id, db)
+    market = with_machine_settings(await _find_market(market_id, db))
     if variant == "climax":
         from backend.app.modules.speakers import climax_voice
 
@@ -731,22 +766,13 @@ async def delete_market_voice_sample(
         from backend.app.modules.speakers import climax_voice
 
         tts_engines.delete_voice_sample_file(market.id, f"{gender}_climax")
-        cfg = climax_voice.normalize_climax_config(market.tts_climax_config)
+        cfg = climax_voice.normalize_climax_config(with_machine_settings(market).tts_climax_config)
         cfg["refAudio"][gender] = ""
         cfg["refText"][gender] = ""
-        market.tts_climax_config = cfg
-        market.updated_at = datetime.now(timezone.utc)
-        await db.commit()
+        _save_on_this_machine(market, tts_climax_config=cfg)
         return serialize_market(market)
     tts_engines.delete_voice_sample_file(market.id, gender)
-    if gender == "male":
-        market.tts_ref_audio_male = ""
-        market.tts_ref_text_male = ""
-    else:
-        market.tts_ref_audio_female = ""
-        market.tts_ref_text_female = ""
-    market.updated_at = datetime.now(timezone.utc)
-    await db.commit()
+    _save_on_this_machine(market, **{f"tts_ref_audio_{gender}": "", f"tts_ref_text_{gender}": ""})
     return serialize_market(market)
 
 
@@ -801,16 +827,10 @@ async def apply_market_voice_catalog_preset(
 
     # Keep the library path: the library ships with the code, so every machine can resolve
     # it. A copy under the local data folder would exist on this machine only.
-    if gender == "male":
-        market.tts_ref_audio_male = voice.relative_path
-        market.tts_ref_text_male = voice.ref_text
-    else:
-        market.tts_ref_audio_female = voice.relative_path
-        market.tts_ref_text_female = voice.ref_text
-
-    if sync_cps and voice.cps is not None and 0 < voice.cps <= 50:
-        market.chars_per_second = round(float(voice.cps), 1)
-
-    market.updated_at = datetime.now(timezone.utc)
-    await db.commit()
+    sync_rate = sync_cps and voice.cps is not None and 0 < voice.cps <= 50
+    _save_on_this_machine(
+        market,
+        chars_per_second=round(float(voice.cps), 1) if sync_rate else None,
+        **{f"tts_ref_audio_{gender}": voice.relative_path, f"tts_ref_text_{gender}": voice.ref_text},
+    )
     return serialize_market(market)

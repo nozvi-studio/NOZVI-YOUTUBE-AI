@@ -77,9 +77,10 @@ def test_saving_does_not_wipe_a_file_that_cannot_be_read_right_now(tmp_path, mon
     assert machine_settings.load_market_settings("KR", tmp_path) == {"tts_speaking_rate": 1.2}
 
 
-def test_renamed_market_keeps_its_settings(tmp_path):
+def test_market_settings_can_be_copied_and_cleared(tmp_path):
     machine_settings.save_market_settings("KR", {"tts_speaking_rate": 1.2}, tmp_path)
-    machine_settings.rename_market_settings("KR", "KO", tmp_path)
+    machine_settings.copy_market_settings("KR", "KO", tmp_path)
+    machine_settings.clear_market_settings("KR", tmp_path)
     assert machine_settings.load_market_settings("KO", tmp_path) == {"tts_speaking_rate": 1.2}
     assert machine_settings.load_market_settings("KR", tmp_path) == {}
 

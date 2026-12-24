@@ -458,8 +458,7 @@ def test_recreating_own_paused_code_asks_to_reactivate(market_api):
     assert "Kích hoạt" in res.json()["detail"]
 
 
-def test_library_voice_is_stored_as_a_path_every_machine_has(market_api, monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, "MEDIA_DATA_DIR", str(tmp_path))
+def test_library_voice_is_stored_as_a_library_path_on_this_machine(market_api):
     owner = _make_profile("a@nozvi.test")
     market_id = market_api(owner).post("/api/v1/markets", json=_korean()).json()["id"]
     res = market_api(owner).post(
@@ -467,8 +466,75 @@ def test_library_voice_is_stored_as_a_path_every_machine_has(market_api, monkeyp
         json={"lang": "ko", "voiceId": "vxM1_d4"},
     )
     assert res.status_code == 200, res.text
-    assert market_api.db.markets[0].tts_ref_audio_male == "catalog/omnivoice/ko/vxM1_d4.wav"
-    assert market_api.db.markets[0].tts_ref_text_male
+    assert res.json()["ttsRefAudioMale"] == "catalog/omnivoice/ko/vxM1_d4.wav"
+    assert res.json()["ttsRefTextMale"]
+    assert not market_api.db.markets[0].tts_ref_audio_male
+
+
+_READING = {"ttsSpeakingRate": 1.3, "charsPerSecond": 11.0, "ttsVoiceMale": "Puck"}
+
+
+def _reading(body: dict) -> dict:
+    return {name: body[name] for name in _READING}
+
+
+def test_reading_settings_do_not_change_the_shared_market(market_api, monkeypatch, tmp_path):
+    client = market_api(_make_profile())
+    created = client.post("/api/v1/markets", json=_korean()).json()
+    row = market_api.db.markets[0]
+    before = (row.updated_at, row.tts_speaking_rate, row.chars_per_second, row.tts_voice_male, row.tts_climax_config)
+
+    # The form always sends every field, shared ones included.
+    res = client.patch(
+        f"/api/v1/markets/{created['id']}",
+        json={**_korean(), **_READING, "ttsClimaxConfig": {"gainDb": 4.0}},
+    )
+    assert res.status_code == 200, res.text
+    assert _reading(res.json()) == _READING
+    after = (row.updated_at, row.tts_speaking_rate, row.chars_per_second, row.tts_voice_male, row.tts_climax_config)
+    assert after == before
+
+    listed = client.get("/api/v1/markets").json()[0]
+    assert _reading(listed) == _READING
+    assert listed["ttsClimaxConfig"]["gainDb"] == 4.0
+    monkeypatch.setattr(settings, "MEDIA_DATA_DIR", str(tmp_path / "other-machine"))
+    assert _reading(client.get("/api/v1/markets").json()[0]) == _reading(created)
+
+
+def test_shared_fields_still_reach_every_machine(market_api, monkeypatch, tmp_path):
+    client = market_api(_make_profile())
+    market_id = client.post("/api/v1/markets", json=_korean()).json()["id"]
+    client.patch(f"/api/v1/markets/{market_id}", json={"name": "Seoul", "langNotes": "Kính ngữ"})
+    monkeypatch.setattr(settings, "MEDIA_DATA_DIR", str(tmp_path / "other-machine"))
+    listed = client.get("/api/v1/markets").json()[0]
+    assert (listed["name"], listed["langNotes"]) == ("Seoul", "Kính ngữ")
+
+
+def test_cleared_voice_stays_cleared(market_api):
+    client = market_api(_make_profile())
+    market_id = client.post("/api/v1/markets", json=_korean()).json()["id"]
+    market_api.db.markets[0].tts_ref_audio_male = "catalog/omnivoice/ko/vxM1_d4.wav"
+    url = f"/api/v1/markets/{market_id}/voice-sample/male"
+    assert client.get(url).status_code == 200
+    assert client.delete(url).json()["ttsRefAudioMale"] == ""
+    assert client.get(url).status_code == 404
+    assert client.get("/api/v1/markets").json()[0]["ttsRefAudioMale"] == ""
+
+
+def test_settings_follow_a_renamed_code(market_api):
+    client = market_api(_make_profile())
+    url = f"/api/v1/markets/{client.post('/api/v1/markets', json=_korean()).json()['id']}"
+    client.patch(url, json={"ttsSpeakingRate": 1.3})
+    assert client.patch(url, json={"code": "KO"}).json()["ttsSpeakingRate"] == 1.3
+
+
+def test_recreated_code_starts_from_the_numbers_just_entered(market_api):
+    client = market_api(_make_profile(role="admin"))
+    market_id = client.post("/api/v1/markets", json=_korean()).json()["id"]
+    client.patch(f"/api/v1/markets/{market_id}", json={"ttsSpeakingRate": 1.3})
+    client.delete(f"/api/v1/markets/{market_id}")
+    recreated = client.post("/api/v1/markets", json=_korean(ttsSpeakingRate=0.9)).json()
+    assert recreated["ttsSpeakingRate"] == 0.9
 
 
 _KEY_SETTINGS = ("OMNIVOICE_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY")
