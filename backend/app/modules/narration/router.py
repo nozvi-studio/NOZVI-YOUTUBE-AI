@@ -21,6 +21,7 @@ from backend.app.modules.narration import narration
 from backend.app.modules.speakers import speaker_review
 from backend.app.modules.tts import tts_engines
 from backend.app.modules.speakers import voice_roles
+from backend.app.shared.market_machine_settings import with_machine_settings
 
 router = APIRouter(prefix="/tts")
 ACTIVE_STATES = ("queued", "preparing", "running")
@@ -131,7 +132,7 @@ async def context(
         or not market
     ):
         raise HTTPException(404, "Không tìm thấy video hoặc thị trường.")
-    return db, task, market
+    return db, task, with_machine_settings(market)
 
 
 def view(row, task=None):

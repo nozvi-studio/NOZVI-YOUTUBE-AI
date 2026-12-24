@@ -17,6 +17,7 @@ from backend.app.schemas.transvoice import (
     TaskSrtCompareResponse,
 )
 from backend.app.shared import market_lookup, media_processor
+from backend.app.shared.market_machine_settings import with_machine_settings
 from backend.app.shared.srt_utils import SrtCue, parse_srt_cues
 from backend.app.modules.translation.translated_srt_files import (
     list_task_translated_srt_files,
@@ -69,7 +70,9 @@ async def build_task_srt_compare(
     markets_by_id: dict[str, Market] = {}
     selected_task_market: Market | None = None
     try:
-        all_markets = list((await db.execute(select(Market))).scalars().all())
+        all_markets = [
+            with_machine_settings(m) for m in (await db.execute(select(Market))).scalars().all()
+        ]
         markets_by_code.update(market_lookup.canonical_markets(all_markets))
         for m in all_markets:
             markets_by_id[str(m.id)] = m
@@ -84,6 +87,7 @@ async def build_task_srt_compare(
                 )
             ).scalar_one_or_none()
             if selected_task_market is not None:
+                selected_task_market = with_machine_settings(selected_task_market)
                 markets_by_code[selected_task_market.code.upper()] = selected_task_market
                 markets_by_id[str(selected_task_market.id)] = selected_task_market
 

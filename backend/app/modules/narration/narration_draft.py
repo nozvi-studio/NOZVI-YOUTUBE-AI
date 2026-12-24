@@ -88,13 +88,18 @@ async def attach_provider_config(db, task, market, draft: dict) -> None:
         for role in used_roles:
             resolved_file = tts_voice_samples.resolve_voice_sample_file(ref_paths[role])
             matched_catalog = voice_catalog.find_voice_by_relative_path(ref_paths[role])
+            if resolved_file is None and ref_paths[role].strip():
+                label = "nam" if role == "male" else "nữ"
+                raise ReviewError(
+                    f"Máy này thiếu file giọng {label} của thị trường {market.code}. "
+                    "Hãy chọn lại giọng trong mục Thị trường."
+                )
             if resolved_file is None:
                 fallback = voice_catalog.get_recommended_voice(catalog_lang, role)
                 if fallback is not None:
                     resolved_file = fallback.wav_path
                     effective_paths[role] = fallback.relative_path
-                    if not ref_texts[role].strip():
-                        ref_texts[role] = fallback.ref_text
+                    ref_texts[role] = fallback.ref_text
                     matched_catalog = fallback
             else:
                 effective_paths[role] = ref_paths[role]

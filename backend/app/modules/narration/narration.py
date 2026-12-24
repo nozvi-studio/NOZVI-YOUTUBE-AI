@@ -62,6 +62,7 @@ from backend.app.modules.speakers import speaker_review as speakers
 from backend.app.modules.speakers import voice_roles
 from backend.app.modules.tts import tts_gemini
 from backend.app.shared import resource_lanes
+from backend.app.shared.market_machine_settings import with_machine_settings
 
 __all__ = [
     "Edits",
@@ -185,6 +186,8 @@ async def process_next(
         market_id = job.market_id
         async with AsyncSessionLocal() as cloud_mkt_db:
             market = await cloud_mkt_db.get(Market, market_id)
+        if market is not None:
+            market = with_machine_settings(market)
         from backend.app.modules.markets import market_service
 
         omnivoice_api_key = market_service.resolve_omnivoice_api_key()

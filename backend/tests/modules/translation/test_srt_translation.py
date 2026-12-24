@@ -1,13 +1,20 @@
 import asyncio
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 import uuid
 
 import httpx
+import pytest
 
+from backend.app.core.config import settings
 from backend.app.models.market import Market
 from backend.app.models.transvoice import DubTask
+from backend.app.modules.translation import srt_translator
+from backend.app.shared.market_machine_settings import save_machine_settings
 from backend.app.shared.srt_utils import SrtCue
 from backend.app.modules.translation.srt_translator import (
     build_task_srt_compare,
@@ -417,3 +424,79 @@ def test_condensed_text_in_wrong_language_keeps_first_pass_text(tmp_path: Path):
     )
 
     assert [c.text for c in result.cues] == [FIRST_PASS, "받아요"]
+
+
+def _kr_market() -> Market:
+    return Market(
+        id=uuid.uuid4(), user_id=uuid.uuid4(), code="KR", name="Hàn Quốc", target_language="Tiếng Hàn",
+        chars_per_second=8.0, lang_notes="", tts_speaking_rate=1.0, is_active=True,
+        updated_at=datetime.now(timezone.utc),
+    )
+
+
+def _finished_task(market: Market) -> DubTask:
+    return DubTask(
+        id=uuid.uuid4(), batch_id=uuid.uuid4(), user_id=uuid.uuid4(), file_name="tap-1.mp4", file_size=1,
+        source_type="upload", target_output_folder_id="tap-1", resolved_output_folder_id="tap-1",
+        target_market_id=market.id, status="completed", pipeline_steps=["srt", "translate"],
+    )
+
+
+def _write_srt(data_dir: Path) -> None:
+    folder = data_dir / "tap-1"
+    folder.mkdir(parents=True)
+    srt = "1\n00:00:00,000 --> 00:00:02,000\n你好世界\n"
+    (folder / "tap-1.srt").write_text(srt, encoding="utf-8")
+    (folder / "tap-1.KR.srt").write_text(srt, encoding="utf-8")
+
+
+class _AllMarketsSession(_SingleMarketSession):
+    async def execute(self, _stmt):
+        return SimpleNamespace(
+            scalars=lambda: SimpleNamespace(all=lambda: [self._market]),
+            scalar_one_or_none=lambda: self._market,
+        )
+
+
+@pytest.mark.parametrize("session_type", [_AllMarketsSession, _SingleMarketSession])
+def test_srt_compare_uses_this_machines_characters_per_second(session_type):
+    market = _kr_market()
+    save_machine_settings(market, chars_per_second=12.0)
+    data_dir = Path(settings.MEDIA_DATA_DIR)
+    _write_srt(data_dir)
+    res = asyncio.run(build_task_srt_compare(_finished_task(market), session_type(market), data_dir=data_dir))
+    assert res.chars_per_second == 12.0
+    assert res.cues[0].max_chars == 24
+    assert market.chars_per_second == 8.0
+
+
+def test_translation_uses_this_machines_characters_per_second(monkeypatch):
+    market = _kr_market()
+    save_machine_settings(market, chars_per_second=12.0)
+    task = _finished_task(market)
+    _write_srt(Path(settings.MEDIA_DATA_DIR))
+    seen = {}
+
+    def _session(row):
+        @asynccontextmanager
+        async def _open():
+            db = AsyncMock()
+            db.execute.return_value = SimpleNamespace(scalar_one_or_none=lambda: row)
+            yield db
+
+        return _open
+
+    async def _engine(_cues, *, system_prompt, chars_per_second, **_kwargs):
+        seen.update(prompt=system_prompt, cps=chars_per_second)
+        raise srt_translator.SrtTranslationError("stop here")
+
+    config = SimpleNamespace(translation_prompt_template="K={{K}}", translation_provider_chain=[])
+    monkeypatch.setattr(srt_translator.local_db, "LocalAsyncSessionLocal", _session(task))
+    monkeypatch.setattr(srt_translator, "AsyncSessionLocal", _session(market))
+    monkeypatch.setattr(srt_translator, "_update_task_market_translation", AsyncMock())
+    monkeypatch.setattr(srt_translator, "safe_record_event_log", AsyncMock())
+    monkeypatch.setattr(srt_translator.market_service, "get_global_config", AsyncMock(return_value=config))
+    monkeypatch.setattr(srt_translator.market_service, "_get_or_create_global_config", AsyncMock(return_value=config))
+    monkeypatch.setattr(srt_translator, "translate_srt_cues_with_claude", _engine)
+    asyncio.run(srt_translator._execute_task_translation(task.id, market_id=market.id))
+    assert seen["cps"] == 12.0
