@@ -77,7 +77,7 @@ Chỉ làm khi quản trị viên báo đã chuyển. Làm đúng thứ tự:
 4. **Giữ nguyên** `TOKEN_ENCRYPTION_KEY`. Đổi dòng này thì phải kết nối lại Google Drive.
 5. Mở app và đăng nhập lại bằng email và mật khẩu cũ. Video, lời đọc đã sửa và giọng đã chọn trên máy vẫn còn.
 
-App báo `Máy này đang kết nối cơ sở dữ liệu cũ` nghĩa là bước 3 chưa đúng.
+Cửa sổ app báo `May nay dang ket noi co so du lieu cu` nghĩa là bước 3 chưa đúng.
 
 ## Cài thêm: tách giọng, nhạc và tiếng động (3 lớp)
 

@@ -108,7 +108,7 @@ function Start-HiddenService([string]$Name, [string]$CommandLine) {
 
 function Show-LogTail([string]$Log, [int]$Lines = 15) {
     if (Test-Path -LiteralPath $Log) {
-        Get-Content -LiteralPath $Log -Tail $Lines | ForEach-Object { Write-Host ("    " + $_) -ForegroundColor DarkGray }
+        Get-Content -LiteralPath $Log -Tail $Lines -Encoding UTF8 | ForEach-Object { Write-Host ("    " + $_) -ForegroundColor DarkGray }
     }
 }
 
@@ -169,6 +169,15 @@ Write-Host "============================================================"
 Write-Host "  NOZVI Studio"
 Write-Host ("  Thu muc: " + $RepoRoot)
 Write-Host "============================================================"
+
+# Without this the backend would fail in its hidden log and the browser would open an empty page.
+Push-Location -LiteralPath $RepoRoot
+try { & $VenvPython -m backend.app.worker --check-database } finally { Pop-Location }
+if ($LASTEXITCODE -eq 3) {
+    Write-Line "LOI" "May nay dang ket noi co so du lieu cu. App chua duoc mo." Red
+    Write-Line "LOI" "Cap nhat file .env theo SETUP.md, muc 'Chuyen may sang co so du lieu moi', roi mo lai." Red
+    exit 1
+}
 
 if (-not $Check) {
     if (-not (Enable-KillChildrenOnExit)) {

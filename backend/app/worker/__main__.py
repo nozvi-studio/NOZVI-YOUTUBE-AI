@@ -19,6 +19,8 @@ from backend.app.core.database import engine, ensure_schema_revision, watch_sche
 from backend.app.worker.runner import run_worker_loop
 
 logger = logging.getLogger(__name__)
+# A crash exits with 1, so the launcher can tell the two apart.
+OLD_DATABASE_EXIT_CODE = 3
 
 
 async def run_single() -> None:
@@ -41,6 +43,18 @@ async def check_database() -> None:
     finally:
         # The connections belong to this event loop; the worker starts a new one.
         await engine.dispose()
+
+
+def database_exit_code() -> int:
+    """For setup/launch.ps1: 3 = old database, 0 = current or unreachable. Prints nothing."""
+    logging.disable(logging.CRITICAL)
+    try:
+        asyncio.run(check_database())
+    except SystemExit:
+        return OLD_DATABASE_EXIT_CODE
+    finally:
+        logging.disable(logging.NOTSET)
+    return 0
 
 
 def run_supervisor(worker_count: int) -> None:
@@ -131,7 +145,14 @@ if __name__ == "__main__":
         action="store_true",
         help="Run a single worker process directly without supervisor",
     )
+    parser.add_argument(
+        "--check-database",
+        action="store_true",
+        help="Only report through the exit code whether this machine uses the old database",
+    )
     args = parser.parse_args()
+    if args.check_database:
+        raise SystemExit(database_exit_code())
     asyncio.run(check_database())
     if args.pair:
         asyncio.run(pair(args.pair))

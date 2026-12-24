@@ -106,3 +106,14 @@ def test_worker_stops_when_the_database_turns_out_to_be_old(monkeypatch):
     monkeypatch.setattr(worker_main, "local_listener", listener)
     monkeypatch.setattr(worker_main, "run_worker_loop", loop)
     asyncio.run(worker_main.run_single())
+
+
+@pytest.mark.parametrize(("revision", "code"), [("0028_remove_edge_tts_default", 3), ("1001_baseline", 0)])
+def test_launcher_can_tell_an_old_database_from_other_failures(monkeypatch, revision, code):
+    from backend.app.worker import __main__ as worker_main
+
+    async def read():
+        return revision
+
+    monkeypatch.setattr(database, "_read_schema_revision", read)
+    assert worker_main.database_exit_code() == code
