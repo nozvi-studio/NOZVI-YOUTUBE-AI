@@ -1,9 +1,10 @@
 # NOZVI-YOUTUBE-AI
 
-A translation tool developed by Nozvi and provided to its customers.
+An internal video translation and dubbing tool developed and used by Nozvi.
 
 Ứng dụng web xử lý kịch bản YouTube và trích xuất phụ đề batch SRT qua Google Drive / Local TUS.
 
+- **Sản phẩm làm gì, cho ai (PRD):** [docs/PRD.md](docs/PRD.md)
 - **Tình trạng hiện tại:** [docs/STATUS.md](docs/STATUS.md)
 - **Kiến trúc và lý do chọn:** [docs/architecture.md](docs/architecture.md), [docs/decisions.md](docs/decisions.md), [docs/nozvi-pipeline.md](docs/nozvi-pipeline.md)
 - **Tiến độ theo nhánh:** [CHANGELOG.md](CHANGELOG.md)

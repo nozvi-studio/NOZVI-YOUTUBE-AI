@@ -6,7 +6,7 @@ File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGE
 ## Tóm tắt
 
 Pipeline 4 bước đã có đủ code, và theo `nozvi-pipeline.md` đã render ra video thật trên máy local (chưa chạy lại trong lần cập nhật này). Code vừa được chia lại theo module và chuyển sang repo này từ `NOZVI-AI-01` (nhánh `refactor/modular`).
-Tạm xem là công cụ chưa thương mại (quyết định ngày 2026-12-17), phần giấy phép sẽ bàn sau.
+Công cụ nội bộ, chạy trên nhiều máy (chốt ngày 2026-12-24), phần giấy phép sẽ bàn sau. Mục tiêu và user story: [PRD.md](PRD.md).
 
 ## Kết quả kiểm tra (2026-12-17, máy Windows local)
 
@@ -57,6 +57,9 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 `SrtCompareModal.tsx` 1183, `transvoice_service.py` 975, `transVoiceApi.ts` 956, `SystemLogsWorkspace.tsx` 949, `BatchQueueTable.tsx` 928, `market_service.py` 915, `config.py` 906.
 
 **Giới hạn đã biết**
+- Nhiều máy: giọng mẫu dùng chung nằm trong `voices/` trên git. Nếu máy thiếu file giọng (chưa pull, hoặc giọng tự tải lên ở máy khác, nằm trong `data/.voices`), `narration_render.py` bỏ qua mà không báo lỗi. Chưa sửa.
+- Nhiều máy: `PATCH /markets/config` không yêu cầu quyền quản trị. `worker_machines` khóa theo `user_id`, nên mỗi tài khoản chỉ ghép một máy. Chưa sửa.
+- Nghiên cứu kênh: backend chỉ trả 10 video có view/giờ cao nhất (`max_videos=10` trong `research/router.py`), trong khi giao diện cho chọn Top 20 và 50. Xếp theo tổng view, tương tác hoặc mới nhất cũng chỉ sắp trong 10 video này. Chưa sửa.
 - Tách 3 lớp: AI chỉ gỡ lời thoại. Tách nhạc với tiếng động vẫn là bộ lọc, vì chưa có model nào làm việc này. Không có DeepFilterNet trên Windows (cần Rust). Cổng tiếng nói PANNs chạy trên video 88 phút nhưng không giảm âm đoạn nào, chưa kiểm chứng là nó bắt được tiếng nói lọt vào nhạc.
 - Tách 3 lớp giữ lượt GPU suốt quá trình (khoảng 40 giây cho mỗi phút video), giọng đọc phải chờ. Sidecar ở máy khác vẫn dùng đường tải lên cũ, chưa chia đoạn phía backend.
 - Lần đầu chạy, sidecar tải model RoFormer (610 MB) và, nếu bật làm sạch sâu, PANNs (320 MB). Mỗi giai đoạn được tính riêng, nhưng một lần tải lâu hơn `AUDIO_SEP3_TIMEOUT_SECONDS` (mặc định 900 giây) vẫn bị hủy và render dùng 2 lớp.
