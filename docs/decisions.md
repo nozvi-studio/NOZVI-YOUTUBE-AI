@@ -16,7 +16,8 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
-| Nhà cung cấp và khóa dịch vụ lưu trên từng máy; thị trường, thuật ngữ và giọng mẫu dùng chung cả nhóm (chưa làm) | Người dùng chốt 2026-12-24: mỗi máy do người dùng máy đó tự chỉnh, còn nội dung dịch và giọng phải giống nhau giữa các máy | `docs/prd` |
+| Nhà cung cấp, khóa dịch vụ và prompt dịch: một bản trên cloud cho mọi máy, mọi thành viên được sửa (`PATCH /markets/config` không cần quyền quản trị) | Người dùng chốt 2026-12-24: công cụ nội bộ, chỉnh một lần dùng cho mọi máy. Đánh đổi: một người sửa thì mọi máy đổi theo | `docs/prd` |
+| Thị trường, thuật ngữ và giọng mẫu dùng chung cả nhóm (thị trường và thuật ngữ: chưa làm) | Người dùng chốt 2026-12-24: bản dịch và giọng phải giống nhau giữa các tài khoản | `docs/prd` |
 | Các tài khoản dùng chung một máy thấy video của nhau | Người dùng chốt 2026-12-24: nội bộ, mỗi người một tài khoản nhưng có thể chung máy | `docs/prd` |
 | Một gốc import duy nhất: `backend.app` | Hai gốc nạp cùng một file thành hai bản, test patch sẽ không có tác dụng | `refactor-modular` |
 | Không để lại file re-export khi chuyển module | Test patch vào file trung gian vẫn đạt nhưng không kiểm tra gì | `refactor-modular` |
