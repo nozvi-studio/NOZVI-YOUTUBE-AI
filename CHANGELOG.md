@@ -18,6 +18,17 @@ Mẫu:
 
 ---
 
+## fix/audio-crackle
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-24
+- **Mục tiêu:** hết tiếng rè nhẹ và lách tách trong âm thanh video cuối.
+- **Đã xong:**
+  - Nguồn rè chính là nhạc nền tách 2 lớp (người dùng nghe từng lớp của TT122421 xác nhận). Model chạy thêm một lượt với tín hiệu đảo để rè tự triệt tiêu.
+  - Mọi chỗ nối giữa hai đoạn nhạc nền được trộn mượt 20 ms. Trước đây chuyển từ đoạn tách sang đoạn không tách thì âm lượng tụt còn một nửa rồi mới lên lại.
+  - Mỗi câu đọc được làm mờ 5 ms ở đầu và 20 ms ở cuối khi ghép, không còn bị cắt cứng.
+- **Còn lại:** Video cũ phải tách nhạc nền, tạo giọng và render lại. Nhạc nền lệch dần so với video gốc (14 ms sau 2 giờ), chưa sửa vì không nghe thấy.
+- **Phạm vi:** `render/vocal_separator.py`, `narration/narration_render.py`; test mới `test_vocal_separator_noise.py`, `test_narration_line_edges.py`, sửa `test_video_render.py`, `test_speaker_narration.py`. Không có migration, không đổi API.
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. `backend/tests/modules/render` và `backend/tests/modules/narration` đạt, `lint-imports` đạt. Chạy hàm tách thật trên 2 phút của TT122421: nền ồn trên 4 kHz lúc yên nhất từ -73,3 xuống -79,4 dB, thời gian 5,9 lên 8,4 giây. Toàn bộ trước merge (2026-12-24): backend 549 đạt, `lint-imports` đạt, frontend 75 đạt, build đạt, E2E 9 đạt. Chưa render lại video đầy đủ.
+
 ## feat/dark-mode-transvoice-home
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-23
 - **Mục tiêu:** mở app vào thẳng TransVoice, giao diện mặc định tối, có nút chuyển Sáng/Tối.
