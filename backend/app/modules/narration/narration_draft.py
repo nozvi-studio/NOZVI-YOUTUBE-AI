@@ -50,6 +50,14 @@ def auto_assign_unresolved_speakers(lines: list[dict]) -> list[dict]:
     return resolved
 
 
+def missing_voice_error(role: str, market_code: str) -> ReviewError:
+    label = "nam" if role == "male" else "nữ"
+    return ReviewError(
+        f"Máy này thiếu file giọng {label} của thị trường {market_code}. "
+        "Hãy chọn lại giọng trong mục Thị trường."
+    )
+
+
 async def attach_provider_config(db, task, market, draft: dict) -> None:
     """Validate and attach active global TTS provider config onto a narration draft."""
     if fingerprint(*inputs(task, market)) != draft["fingerprint"]:
@@ -89,11 +97,7 @@ async def attach_provider_config(db, task, market, draft: dict) -> None:
             resolved_file = tts_voice_samples.resolve_voice_sample_file(ref_paths[role])
             matched_catalog = voice_catalog.find_voice_by_relative_path(ref_paths[role])
             if resolved_file is None and ref_paths[role].strip():
-                label = "nam" if role == "male" else "nữ"
-                raise ReviewError(
-                    f"Máy này thiếu file giọng {label} của thị trường {market.code}. "
-                    "Hãy chọn lại giọng trong mục Thị trường."
-                )
+                raise missing_voice_error(role, market.code)
             if resolved_file is None:
                 fallback = voice_catalog.get_recommended_voice(catalog_lang, role)
                 if fallback is not None:

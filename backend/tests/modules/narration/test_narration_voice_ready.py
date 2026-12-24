@@ -91,6 +91,30 @@ async def test_render_stops_when_registration_returns_no_voice_id(tmp_path, monk
         await narration.render(task, market, draft, omnivoice_api_url="http://gpu.example:8880")
 
 
+@pytest.mark.parametrize("batch_size", [1, 4])
+@pytest.mark.asyncio
+async def test_render_stops_when_the_voice_file_disappeared_after_queueing(tmp_path, monkeypatch, batch_size):
+    task, market, draft = _setup(tmp_path, monkeypatch)
+    monkeypatch.setattr(narration_render.settings, "OMNIVOICE_BATCH_SIZE", batch_size)
+    monkeypatch.setattr(narration_render.tts_voice_samples, "resolve_voice_sample_file", lambda rel: None)
+    synthesized = []
+
+    async def fake_synth(**kwargs):
+        synthesized.append(kwargs)
+        return CLIP
+
+    async def fake_batch(*, items, **kwargs):
+        synthesized.append(items)
+        return [CLIP for _ in items]
+
+    monkeypatch.setattr(tts_omnivoice, "synthesize_omnivoice_cue_pcm", fake_synth)
+    monkeypatch.setattr(tts_omnivoice, "synthesize_omnivoice_batch_pcm", fake_batch)
+
+    with pytest.raises(ReviewError, match="Máy này thiếu file giọng nam của thị trường VI"):
+        await narration.render(task, market, draft, omnivoice_api_url="http://gpu.example:8880")
+    assert synthesized == []
+
+
 def test_cue_cache_from_before_the_fix_is_not_reused():
     # Cues cached by older builds may have been synthesized without the reference voice.
     args = dict(provider="omnivoice", model="m", voice="male", rate="1.000",

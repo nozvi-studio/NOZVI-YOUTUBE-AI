@@ -31,6 +31,7 @@ from backend.app.modules.narration.narration_draft import (
     speakable_text,
     auto_split_long_lines,
     export_path,
+    missing_voice_error,
     output_path,
 )
 from backend.app.modules.narration.narration_errors import LineTooLong, ReviewError
@@ -157,6 +158,10 @@ async def render(
                     found = tts_voice_samples.resolve_voice_sample_file(rel)
                     if found is not None:
                         resolved_refs[role] = found
+                    elif climax_voice.base_role(role) == role:
+                        # The file was there when the job was queued. Without it the server
+                        # would read every line in a random voice.
+                        raise missing_voice_error(role, market.code)
             effective_url = (omnivoice_api_url or "").strip() or settings.OMNIVOICE_API_URL
             effective_key = (omnivoice_api_key or "").strip() or settings.OMNIVOICE_API_KEY
             omnivoice_lane = (

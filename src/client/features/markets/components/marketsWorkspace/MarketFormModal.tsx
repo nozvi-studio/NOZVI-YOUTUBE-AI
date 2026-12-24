@@ -1,6 +1,7 @@
 import type React from "react";
 import { VoiceSampleEditor } from "../VoiceSampleEditor.tsx";
 import { MarketClimaxFields } from "./MarketClimaxFields.tsx";
+import { rebaseMarketForm } from "./helpers.ts";
 import type { MarketsWorkspaceViewModel } from "./types.ts";
 
 export type MarketFormFieldsProps = Pick<
@@ -304,6 +305,9 @@ export function MarketFormFields({
               <VoiceSampleEditor
                 market={editingMarket}
                 onUpdated={(updated) => {
+                  setFormState((prev) =>
+                    rebaseMarketForm(prev, editingMarket, updated)
+                  );
                   setEditingMarket(updated);
                   setMarkets((prev) =>
                     prev.map((m) => (m.id === updated.id ? updated : m))

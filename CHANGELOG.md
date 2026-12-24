@@ -25,7 +25,8 @@ Mẫu:
   - Thành viên thấy và sửa được mọi thị trường, thuật ngữ. Chỉ quản trị viên được xóa thị trường. Mỗi mã chỉ có một bản đang bật.
   - Video đang gắn với bản thị trường trùng tự chuyển sang bản cả nhóm dùng, giữ nguyên lời đọc đã sửa tay, file âm thanh và kết quả render. Video còn việc đang chạy thì chờ xong mới chuyển.
   - Giọng nam/nữ, tốc độ đọc, số ký tự/giây và câu cao trào của từng thị trường là cài đặt riêng của mỗi máy. Máy chưa chỉnh thì dùng số ban đầu trên cloud và giọng khuyên dùng.
-  - Đã chọn giọng mà máy thiếu file thì dừng và báo rõ, không tự đổi sang giọng khác. Giọng khuyên dùng luôn đi kèm đúng câu mẫu của nó.
+  - Lưu form thị trường chỉ gửi mục đã sửa, nên không ghi đè thay đổi của người khác. Chọn giọng thư viện thì số ký tự/giây trên form cập nhật ngay.
+  - Đã chọn giọng mà máy thiếu file thì dừng và báo rõ, kể cả khi file mất lúc video đang chờ, không tự đổi sang giọng khác. Giọng khuyên dùng luôn đi kèm đúng câu mẫu của nó.
   - App chỉ đọc khóa Claude, OpenAI, Gemini, OmniVoice từ `.env`. Bỏ các ô nhập khóa trên trang Thị trường, chỉ còn cho biết đã có khóa hay chưa.
 - **Còn lại, cần người dùng khi triển khai:**
   1. Mỗi máy: thêm `OMNIVOICE_API_KEY` vào `.env` nếu máy chủ OmniVoice đặt khóa. Cập nhật code, khởi động lại.
@@ -34,7 +35,7 @@ Mẫu:
   4. Không xóa 4 bản cũ trước khi mọi máy đã chuyển xong, nếu không video còn gắn với bản đó sẽ mất liên kết.
   5. Xóa khóa OmniVoice cũ trên cloud.
 - **Phạm vi:** backend `markets`, `translation`, `narration`, `render`, `pipeline`, file mới `shared/market_lookup.py` và `shared/market_machine_settings.py`; trang Thị trường ở frontend. API bỏ các trường khóa ở request. Không có migration.
-- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. Phần bị ảnh hưởng đạt: 347 test backend (`markets`, `pipeline`, `translation`, `narration`, `render`, `shared`, `contracts`, 2 file integration), `lint-imports`, build, `uiCopyGuardrail`. Toàn bộ backend, frontend và E2E chưa chạy, để tới lúc merge. Chưa thử trên app với dữ liệu cloud thật.
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. Phần bị ảnh hưởng đạt: 4 test form thị trường, 349 test backend (`markets`, `pipeline`, `translation`, `narration`, `render`, `shared`, `contracts`, 2 file integration), `lint-imports`, build, `uiCopyGuardrail`. Toàn bộ backend, frontend và E2E chưa chạy, để tới lúc merge. Chưa thử trên app với dữ liệu cloud thật.
 
 ## docs/prd
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-24

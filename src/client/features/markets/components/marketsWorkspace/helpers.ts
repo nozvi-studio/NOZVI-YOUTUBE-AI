@@ -1,7 +1,10 @@
 import type {
+  CreateMarketPayload,
   DailyApiUsageResponse,
   Market,
   MarketGlobalConfig,
+  UpdateMarketPayload,
+  UpdateMarketTtsClimaxConfigPayload,
 } from "../../../../types/market.ts";
 import {
   formatCharsPerSecond,
@@ -60,6 +63,72 @@ export function marketToForm(market: Market): MarketFormState {
       "Say it with intense, heightened emotion, as a dramatic climax:",
     isActive: market.isActive,
   };
+}
+
+export function formToPayload(form: MarketFormState): CreateMarketPayload {
+  return {
+    code: form.code.trim().toUpperCase(),
+    name: form.name.trim(),
+    targetLanguage: form.targetLanguage.trim(),
+    charsPerSecond: Number(form.charsPerSecond),
+    langNotes: form.langNotes.trim(),
+    ttsVoiceMale: form.ttsVoiceMale.trim(),
+    ttsVoiceFemale: form.ttsVoiceFemale.trim(),
+    ttsSpeakingRate: Number(form.ttsSpeakingRate),
+    isActive: form.isActive,
+  };
+}
+
+function formToClimaxPayload(
+  form: MarketFormState
+): UpdateMarketTtsClimaxConfigPayload {
+  const threshold = Number(form.climaxThreshold) || 0.6;
+  const gainDb = Number(form.climaxGainDb) || 2.0;
+  return {
+    enabled: form.climaxEnabled,
+    threshold: Math.max(0.3, Math.min(0.95, threshold)),
+    gainDb: Math.max(0, Math.min(6, gainDb)),
+    geminiStyle: form.climaxGeminiStyle.trim().slice(0, 300),
+  };
+}
+
+function changedEntries<T extends object>(current: T, original: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(current).filter(
+      ([key, value]) => value !== original[key as keyof T]
+    )
+  ) as Partial<T>;
+}
+
+/**
+ * Only what the user edited since `market` was loaded. Sending untouched fields
+ * would put old values back over what a teammate changed in the meantime.
+ */
+export function changedMarketFields(
+  form: MarketFormState,
+  market: Market
+): UpdateMarketPayload {
+  const original = marketToForm(market);
+  const changes: UpdateMarketPayload = changedEntries(
+    formToPayload(form),
+    formToPayload(original)
+  );
+  const climax = changedEntries(
+    formToClimaxPayload(form),
+    formToClimaxPayload(original)
+  );
+  if (Object.keys(climax).length > 0) changes.ttsClimaxConfig = climax;
+  return changes;
+}
+
+/** Show the values of `after` in every field the user has not edited since `before`. */
+export function rebaseMarketForm(
+  form: MarketFormState,
+  before: Market,
+  after: Market
+): MarketFormState {
+  const edits = changedEntries(form, marketToForm(before));
+  return { ...marketToForm(after), ...edits };
 }
 
 export function formatUsd(value: number): string {
