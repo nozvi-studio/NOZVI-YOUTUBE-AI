@@ -57,8 +57,9 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 `SrtCompareModal.tsx` 1183, `transvoice_service.py` 975, `transVoiceApi.ts` 956, `SystemLogsWorkspace.tsx` 949, `BatchQueueTable.tsx` 928, `market_service.py` 915, `config.py` 906.
 
 **Giới hạn đã biết**
-- Nhiều máy: giọng mẫu dùng chung nằm trong `voices/` trên git. Nếu máy thiếu file giọng (chưa pull, hoặc giọng tự tải lên ở máy khác, nằm trong `data/.voices`), `narration_render.py` bỏ qua mà không báo lỗi. Chưa sửa.
-- Nhiều máy: `PATCH /markets/config` không yêu cầu quyền quản trị. `worker_machines` khóa theo `user_id`, nên mỗi tài khoản chỉ ghép một máy. Chưa sửa.
+- Nhiều máy: giọng mẫu dùng chung nằm trong `voices/` trên git. Nếu máy thiếu file giọng đã chọn (chưa pull, hoặc giọng tự tải lên ở máy khác), `narration_draft.py` dùng giọng khuyên dùng của ngôn ngữ đó mà không báo. Chưa sửa.
+- Nhiều máy: `worker_machines` khóa theo `user_id`, nên mỗi tài khoản chỉ ghép một máy. Thị trường và thuật ngữ lưu theo tài khoản, thành viên không thấy của nhau. Chưa sửa.
+- Đã chốt, chưa làm: `market_global_config` chuyển từ cloud về từng máy; thị trường và thuật ngữ dùng chung cho mọi tài khoản (hiện lọc theo `user_id`).
 - Nghiên cứu kênh: backend chỉ trả 10 video có view/giờ cao nhất (`max_videos=10` trong `research/router.py`), trong khi giao diện cho chọn Top 20 và 50. Xếp theo tổng view, tương tác hoặc mới nhất cũng chỉ sắp trong 10 video này. Chưa sửa.
 - Tách 3 lớp: AI chỉ gỡ lời thoại. Tách nhạc với tiếng động vẫn là bộ lọc, vì chưa có model nào làm việc này. Không có DeepFilterNet trên Windows (cần Rust). Cổng tiếng nói PANNs chạy trên video 88 phút nhưng không giảm âm đoạn nào, chưa kiểm chứng là nó bắt được tiếng nói lọt vào nhạc.
 - Tách 3 lớp giữ lượt GPU suốt quá trình (khoảng 40 giây cho mỗi phút video), giọng đọc phải chờ. Sidecar ở máy khác vẫn dùng đường tải lên cũ, chưa chia đoạn phía backend.

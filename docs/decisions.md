@@ -16,6 +16,8 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
+| Nhà cung cấp và khóa dịch vụ lưu trên từng máy; thị trường, thuật ngữ và giọng mẫu dùng chung cả nhóm (chưa làm) | Người dùng chốt 2026-12-24: mỗi máy do người dùng máy đó tự chỉnh, còn nội dung dịch và giọng phải giống nhau giữa các máy | `docs/prd` |
+| Các tài khoản dùng chung một máy thấy video của nhau | Người dùng chốt 2026-12-24: nội bộ, mỗi người một tài khoản nhưng có thể chung máy | `docs/prd` |
 | Một gốc import duy nhất: `backend.app` | Hai gốc nạp cùng một file thành hai bản, test patch sẽ không có tác dụng | `refactor-modular` |
 | Không để lại file re-export khi chuyển module | Test patch vào file trung gian vẫn đạt nhưng không kiểm tra gì | `refactor-modular` |
 | `models/` và `schemas/` dùng chung, không chia theo module | `DubTask` được hơn 6 tính năng dùng | `refactor-modular` |

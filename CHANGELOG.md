@@ -22,8 +22,8 @@ Mẫu:
 - **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2026-12-24
 - **Mục tiêu:** có một tài liệu mô tả sản phẩm làm gì, cho ai và thế nào là đạt.
 - **Đã xong:** `docs/PRD.md` gồm 2 vai người dùng (người làm video, quản trị viên), 35 user story kèm tiêu chí nghiệm thu, 25 chức năng kèm tình trạng, yêu cầu phi chức năng, rủi ro. Thêm liên kết trong README.
-- **Còn lại:** chủ sản phẩm xác nhận 5 câu hỏi ở mục 9 của PRD (mức ưu tiên, chỉ số, cách dùng tài khoản, quyền sửa cấu hình chung, quyền xem chung máy).
-- **Phạm vi:** `docs/PRD.md`, `docs/STATUS.md` (chốt dùng nội bộ trên nhiều máy; thêm lỗi xếp hạng ở Nghiên cứu kênh và các giới hạn khi dùng nhiều máy, phát hiện khi đối chiếu), `README.md`, `CHANGELOG.md`. Không đổi code.
+- **Còn lại:** chủ sản phẩm xác nhận 3 câu hỏi ở mục 9 của PRD (mức ưu tiên, chỉ số, prompt dịch lưu theo máy hay dùng chung).
+- **Phạm vi:** `docs/PRD.md`, `docs/decisions.md` (nơi lưu cấu hình và thị trường, xem video chung máy), `docs/STATUS.md` (chốt dùng nội bộ trên nhiều máy; thêm lỗi xếp hạng ở Nghiên cứu kênh và các giới hạn khi dùng nhiều máy, phát hiện khi đối chiếu), `README.md`, `CHANGELOG.md`. Không đổi code.
 - **Kiểm tra:** chỉ đổi tài liệu nên không chạy test. Đã đối chiếu mã user story với mã chức năng và các liên kết.
 
 ## fix/audio-crackle

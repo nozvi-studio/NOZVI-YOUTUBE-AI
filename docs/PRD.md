@@ -24,7 +24,7 @@ Ví dụ: một tập phim Trung có phụ đề cứng được nhập một l�
 
 **Bối cảnh.** Công cụ nội bộ của Nozvi, chạy trên nhiều máy (chốt ngày 2026-12-24). Mỗi máy Windows cài một bản app và tự xử lý video của mình; các máy nối với nhau qua cùng một cloud.
 
-| Dữ liệu | Nằm ở đâu |
+| Dữ liệu | Hiện nằm ở đâu |
 | --- | --- |
 | Tài khoản, kết nối Google Drive, chi phí, nhật ký | Cloud, đăng nhập máy nào cũng thấy |
 | Thị trường, bảng thuật ngữ | Cloud, theo từng tài khoản. Quản trị viên thấy tất cả |
@@ -60,6 +60,13 @@ Ví dụ: một tập phim Trung có phụ đề cứng được nhập một l�
 | **Quản trị viên** | Theo dõi mọi công việc, dọn ổ đĩa, giữ máy chạy ổn | Quản trị viên |
 
 Hai vai khớp với hai quyền trong app. Quản trị viên cũng làm được mọi việc của Người làm video.
+
+**Quy tắc đã chốt (2026-12-24):**
+
+- Mỗi người một tài khoản riêng, không dùng chung.
+- Nhà cung cấp và khóa dịch vụ lưu riêng trên từng máy, người dùng máy đó tự chỉnh. **Chưa làm:** hiện app lưu một bản trên cloud cho mọi máy.
+- Thị trường và giọng mẫu dùng chung cho cả nhóm. Giọng mẫu dùng chung đã có qua thư viện trên git. **Chưa làm:** thị trường và bảng thuật ngữ hiện vẫn riêng theo tài khoản.
+- Các tài khoản dùng chung một máy được thấy video của nhau.
 
 ## 4. User story
 
@@ -204,11 +211,10 @@ App chưa đặt mục tiêu bằng số. Nên theo dõi các chỉ số sau r�
 
 Danh sách đầy đủ ở [STATUS.md](STATUS.md).
 
-- **Thành viên nào cũng sửa được cấu hình chung**, gồm khóa dịch vụ, nhà cung cấp và prompt dịch. Một người sửa thì mọi máy đổi theo.
+- **Cách lưu cấu hình chưa theo quyết định ở mục 3.** Hiện một người đổi nhà cung cấp hoặc khóa dịch vụ thì mọi máy đổi theo, còn thị trường thì mỗi tài khoản phải tự tạo.
 - **Mỗi tài khoản chỉ ghép được một máy cho phần "Kiểm tra máy".** Kiểm tra ở máy thứ hai sẽ thay kết quả và bộ mã hóa đã chọn của máy trước.
-- **Các máy có thể chạy khác phiên bản.** Mỗi máy phải tự cập nhật code. Quên cập nhật thì kết quả có thể khác nhau, và giọng mới thêm vào thư viện chưa có trên máy đó: app không báo mà có thể đọc bằng giọng khác. Giọng tự tải lên trong app cũng gặp điều này ở máy khác.
+- **Các máy có thể chạy khác phiên bản.** Mỗi máy phải tự cập nhật code. Quên cập nhật thì kết quả có thể khác nhau, và giọng mới thêm vào thư viện chưa có trên máy đó: app tự dùng giọng khuyên dùng của ngôn ngữ đó mà không báo. Giọng tự tải lên trong app cũng gặp điều này ở máy khác.
 - **Khóa dịch vụ nằm trên từng máy.** Khi có người nghỉ hoặc mất máy, cần đổi khóa và tắt tài khoản.
-- **Quyền xem dữ liệu trên cùng một máy.** Danh sách video lưu theo máy, nên các tài khoản dùng chung một máy có thể thấy video của nhau.
 - **Nghiên cứu kênh xếp hạng thiếu.** App chỉ giữ 10 video có view/giờ cao nhất rồi mới sắp lại, nên chọn Top 20 hoặc 50 vẫn chỉ có 10, và xếp theo tổng view, tương tác hay mới nhất có thể bỏ sót video.
 - **Tách 3 lớp chậm** và chiếm card đồ họa suốt quá trình, giọng đọc của video khác phải chờ.
 - **Kiểm tra ngôn ngữ dựa vào chữ viết**, nên không phân biệt được hai ngôn ngữ cùng dùng chữ Latin, ví dụ Anh và Indonesia.
@@ -225,6 +231,4 @@ Danh sách đầy đủ ở [STATUS.md](STATUS.md).
 | --- | --- | --- |
 | 1 | Mức ưu tiên P0, P1, P2 có đúng không? | Thứ tự làm việc |
 | 2 | Chỉ số nào quan trọng nhất và ngưỡng bao nhiêu là đạt? | Mục 7 |
-| 3 | Mỗi người một tài khoản, hay cả nhóm dùng chung một tài khoản? Nếu mỗi người một tài khoản, thị trường và thuật ngữ có cần dùng chung không? | US-34, phân quyền |
-| 4 | Ai được sửa cấu hình chung: mọi thành viên hay chỉ quản trị viên? | Phân quyền |
-| 5 | Các tài khoản dùng chung một máy có được thấy video của nhau không? | Bảo mật, F-22 |
+| 3 | Prompt dịch chung lưu theo máy (như khóa dịch vụ) hay dùng chung cả nhóm (như thị trường)? | US-09, US-34, F-17 |
