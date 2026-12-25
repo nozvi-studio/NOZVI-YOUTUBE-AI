@@ -90,6 +90,55 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
+# One-character lines ("爸", "行") often stay on screen for a single sampled frame. Each one
+# costs up to two extra frame reads, so a noisy video stops asking after this many.
+SINGLE_CHAR_REREAD_LIMIT = 200
+
+
+def _single_char_confirmer(
+    video_path: Path,
+    *,
+    bands: tuple[ocr_quality.Band, ...],
+    engine: Any,
+    min_confidence: float,
+    boxguard: bool,
+    edgetrim: bool,
+    step_ms: int,
+    cancel_event: asyncio.Event | None,
+    checkpoint: Callable[[], None] | None = None,
+) -> Callable[[int, str], bool]:
+    """Tell a real one-character line from noise by reading the frames right around it.
+
+    A real line is still there half a sampling step earlier or later; a pattern misread as
+    a glyph changes with the slightest movement.
+    """
+    asked = 0
+
+    def _confirm(start_ms: int, text: str) -> bool:
+        nonlocal asked
+        if asked >= SINGLE_CHAR_REREAD_LIMIT:
+            return False
+        asked += 1
+        for at_ms in (start_ms + step_ms // 2, start_ms - step_ms // 2):
+            if at_ms < 0:
+                continue
+            if cancel_event is not None and cancel_event.is_set():
+                raise HardsubOcrCancelled("Hardsub OCR cancelled")
+            frame = grab_frame_bgr(video_path, at_ms / 1000.0)
+            if frame is None:
+                continue
+            if checkpoint is not None:
+                checkpoint()
+            results = ocr_frame_bands(
+                frame, bands, engine=engine, min_confidence=min_confidence,
+                boxguard=boxguard, edgetrim=edgetrim,
+            )
+            if any(r["text"] == text for r in results):
+                return True
+        return False
+
+    return _confirm
+
 
 def _recheck_low_cues_sync(
     video_path: Path,
@@ -238,7 +287,7 @@ async def extract_hardsub_srt_detailed(
     """Extract hardsub cues plus their `srt_score` records.
 
     `tuning=None` reproduces the legacy single-band behaviour (no boxguard / edgetrim /
-    zh_bigram / recheck); scores are computed either way. With a tuning that has no bands,
+    zh_bigram / recheck / second look at one-character lines); scores are computed either way. With a tuning that has no bands,
     the subtitle band is detected from sample frames (default bottom band when unclear).
     `checkpoint` is called from the OCR thread between inferences and may block.
     `on_band_detected` receives the auto-detected band, when detection finds one.
@@ -308,8 +357,25 @@ async def extract_hardsub_srt_detailed(
     )
 
     step_ms = max(50, int(round(1000.0 / max(0.5, eff["fps"]))))
-    detailed = merge_ocr_observations_detailed(
-        observations, frame_step_ms=step_ms, zh_check=t.zh_bigram
+    confirm_single_char = None
+    if tuning is not None:
+        confirm_single_char = _single_char_confirmer(
+            video_path,
+            bands=bands,
+            engine=engine,
+            min_confidence=eff["min_confidence"],
+            boxguard=t.boxguard,
+            edgetrim=t.edgetrim,
+            step_ms=step_ms,
+            cancel_event=cancel_event,
+            checkpoint=checkpoint,
+        )
+    detailed = await asyncio.to_thread(
+        merge_ocr_observations_detailed,
+        observations,
+        frame_step_ms=step_ms,
+        zh_check=t.zh_bigram,
+        confirm_single_char=confirm_single_char,
     )
     records = score_ocr_cues(detailed)
     rechecked = 0

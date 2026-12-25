@@ -18,6 +18,14 @@ Mẫu:
 
 ---
 
+## fix/single-char-subtitles
+- **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2026-12-25
+- **Mục tiêu:** không bỏ sót dòng phụ đề gốc chỉ có một chữ (như "爸", "行").
+- **Đã xong:** chữ đơn chỉ lọt vào một khung hình không còn bị bỏ ngay. App đọc thêm khung sát bên, thấy lại đúng chữ đó thì giữ. Hoa văn, đồ vật bị đọc nhầm thành chữ vẫn bị bỏ.
+- **Còn lại:** video đã đọc phụ đề trước đó phải chạy lại từ bước đọc phụ đề mới có các dòng này.
+- **Phạm vi:** 2 file ở `modules/ocr`, 1 file test. API, giao diện và database không đổi.
+- **Kiểm tra:** 2 test mới đỏ trước khi sửa, xanh sau. 107 test (`ocr`, `worker`, 1 file integration) và `lint-imports` đạt. Đo trên 9 phút của TT012410: lấy lại 10 dòng, bỏ đúng 3 chữ nhầm, đã xem từng khung hình. Đọc thêm 3,2 giây. Chưa chạy trọn video, chưa chạy toàn bộ test.
+
 ## feat/new-supabase
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25
 - **Mục tiêu:** chuyển sang một project Supabase mới, gọn và khóa kín, không mất tài khoản và dữ liệu đang dùng.

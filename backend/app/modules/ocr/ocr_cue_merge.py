@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from backend.app.modules.ocr import ocr_quality
@@ -58,11 +59,14 @@ def merge_ocr_observations_detailed(
     max_static_ms: int = DEFAULT_MAX_STATIC_MS,
     similarity_threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
     zh_check: bool = False,
+    confirm_single_char: Callable[[int, str], bool] | None = None,
 ) -> list[tuple[SrtCue, ocr_quality.CueStats]]:
     """Merge observations into cues and keep per-cue evidence for `srt_score`.
 
     Observations are `(ts_ms, text)` or `(ts_ms, text, confidence)`. With `zh_check`
     the consensus text prefers the more plausible Chinese reading among frequent variants.
+    One character seen in a single frame is dropped as noise unless `confirm_single_char`
+    (start_ms, text) says it is really on screen.
     """
     if not observations:
         return []
@@ -138,9 +142,10 @@ def merge_ocr_observations_detailed(
             variants, zh_check=zh_check, bigram_support=bigrams
         )
 
-        # Drop single-frame 1-character OCR noise
+        # Drop single-frame 1-character OCR noise, unless a second look finds it again
         if len(variants) == 1 and len(best_text) <= 1:
-            continue
+            if confirm_single_char is None or not confirm_single_char(start_ms, best_text):
+                continue
 
         # Static logo/title banner guard: short unchanged text staying on screen > max_static_ms
         if duration_ms > max_static_ms and len(best_text) <= 20:
