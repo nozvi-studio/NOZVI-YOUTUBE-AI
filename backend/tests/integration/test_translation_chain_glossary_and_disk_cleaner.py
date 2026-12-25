@@ -402,6 +402,55 @@ def test_disk_cleaner_dry_run_and_trash_restore(cleaner_env):
     assert purged["removed"] == 2 and disk_cleaner.list_trash() == []
 
 
+@pytest.fixture
+def cache_client(cleaner_env, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from backend.app.core.local_db import get_local_db
+    from backend.app.core.security import get_current_profile
+    from backend.app.modules.storage import router as storage_router
+
+    busy: set[uuid.UUID] = set()
+
+    async def busy_task_ids(_db):
+        return busy
+
+    monkeypatch.setattr(storage_router.video_activity, "busy_task_ids", busy_task_ids)
+    profile = SimpleNamespace(role="admin", is_active=True)
+    app = FastAPI()
+    app.include_router(storage_router.router)
+    app.dependency_overrides[get_current_profile] = lambda: profile
+    app.dependency_overrides[get_local_db] = lambda: None
+    return SimpleNamespace(http=TestClient(app), profile=profile, busy=busy)
+
+
+def test_clear_cache_removes_every_cache_at_once_and_nothing_else(cleaner_env, cache_client):
+    f = cleaner_env.files
+    inpaint = _write(cleaner_env.data / "TT1" / "TT1.inpaint.ab.mp4", 50, 500)
+    recent = _write(cleaner_env.data / ".narration" / str(cleaner_env.task) / ".cache" / str(cleaner_env.market) / "two.flac", 30, 2)
+    response = cache_client.http.post("/storage/cache/clear")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["items"], body["trashed"], body["errors"]) == (7, 0, [])
+    assert disk_cleaner.list_trash() == []
+    for key in ("cue_old", "tcache", "seg", "upload", "partial", "preview"):
+        assert not f[key].exists(), key
+    assert not recent.exists()
+    for key in ("video", "srt", "export", "stem", "dub", "cue_new", "qc"):
+        assert f[key].exists(), key
+    assert inpaint.exists()
+
+
+def test_clear_cache_waits_for_running_videos_and_needs_an_admin(cleaner_env, cache_client):
+    cache_client.busy.add(uuid.uuid4())
+    assert cache_client.http.post("/storage/cache/clear").status_code == 409
+    cache_client.busy.clear()
+    cache_client.profile.role = "member"
+    assert cache_client.http.post("/storage/cache/clear").status_code == 403
+    assert cleaner_env.files["cue_old"].exists() and cleaner_env.files["upload"].exists()
+
+
 def test_disk_cleaner_size_cap_evicts_oldest_first(cleaner_env, monkeypatch):
     f = cleaner_env.files
     policy = disk_cleaner.default_policy()

@@ -562,6 +562,37 @@ class DeleteTaskResponse(BaseModel):
     )
 
 
+class VideoFile(BaseModel):
+    """One file in a video's folder."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    name: str
+    kind: Literal["source", "srt", "translation", "narration", "render", "stem", "other"]
+    market_code: str | None = Field(default=None, serialization_alias="marketCode")
+    size_bytes: int = Field(serialization_alias="sizeBytes")
+
+
+class VideoFilesResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    files: list[VideoFile]
+    total_bytes: int = Field(serialization_alias="totalBytes")
+
+
+class DeleteVideoFilesRequest(BaseModel):
+    names: list[str] = Field(min_length=1, max_length=200)
+
+
+class DeleteVideoFilesResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    deleted: list[str]
+    failed: list[str]
+    freed_bytes: int = Field(serialization_alias="freedBytes")
+    task: DubTaskResponse
+
+
 class TranslateTaskRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 

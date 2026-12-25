@@ -93,6 +93,7 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   task_retried: "Thử lại tác vụ",
   task_renamed: "Đổi tên video",
   task_deleted: "Xóa video",
+  task_files_deleted: "Xóa file của video",
   task_completed: "Hoàn tất tách phụ đề SRT",
   task_requeued: "Đưa lại vào hàng đợi",
   task_failed: "Lỗi tách phụ đề SRT",

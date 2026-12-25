@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { ConfirmModal } from "../../../components/common/ConfirmModal.tsx";
 import {
+  clearStorageCache,
   deleteStorageTrashEntry,
   fetchStorageReport,
   fetchStorageRuntime,
@@ -53,6 +55,8 @@ export function StorageCleanerSection({
   const [useTrash, setUseTrash] = useState(true);
   const [ignoreAge, setIgnoreAge] = useState(false);
   const [isRunningCleanup, setIsRunningCleanup] = useState(false);
+  const [isConfirmingCache, setIsConfirmingCache] = useState(false);
+  const [isClearingCache, setIsClearingCache] = useState(false);
   const [lastCleanupResult, setLastCleanupResult] =
     useState<StorageCleanupResult | null>(null);
 
@@ -164,6 +168,29 @@ export function StorageCleanerSection({
       );
     } finally {
       setIsRunningCleanup(false);
+    }
+  };
+
+  const handleClearCache = async () => {
+    setIsConfirmingCache(false);
+    setIsClearingCache(true);
+    setError("");
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      const result = await clearStorageCache(token);
+      setLastCleanupResult(result);
+      showToast(
+        `Đã dọn cache: ${result.items} mục, giải phóng ${formatBytes(result.bytes)}.`,
+        "success"
+      );
+      await loadAll();
+    } catch (err) {
+      setError(
+        err instanceof StorageHttpError ? err.detail : "Không thể dọn cache."
+      );
+    } finally {
+      setIsClearingCache(false);
     }
   };
 
@@ -546,9 +573,19 @@ export function StorageCleanerSection({
 
           {/* Categories & Manual Cleanup */}
           <div className="space-y-2.5">
-            <p className="text-xs font-bold text-primary">
-              Dọn dẹp dữ liệu trung gian theo nhóm
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold text-primary">
+                Dọn dẹp dữ liệu trung gian theo nhóm
+              </p>
+              <button
+                type="button"
+                disabled={isClearingCache || isRunningCleanup}
+                onClick={() => setIsConfirmingCache(true)}
+                className="px-3.5 py-1.5 rounded-xl border border-subtle bg-surface hover:bg-canvas text-xs font-semibold text-primary transition-colors disabled:opacity-50"
+              >
+                {isClearingCache ? "Đang dọn cache..." : "Dọn cache"}
+              </button>
+            </div>
             <div className="overflow-x-auto border border-subtle rounded-xl bg-surface">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
@@ -836,6 +873,14 @@ export function StorageCleanerSection({
           </div>
         </>
       )}
+      <ConfirmModal
+        isOpen={isConfirmingCache}
+        title="Dọn cache"
+        description="Xóa file tạm và bộ nhớ đệm? Video, phụ đề, giọng đọc và nhạc đã tách vẫn giữ nguyên."
+        confirmLabel="Dọn cache"
+        onConfirm={() => void handleClearCache()}
+        onCancel={() => setIsConfirmingCache(false)}
+      />
     </div>
   );
 }

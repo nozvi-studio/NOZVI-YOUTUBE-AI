@@ -740,6 +740,57 @@
         "title": "DeleteTaskResponse",
         "type": "object"
       },
+      "DeleteVideoFilesRequest": {
+        "properties": {
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Names",
+            "type": "array"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "title": "DeleteVideoFilesRequest",
+        "type": "object"
+      },
+      "DeleteVideoFilesResponse": {
+        "properties": {
+          "deleted": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Deleted",
+            "type": "array"
+          },
+          "failed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "freedBytes": {
+            "title": "Freedbytes",
+            "type": "integer"
+          },
+          "task": {
+            "$ref": "#/components/schemas/DubTaskResponse"
+          }
+        },
+        "required": [
+          "deleted",
+          "failed",
+          "freedBytes",
+          "task"
+        ],
+        "title": "DeleteVideoFilesResponse",
+        "type": "object"
+      },
       "DriveConnectionStatusResponse": {
         "properties": {
           "connected": {
@@ -3677,6 +3728,71 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VideoFile": {
+        "description": "One file in a video's folder.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "source",
+              "srt",
+              "translation",
+              "narration",
+              "render",
+              "stem",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "marketCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marketcode"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sizeBytes": {
+            "title": "Sizebytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "sizeBytes"
+        ],
+        "title": "VideoFile",
+        "type": "object"
+      },
+      "VideoFilesResponse": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/VideoFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "totalBytes": {
+            "title": "Totalbytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files",
+          "totalBytes"
+        ],
+        "title": "VideoFilesResponse",
+        "type": "object"
+      },
       "VoiceChoice": {
         "properties": {
           "speaker": {
@@ -6359,6 +6475,35 @@
         ]
       }
     },
+    "/api/v1/storage/cache/clear": {
+      "post": {
+        "description": "Delete every cache and temporary file for good, whatever its age.",
+        "operationId": "clear_storage_cache_api_v1_storage_cache_clear_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Clear Storage Cache Api V1 Storage Cache Clear Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Clear Storage Cache",
+        "tags": [
+          "Storage"
+        ]
+      }
+    },
     "/api/v1/storage/cleanup": {
       "post": {
         "description": "Run a cleanup now. Body: {categories?, dryRun?, useTrash?, ignoreAge?}.",
@@ -7552,6 +7697,114 @@
           }
         ],
         "summary": "Cancel Task",
+        "tags": [
+          "TransVoice"
+        ]
+      }
+    },
+    "/api/v1/transvoice/tasks/{task_id}/files": {
+      "get": {
+        "description": "List the files in the video's folder.",
+        "operationId": "list_task_files_api_v1_transvoice_tasks__task_id__files_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoFilesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Task Files",
+        "tags": [
+          "TransVoice"
+        ]
+      }
+    },
+    "/api/v1/transvoice/tasks/{task_id}/files/delete": {
+      "post": {
+        "description": "Delete some files of a video and take their steps back to \"not done\".",
+        "operationId": "delete_task_files_api_v1_transvoice_tasks__task_id__files_delete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteVideoFilesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteVideoFilesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Task Files",
         "tags": [
           "TransVoice"
         ]

@@ -4,11 +4,14 @@ import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.core.local_db import get_local_db
 from backend.app.core.security import require_admin
 from backend.app.models.profile import Profile
 from backend.app.modules.storage import disk_cleaner
 from backend.app.modules.storage import runtime_status
+from backend.app.shared import video_activity
 
 router = APIRouter()
 
@@ -62,6 +65,24 @@ async def run_storage_cleanup(
         use_trash=bool(payload.get("useTrash", True)),
         ignore_age=bool(payload.get("ignoreAge", False)),
         reason="manual",
+    )
+    return result.to_json()
+
+
+@router.post("/storage/cache/clear")
+async def clear_storage_cache(
+    _admin: Profile = Depends(require_admin),
+    db: AsyncSession = Depends(get_local_db),
+) -> dict[str, Any]:
+    """Delete every cache and temporary file for good, whatever its age."""
+    if await video_activity.busy_task_ids(db):
+        raise HTTPException(409, "Đang có video xử lý hoặc tải lên. Vui lòng chờ xong rồi dọn cache.")
+    result = await asyncio.to_thread(
+        disk_cleaner.run_cleanup,
+        categories=disk_cleaner.CACHE_CATEGORIES,
+        use_trash=False,
+        ignore_age=True,
+        reason="cache",
     )
     return result.to_json()
 

@@ -57,6 +57,7 @@ Tầng trên được gọi tầng dưới, không ngược lại:
 
 - `api/v1/router.py` gom các router. `worker/runner.py` là vòng lặp nhận việc, `worker/stages/` là từng chặng của bước 1.
 - `shared/resource_lanes.py` chia lượt GPU, CPU, bộ mã hóa và mạng.
+- `shared/video_activity.py` cho biết video nào đang xử lý. Hỏi nó trước khi xóa file của video.
 - `video_renderer.py`, `drive_client.py`, `tts_engines.py`, `srt_translator.py`, `ocr_hardsub.py`, `narration.py` re-export tên từ các file cùng module. Tìm code thật ở file cạnh nó.
 
 ## Frontend: `src/client`
@@ -81,6 +82,7 @@ Tất cả realtime dùng **một** kết nối SSE trong `TransVoiceUploadConte
 | Thêm engine giọng | `tts/`, `narration/narration_render.py`, `markets/` |
 | Đổi cách gộp dòng thành câu khi tạo giọng | `narration/narration_grouping.py` |
 | Đổi cách nhận diện phụ đề | `ocr/ocr_quality.py`, `ocr/ocr_roi_detect.py` |
+| Xóa từng file của video, đổi trạng thái bước sau khi xóa | `pipeline/video_files.py`, popup `DeleteVideoModal.tsx`. Xóa cả video ở `transvoice_service.delete_task` |
 | Thêm cài đặt đọc riêng từng máy | `shared/market_machine_settings.py`. Nơi nào dịch hoặc tạo giọng phải đọc thị trường qua `with_machine_settings` |
 | Đổi cách nối video cũ với thị trường đã gộp | `shared/market_lookup.py` (cột `markets.previous_ids`), dùng ở `pipeline/local_data_scanner.py` và `translation/srt_compare.py` |
 | Đổi bộ lọc hoặc mã hóa video | `render/render_filters.py`, `render/render_encoders.py` |

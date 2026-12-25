@@ -62,13 +62,15 @@ CATEGORY_LABELS: dict[str, str] = {
     CATEGORY_INPAINT_CACHE: "Video đã xóa phụ đề gốc",
 }
 ALL_CATEGORIES: tuple[str, ...] = tuple(CATEGORY_LABELS)
-DEFAULT_AUTO_CATEGORIES: tuple[str, ...] = (
+# Cheap to rebuild, so one click may clear them whatever their age.
+CACHE_CATEGORIES: tuple[str, ...] = (
     CATEGORY_TTS_CUE_CACHE,
     CATEGORY_TRANSLATION_CACHE,
     CATEGORY_WORKSPACE_SCRATCH,
     CATEGORY_TEMP_FILES,
     CATEGORY_RENDER_PREVIEWS,
 )
+DEFAULT_AUTO_CATEGORIES: tuple[str, ...] = CACHE_CATEGORIES
 _STEM_SUFFIXES = (".instrumental.m4a", ".music.m4a", ".sfx.m4a", ".dialogue.m4a")
 _INPAINT_INFIX = ".inpaint."
 _KEEP_IN_CUE_CACHE = {"qc_report.json"}

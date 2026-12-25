@@ -10,11 +10,14 @@ from backend.app.core.security import get_current_profile
 from backend.app.models.profile import Profile
 from backend.app.schemas.transvoice import (
     DeleteTaskResponse,
+    DeleteVideoFilesRequest,
+    DeleteVideoFilesResponse,
     DubTaskResponse,
     RetryFailedBatchResponse,
     UpdateTaskRequest,
+    VideoFilesResponse,
 )
-from backend.app.modules.pipeline import transvoice_service
+from backend.app.modules.pipeline import transvoice_service, video_files
 
 router = APIRouter()
 
@@ -65,6 +68,27 @@ async def delete_task(
 ) -> DeleteTaskResponse:
     """Delete a non-running task and clean up its local data folder and scratch."""
     return await transvoice_service.delete_task(current_profile.id, task_id, db)
+
+
+@router.get("/tasks/{task_id}/files", response_model=VideoFilesResponse)
+async def list_task_files(
+    task_id: UUID,
+    current_profile: Profile = Depends(get_current_profile),
+    db: AsyncSession = Depends(get_local_db),
+) -> VideoFilesResponse:
+    """List the files in the video's folder."""
+    return await video_files.list_task_files(current_profile.id, task_id, db)
+
+
+@router.post("/tasks/{task_id}/files/delete", response_model=DeleteVideoFilesResponse)
+async def delete_task_files(
+    task_id: UUID,
+    payload: DeleteVideoFilesRequest,
+    current_profile: Profile = Depends(get_current_profile),
+    db: AsyncSession = Depends(get_local_db),
+) -> DeleteVideoFilesResponse:
+    """Delete some files of a video and take their steps back to "not done"."""
+    return await video_files.delete_task_files(current_profile.id, task_id, payload.names, db)
 
 
 @router.post(

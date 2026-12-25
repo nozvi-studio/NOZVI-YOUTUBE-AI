@@ -16,7 +16,7 @@ import {
   getTaskStatusLabel,
   isTaskCancellable,
 } from "../../../utils/transvoiceLabels.ts";
-import { ConfirmModal } from "../../../components/common/ConfirmModal.tsx";
+import { DeleteVideoModal } from "./DeleteVideoModal.tsx";
 import {
   DEFAULT_LIST_PAGE_SIZE,
   PaginationBar,
@@ -181,7 +181,6 @@ export function BatchQueueTable({
   const [editingName, setEditingName] = useState("");
   const [isSavingRename, setIsSavingRename] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DubTask | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   const marketById = useMemo(
     () => new Map(activeMarkets.map((m) => [m.id, m])),
@@ -304,17 +303,6 @@ export function BatchQueueTable({
       if (ok) cancelEdit();
     } finally {
       setIsSavingRename(false);
-    }
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget || !onDeleteTask) return;
-    setIsDeleting(true);
-    try {
-      const ok = await onDeleteTask(deleteTarget.id);
-      if (ok) setDeleteTarget(null);
-    } finally {
-      setIsDeleting(false);
     }
   };
 
@@ -887,21 +875,9 @@ export function BatchQueueTable({
         onClose={() => setLocalOcrTargetKey(null)}
       />
 
-      <ConfirmModal
-        isOpen={Boolean(deleteTarget)}
-        title="Xác nhận xóa video"
-        description={
-          deleteTarget
-            ? `Bạn có chắc muốn xóa "${deleteTarget.fileName}" cùng dữ liệu phụ đề, bản dịch, giọng đọc và video đã render liên quan không?`
-            : ""
-        }
-        confirmLabel={isDeleting ? "Đang xóa..." : "Xóa video"}
-        cancelLabel="Hủy bỏ"
-        isDangerous
-        onConfirm={() => void handleConfirmDelete()}
-        onCancel={() => {
-          if (!isDeleting) setDeleteTarget(null);
-        }}
+      <DeleteVideoModal
+        task={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
       />
     </>
   );

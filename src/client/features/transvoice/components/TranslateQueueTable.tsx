@@ -10,7 +10,7 @@ import {
   getTaskMarketIds,
   getTaskStatusLabel,
 } from "../../../utils/transvoiceLabels.ts";
-import { ConfirmModal } from "../../../components/common/ConfirmModal.tsx";
+import { DeleteVideoModal } from "./DeleteVideoModal.tsx";
 import {
   DEFAULT_LIST_PAGE_SIZE,
   PaginationBar,
@@ -109,7 +109,6 @@ export function TranslateQueueTable({
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
   const [deleteTarget, setDeleteTarget] = useState<DubTask | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   const marketById = useMemo(
     () => new Map(activeMarkets.map((m) => [m.id, m])),
@@ -169,17 +168,6 @@ export function TranslateQueueTable({
     const start = (safePage - 1) * DEFAULT_LIST_PAGE_SIZE;
     return filteredTasks.slice(start, start + DEFAULT_LIST_PAGE_SIZE);
   }, [filteredTasks, safePage]);
-
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget || !onDeleteTask) return;
-    setIsDeleting(true);
-    try {
-      const ok = await onDeleteTask(deleteTarget.id);
-      if (ok) setDeleteTarget(null);
-    } finally {
-      setIsDeleting(false);
-    }
-  };
 
   if (allTasks.length === 0) {
     return (
@@ -532,21 +520,9 @@ export function TranslateQueueTable({
         />
       </section>
 
-      <ConfirmModal
-        isOpen={Boolean(deleteTarget)}
-        title="Xác nhận xóa video"
-        description={
-          deleteTarget
-            ? `Bạn có chắc muốn xóa "${deleteTarget.fileName}" cùng dữ liệu phụ đề, bản dịch, giọng đọc và video đã render liên quan không?`
-            : ""
-        }
-        confirmLabel={isDeleting ? "Đang xóa..." : "Xóa video"}
-        cancelLabel="Hủy bỏ"
-        isDangerous
-        onConfirm={() => void handleConfirmDelete()}
-        onCancel={() => {
-          if (!isDeleting) setDeleteTarget(null);
-        }}
+      <DeleteVideoModal
+        task={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
       />
     </>
   );
