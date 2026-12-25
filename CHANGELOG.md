@@ -19,12 +19,20 @@ Mẫu:
 ---
 
 ## fix/single-char-subtitles
-- **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2026-12-25
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25
 - **Mục tiêu:** không bỏ sót dòng phụ đề gốc chỉ có một chữ (như "爸", "行").
 - **Đã xong:** chữ đơn chỉ lọt vào một khung hình không còn bị bỏ ngay. App đọc thêm khung sát bên, thấy lại đúng chữ đó thì giữ. Hoa văn, đồ vật bị đọc nhầm thành chữ vẫn bị bỏ.
 - **Còn lại:** video đã đọc phụ đề trước đó phải chạy lại từ bước đọc phụ đề mới có các dòng này.
 - **Phạm vi:** 2 file ở `modules/ocr`, 1 file test. API, giao diện và database không đổi.
-- **Kiểm tra:** 2 test mới đỏ trước khi sửa, xanh sau. 107 test (`ocr`, `worker`, 1 file integration) và `lint-imports` đạt. Đo trên 9 phút của TT012410: lấy lại 10 dòng, bỏ đúng 3 chữ nhầm, đã xem từng khung hình. Đọc thêm 3,2 giây. Chưa chạy trọn video, chưa chạy toàn bộ test.
+- **Kiểm tra:** 2 test mới đỏ trước khi sửa, xanh sau. 107 test (`ocr`, `worker`, 1 file integration) và `lint-imports` đạt. Đo trên 9 phút của TT012410: lấy lại 10 dòng, bỏ đúng 3 chữ nhầm, đã xem từng khung hình. Đọc thêm 3,2 giây. Lúc merge chạy toàn bộ và đạt: 660 test backend, 79 test frontend, 9 E2E, `lint-imports`, build. Chưa chạy trọn một video với bản sửa.
+
+## chore/remove-unused
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25
+- **Mục tiêu:** bỏ file không còn dùng.
+- **Đã xong:** xóa `DriveFolderLinkButton.tsx`, không màn hình nào dùng.
+- **Còn lại:** không.
+- **Phạm vi:** 1 file giao diện, 1 file test. Không đổi hành vi, không có migration.
+- **Kiểm tra:** `authWorkflow.test.js`, `uiCopyGuardrail.test.js` và build đạt. Lúc merge chạy toàn bộ cùng `fix/single-char-subtitles` và đạt.
 
 ## feat/new-supabase
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25
@@ -36,7 +44,7 @@ Mẫu:
   - App và worker dừng kèm thông báo nếu còn trỏ vào cơ sở dữ liệu cũ.
   - Script `scripts/copy_to_new_supabase.py`: tạo bảng, xem trước, chép trong một giao dịch, so lại, làm trống để chép lại. Project cũ chỉ được đọc.
   - Đã chép dữ liệu và lấy project mới làm bản chính thức. Không cần chép lại, vì project cũ không có thay đổi nào sau khi chép.
-- **Còn lại:** đổi `.env` trên các máy khác theo [SETUP.md](SETUP.md); chạy trọn một video trên project mới; giữ project cũ ít nhất 30 ngày.
+- **Còn lại:** đổi `.env` trên các máy khác theo [SETUP.md](SETUP.md); giữ project cũ ít nhất 30 ngày.
 - **Phạm vi:** backend `alembic`, `models`, `shared`, `markets`, `pipeline`, `system`, `worker`, `core`, `main.py`; 1 script mới. API và giao diện không đổi.
 - **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. Phần bị ảnh hưởng đạt trước review: 539 test backend, `lint-imports`, build. Opus review độc lập: 0 lỗi nghiêm trọng, 4 quan trọng. Đã sửa cả 4 và chạy lại 237 test (`core`, `scripts`, `contracts`, `worker`, `integration`). Mở app thật khi `.env` còn trỏ project cũ: dừng sau 5 giây, báo rõ, không dịch vụ nào chạy. Đã chạy trên project mới thật: tạo bảng, chép, đối chiếu, mở app và đăng nhập. Lúc merge chạy toàn bộ và đạt: 658 test backend, 79 test frontend, 9 E2E, `lint-imports`, build.
 

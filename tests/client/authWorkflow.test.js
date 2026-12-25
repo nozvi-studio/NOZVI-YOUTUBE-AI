@@ -67,7 +67,6 @@ test("Phase 2 UI components exist, use Vietnamese labels, and comply with Zero E
     "src/client/features/transvoice/components/BatchQueueTable.tsx",
     "src/client/features/transvoice/components/StageStatusBadge.tsx",
     "src/client/features/transvoice/components/StageProgressBar.tsx",
-    "src/client/features/transvoice/components/DriveFolderLinkButton.tsx",
     "src/client/features/markets/components/MarketsWorkspace.tsx",
     "src/client/features/logs/components/SystemLogsWorkspace.tsx",
     "src/client/components/common/ConfirmModal.tsx",
@@ -120,7 +119,6 @@ test("Phase 2 UI components exist, use Vietnamese labels, and comply with Zero E
     "src/client/features/transvoice/components/BatchQueueTable.tsx",
     "src/client/features/transvoice/components/StageStatusBadge.tsx",
     "src/client/features/transvoice/components/StageProgressBar.tsx",
-    "src/client/features/transvoice/components/DriveFolderLinkButton.tsx",
   ]
     .map((rel) => fs.readFileSync(path.resolve(rel), "utf-8"))
     .join("\n");

@@ -43,7 +43,7 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 **Trước khi triển khai**
 - Từ 2026-12-25 nhóm dùng project Supabase mới (`1001_baseline`). Project cũ không còn ai dùng, giữ đến ít nhất 2027-01-24 để phòng khi cần quay lại. **Không chạy lệnh `reset`:** nó xóa sạch project đang dùng.
 - Máy nào cập nhật code mà chưa đổi `.env` thì app không mở và báo rõ. Làm theo [SETUP.md](../SETUP.md), mục "Chuyển máy sang cơ sở dữ liệu mới".
-- Dữ liệu đã chép: 3 tài khoản, 3 thị trường, 2 kết nối Drive, 30 dòng chi phí, 10 lượt chạy. Đã mở app thật: đăng nhập, 3 thị trường, danh sách video và chi phí cũ đều đúng. Chưa xử lý trọn một video trên project mới, chưa thử lệnh `reset`.
+- Dữ liệu đã chép: 3 tài khoản, 3 thị trường, 2 kết nối Drive, 30 dòng chi phí, 10 lượt chạy. Đã mở app thật: đăng nhập, 3 thị trường, danh sách video và chi phí cũ đều đúng. Đã chạy trọn TT012410 (KR, 87 phút) trong 26 phút 39 giây. Chưa thử lệnh `reset`.
 - **Chờ người dùng:** đổi mật khẩu database của project mới (mật khẩu hiện tại đã lộ trong một cuộc trò chuyện) và tắt đăng ký công khai.
 - Script chép: sai `TOKEN_ENCRYPTION_KEY` thì chỉ in `0/N` mà không cảnh báo. File `data/.worker-machine-id` hỏng thì phần "Kiểm tra máy" báo lỗi. Chưa sửa.
 - Project cũ: bảng `job_runs` (email, tên video) không được bật RLS trong migration, nên người có khóa công khai của project có thể đọc được. Project mới khóa cả 9 bảng.
