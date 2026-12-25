@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-24**, nhánh `feat/new-supabase` (code xong, chưa chuyển dữ liệu, chưa merge).
+Cập nhật: **2026-12-25**, nhánh `feat/new-supabase` (đã chuyển sang project Supabase mới).
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -41,8 +41,9 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 ## Việc cần chú ý
 
 **Trước khi triển khai**
-- Đang chuyển sang project Supabase mới (nhánh `feat/new-supabase`). Mọi máy vẫn dùng project cũ, đang ở `0028_remove_edge_tts_default`. **Không merge nhánh này vào `dev` trước ngày chuyển:** code mới từ chối project cũ. Không cần chạy migration `0029`, tắt bản thị trường trùng hay xóa khóa OmniVoice cũ trên project cũ nữa.
-- Đã chép thử sang project mới ngày 2026-12-24: 3 tài khoản, 3 thị trường, 2 kết nối Drive, 30 dòng chi phí, 10 lượt chạy, khớp từng dòng. Chưa mở app với project mới, chưa thử lệnh `reset`. Đến ngày chuyển phải làm trống và chép lại.
+- Từ 2026-12-25 nhóm dùng project Supabase mới (`1001_baseline`). Project cũ không còn ai dùng, giữ đến ít nhất 2027-01-24 để phòng khi cần quay lại. **Không chạy lệnh `reset`:** nó xóa sạch project đang dùng.
+- Máy nào cập nhật code mà chưa đổi `.env` thì app không mở và báo rõ. Làm theo [SETUP.md](../SETUP.md), mục "Chuyển máy sang cơ sở dữ liệu mới".
+- Dữ liệu đã chép: 3 tài khoản, 3 thị trường, 2 kết nối Drive, 30 dòng chi phí, 10 lượt chạy. Đã mở app thật: đăng nhập, 3 thị trường, danh sách video và chi phí cũ đều đúng. Chưa xử lý trọn một video trên project mới, chưa thử lệnh `reset`.
 - **Chờ người dùng:** đổi mật khẩu database của project mới (mật khẩu hiện tại đã lộ trong một cuộc trò chuyện) và tắt đăng ký công khai.
 - Script chép: sai `TOKEN_ENCRYPTION_KEY` thì chỉ in `0/N` mà không cảnh báo. File `data/.worker-machine-id` hỏng thì phần "Kiểm tra máy" báo lỗi. Chưa sửa.
 - Project cũ: bảng `job_runs` (email, tên video) không được bật RLS trong migration, nên người có khóa công khai của project có thể đọc được. Project mới khóa cả 9 bảng.

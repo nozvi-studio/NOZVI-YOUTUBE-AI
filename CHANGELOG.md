@@ -19,7 +19,7 @@ Mẫu:
 ---
 
 ## feat/new-supabase
-- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-24
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25
 - **Mục tiêu:** chuyển sang một project Supabase mới, gọn và khóa kín, không mất tài khoản và dữ liệu đang dùng.
 - **Đã xong:**
   - Một migration gốc tạo 9 bảng, thay 29 migration cũ. Mọi bảng đều đóng với khóa công khai.
@@ -27,9 +27,10 @@ Mẫu:
   - Một tài khoản dùng được nhiều máy, nhiều tài khoản dùng chung được một máy.
   - App và worker dừng kèm thông báo nếu còn trỏ vào cơ sở dữ liệu cũ.
   - Script `scripts/copy_to_new_supabase.py`: tạo bảng, xem trước, chép trong một giao dịch, so lại, làm trống để chép lại. Project cũ chỉ được đọc.
-- **Còn lại, cần người dùng đồng ý từng bước:** chạy thử trên project mới; chọn ngày chuyển; merge vào `dev` trong ngày đó; đổi `.env` trên từng máy theo [SETUP.md](SETUP.md); giữ project cũ ít nhất 30 ngày.
+  - Đã chép dữ liệu và lấy project mới làm bản chính thức. Không cần chép lại, vì project cũ không có thay đổi nào sau khi chép.
+- **Còn lại:** đổi `.env` trên các máy khác theo [SETUP.md](SETUP.md); chạy trọn một video trên project mới; giữ project cũ ít nhất 30 ngày.
 - **Phạm vi:** backend `alembic`, `models`, `shared`, `markets`, `pipeline`, `system`, `worker`, `core`, `main.py`; 1 script mới. API và giao diện không đổi.
-- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. Phần bị ảnh hưởng đạt trước review: 539 test backend, `lint-imports`, build. Opus review độc lập: 0 lỗi nghiêm trọng, 4 quan trọng. Đã sửa cả 4 và chạy lại 237 test (`core`, `scripts`, `contracts`, `worker`, `integration`). Mở app thật khi `.env` còn trỏ project cũ: dừng sau 5 giây, báo rõ, không dịch vụ nào chạy. Chưa chạy trên PostgreSQL thật, chưa chạy E2E và toàn bộ test.
+- **Kiểm tra:** test mới đỏ trước khi sửa, xanh sau. Phần bị ảnh hưởng đạt trước review: 539 test backend, `lint-imports`, build. Opus review độc lập: 0 lỗi nghiêm trọng, 4 quan trọng. Đã sửa cả 4 và chạy lại 237 test (`core`, `scripts`, `contracts`, `worker`, `integration`). Mở app thật khi `.env` còn trỏ project cũ: dừng sau 5 giây, báo rõ, không dịch vụ nào chạy. Đã chạy trên project mới thật: tạo bảng, chép, đối chiếu, mở app và đăng nhập. Lúc merge chạy toàn bộ và đạt: 658 test backend, 79 test frontend, 9 E2E, `lint-imports`, build.
 
 ## feat/shared-markets
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-24
