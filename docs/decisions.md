@@ -100,5 +100,6 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 | Khung che theo vùng tự dò bỏ 4,5% trong 5% lề của bước dò | Lề 5% để OCR không cắt chữ. Dùng nguyên cho khung che thì dải mờ dày gấp khoảng 3 lần chữ | `fix/mask-follows-ocr-band` |
 | Nhiều vùng khoanh thì che vùng thấp nhất | Che gộp các vùng sẽ làm mờ gần hết khung hình | `fix/mask-follows-ocr-band` |
 | Chữ đơn chỉ thấy ở một khung hình thì đọc lại khung sát bên, không dựa vào điểm tin cậy | Điểm của chữ thật (từ 0,99) và hoa văn đọc nhầm (0,94) quá sát nhau. Đọc lại tách đúng 13/13 trường hợp, tốn khoảng 0,2 giây mỗi khung | `fix/single-char-subtitles` |
+| Bỏ dòng chỉ có một chữ cái Latin khi phụ đề gốc là chữ Trung, Nhật, Hàn | Cúc áo, chữ in trên chăn bị đọc thành "O", "H" và đứng yên nhiều khung nên đọc lại không loại được. Đổi lại, lời thoại thật chỉ có một chữ cái cũng bị bỏ | `fix/latin-letter-noise` |
 | Không tự tắt che khi nghi video không có phụ đề gốc | Quên che làm lộ chữ gốc, người xem thấy ngay. Người dùng tắt tay ở bước 4 | `fix/mask-follows-ocr-band` |
 | Bảng và cột chết trên Supabase được xóa hẳn, sao lưu JSON ra `backups/` ngoài git, thay vì dời sang schema `archive` | Dữ liệu bị xóa nhỏ và không còn giá trị dùng; dời sang schema khác thì rác vẫn nằm trên cloud. Quay lui chỉ dựng lại cấu trúc rỗng | `feat/supabase-drop-dead-tables` |
