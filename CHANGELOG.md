@@ -18,6 +18,14 @@ Mẫu:
 
 ---
 
+## chore/remove-unused
+- **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2026-12-25
+- **Mục tiêu:** bỏ file không còn dùng.
+- **Đã xong:** xóa `DriveFolderLinkButton.tsx`, không màn hình nào dùng.
+- **Còn lại:** không.
+- **Phạm vi:** 1 file giao diện, 1 file test. Không đổi hành vi, không có migration.
+- **Kiểm tra:** `authWorkflow.test.js`, `uiCopyGuardrail.test.js` và build đạt.
+
 ## feat/new-supabase
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25
 - **Mục tiêu:** chuyển sang một project Supabase mới, gọn và khóa kín, không mất tài khoản và dữ liệu đang dùng.
