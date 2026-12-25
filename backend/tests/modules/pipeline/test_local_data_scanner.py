@@ -254,8 +254,9 @@ def test_deduplicate_visible_tasks_hides_superseded_cancelled_duplicate_folder(t
     assert [t.id for t in result] == ["t-completed", "t-uploading"]
 
 
-def _market(code, *, active, updated, name=None):
+def _market(code, *, active=True, updated=1, name=None, previous=()):
     return Market(
+        previous_ids=[str(market.id) for market in previous],
         id=uuid4(),
         user_id=uuid4(),
         code=code,
@@ -268,18 +269,13 @@ def _market(code, *, active, updated, name=None):
     )
 
 
-def test_canonical_market_prefers_active_then_newest():
-    paused_new = _market("KR", active=False, updated=20)
-    active_old = _market("kr", active=True, updated=1)
-    paused_a = _market("VI", active=False, updated=2)
-    paused_b = _market("VI", active=False, updated=3)
-    markets = [paused_new, active_old, paused_b, paused_a]
+def test_previous_ids_point_to_the_market_in_use():
+    merged = [_market("KR"), _market("KR")]
+    kr, vi = _market("KR", previous=merged), _market("VI", active=False)
+    markets = [kr, vi]
 
-    assert market_lookup.canonical_markets(markets) == {"KR": active_old, "VI": paused_b}
-    assert market_lookup.replaced_market_ids(markets) == {
-        str(paused_new.id): str(active_old.id),
-        str(paused_a.id): str(paused_b.id),
-    }
+    assert market_lookup.canonical_markets(markets) == {"KR": kr, "VI": vi}
+    assert market_lookup.replaced_market_ids(markets) == {str(old.id): str(kr.id) for old in merged}
 
 
 async def _reconcile_one_video(tmp_path, monkeypatch, *, markets, target, files=(), narration=None):
@@ -352,10 +348,11 @@ async def _reconcile_one_video(tmp_path, monkeypatch, *, markets, target, files=
 
 @pytest.mark.asyncio
 async def test_reconcile_moves_video_and_edited_draft_to_canonical_market(tmp_path, monkeypatch):
-    paused, active = _market("KR", active=False, updated=1), _market("KR", active=True, updated=2)
+    merged = _market("KR")
+    active = _market("KR", previous=[merged])
     draft = {"lines": [{"text": "edited by hand"}]}
     task, narrations, renders = await _reconcile_one_video(
-        tmp_path, monkeypatch, markets=[paused, active], target=paused,
+        tmp_path, monkeypatch, markets=[active], target=merged,
         files=["clip.KR.srt"], narration={"state": "review", "draft": draft},
     )
     assert task.target_market_id == active.id
@@ -369,8 +366,9 @@ async def test_reconcile_moves_video_and_edited_draft_to_canonical_market(tmp_pa
 
 @pytest.mark.asyncio
 async def test_reconcile_keeps_target_of_video_without_files(tmp_path, monkeypatch):
-    paused, active = _market("KR", active=False, updated=1), _market("KR", active=True, updated=2)
-    task, _, _ = await _reconcile_one_video(tmp_path, monkeypatch, markets=[paused, active], target=paused)
+    merged = _market("KR")
+    active = _market("KR", previous=[merged])
+    task, _, _ = await _reconcile_one_video(tmp_path, monkeypatch, markets=[active], target=merged)
     assert (task.target_market_id, task.target_market_ids) == (active.id, [str(active.id)])
 
 
@@ -381,8 +379,8 @@ async def test_reconcile_keeps_a_market_whose_only_copy_is_paused(tmp_path, monk
     assert task.target_market_ids == [str(paused.id)]
 
 
-class _DuplicateMarketCase:
-    """One video on a temporary SQLite DB whose rows sit on duplicate copies of KR."""
+class _MergedMarketCase:
+    """One video on a temporary SQLite DB whose rows sit on old copies of KR."""
 
     def __init__(self, factory, data_dir, markets, task_id, user_id):
         self.factory, self.data_dir, self.markets = factory, data_dir, markets
@@ -423,7 +421,7 @@ class _DuplicateMarketCase:
     async def scan(self):
         @asynccontextmanager
         async def cloud():
-            yield _InMemoryReconcileSession(self.markets)
+            yield _InMemoryReconcileSession(self.markets[-1:])
 
         await local_data_scanner.reconcile_local_data_for_user(
             self.user_id, data_dir=self.data_dir, force=True,
@@ -455,12 +453,12 @@ async def kr_case(tmp_path, monkeypatch):
     async with engine.begin() as conn:
         for ddl in local_db._LOCAL_DDL_STATEMENTS:
             await conn.execute(text(ddl))
-    # Listed oldest first; the last one is the market in use.
-    markets = [_market("KR", active=False, updated=day) for day in (1, 2)]
-    markets.append(_market("KR", active=True, updated=3))
+    # Two old copies, then the market they were merged into: the only one left in the cloud.
+    markets = [_market("KR"), _market("KR")]
+    markets.append(_market("KR", previous=markets))
     old = markets[0]
     batch_id = uuid4()
-    case = _DuplicateMarketCase(
+    case = _MergedMarketCase(
         async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False),
         data_dir, markets, uuid4(), uuid4(),
     )

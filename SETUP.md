@@ -67,6 +67,18 @@ Mọi thứ được cài **bên trong thư mục dự án**. Máy không bị c
 
 Bước cài đặt không đụng tới cơ sở dữ liệu, không chạy migration. Nó chỉ sửa `.env` trong một trường hợp: chạy `-Sep3` mà `.env` chưa có dòng `AUDIO_SEP3_API_URL` thì thêm dòng đó vào cuối file. Các dòng khác giữ nguyên.
 
+## Chuyển máy sang cơ sở dữ liệu mới
+
+Chỉ làm khi quản trị viên báo đã chuyển. Làm đúng thứ tự:
+
+1. Chờ mọi video chạy xong, rồi đóng cửa sổ app.
+2. Cập nhật mã nguồn (`git pull`, hoặc tải bản ZIP mới), rồi bấm đúp `setup-nozvi.bat`.
+3. Mở `.env`, thay ba dòng bằng giá trị quản trị viên gửi: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `DATABASE_URL`. Nếu file có dòng `SUPABASE_URL` hoặc `SUPABASE_JWT_SECRET` không bắt đầu bằng `#` thì thay luôn hai dòng đó. Nếu có dòng `VITE_SUPABASE_PUBLISHABLE_KEY` thì thay cả dòng này, vì app ưu tiên nó.
+4. **Giữ nguyên** `TOKEN_ENCRYPTION_KEY`. Đổi dòng này thì phải kết nối lại Google Drive.
+5. Mở app và đăng nhập lại bằng email và mật khẩu cũ. Video, lời đọc đã sửa và giọng đã chọn trên máy vẫn còn.
+
+Cửa sổ app báo `May nay dang ket noi co so du lieu cu` nghĩa là bước 3 chưa đúng.
+
 ## Cài thêm: tách giọng, nhạc và tiếng động (3 lớp)
 
 Phần này không có sẵn khi bấm đúp `setup-nozvi.bat`, vì nặng và chỉ chạy được trên máy có card NVIDIA. Cần thêm vài GB ổ đĩa trống. Máy không có card NVIDIA (hoặc driver quá cũ) thì script báo và bỏ qua.

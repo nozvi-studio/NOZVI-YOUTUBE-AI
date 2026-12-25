@@ -2,23 +2,17 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 import hashlib
 import logging
-from pathlib import Path
 import socket
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from sqlalchemy import select, update
-from sqlalchemy.exc import IntegrityError
 
-from backend.app.core.config import settings
 from backend.app.core.database import AsyncSessionLocal
 from backend.app.models.worker_machine import WorkerMachine
+from backend.app.shared.machine_identity import local_machine_id
 from backend.app.worker.benchmark import benchmark
 
 log = logging.getLogger(__name__)
-
-
-def identity_path():
-    return Path(settings.MEDIA_DATA_DIR) / ".worker-machine-id"
 
 
 class PairingError(ValueError):
@@ -26,14 +20,7 @@ class PairingError(ValueError):
 
 
 async def accept_code(code, *, enqueue=False):
-    path = identity_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        with path.open("x", encoding="ascii") as stream:
-            stream.write(str(uuid4()))
-    except FileExistsError:
-        pass
-    identity = UUID(path.read_text(encoding="ascii").strip())
+    identity = local_machine_id(create=True)
     async with AsyncSessionLocal() as db:
         row = (await db.scalars(select(WorkerMachine).where(
             WorkerMachine.pairing_hash == hashlib.sha256(code.strip().encode()).hexdigest(),
@@ -41,22 +28,14 @@ async def accept_code(code, *, enqueue=False):
         ).with_for_update())).one_or_none()
         if row is None:
             raise PairingError("Yêu cầu đã hết hạn. Vui lòng bấm kiểm tra lại.")
-        active = row.status in {"queued", "running", "cancelling"}
-        if active and row.machine_id != identity:
-            raise PairingError("Tài khoản đang kiểm tra trên máy khác.")
         if row.machine_id != identity:
-            row.last_seen = row.run_id = row.process_id = row.result = None
-            row.render_encoder = None
-            row.status = "idle"
-        row.machine_id = identity
+            raise PairingError("Trang này đang chạy trên máy khác. Hãy mở app trên chính máy cần kiểm tra.")
+        active = row.status in {"queued", "running", "cancelling"}
         row.name = socket.gethostname()[:255]
         row.pairing_hash = row.pairing_until = None
         if enqueue and not active:
             row.run_id, row.status, row.result = uuid4(), "queued", None
-        try:
-            await db.commit()
-        except IntegrityError:
-            raise PairingError("Máy đã ghép với một tài khoản khác.") from None
+        await db.commit()
         return row.status
 
 
@@ -139,10 +118,9 @@ class MachineMonitor:
         self.next_poll = now + (2 if self.identity else 5)
         try:
             if self.identity is None:
-                path = identity_path()
-                if not path.is_file():
+                self.identity = local_machine_id()
+                if self.identity is None:
                     return False
-                self.identity = UUID(path.read_text(encoding="ascii").strip())
             self.waiting = await self.sync(idle)
         except Exception as err:
             log.warning("Machine monitor: %s", type(err).__name__)

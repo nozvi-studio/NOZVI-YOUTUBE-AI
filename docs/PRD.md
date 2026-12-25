@@ -217,7 +217,7 @@ App chưa đặt mục tiêu bằng số. Nên theo dõi các chỉ số sau r�
 Danh sách đầy đủ ở [STATUS.md](STATUS.md).
 
 - **Cấu hình chung do mọi thành viên sửa** (đã chốt). Một người sửa thì mọi máy đổi theo, nên cần báo nhau trước khi đổi.
-- **Mỗi tài khoản chỉ ghép được một máy cho phần "Kiểm tra máy".** Kiểm tra ở máy thứ hai sẽ thay kết quả và bộ mã hóa đã chọn của máy trước.
+- **"Kiểm tra máy" luôn áp dụng cho máy đang chạy app.** Mỗi máy giữ kết quả và bộ mã hóa riêng, các tài khoản dùng chung máy thấy cùng kết quả.
 - **Các máy có thể chạy khác phiên bản.** Mỗi máy phải tự cập nhật code. Quên cập nhật thì kết quả có thể khác nhau, và giọng mới thêm vào thư viện chưa có trên máy đó. Đã chọn giọng mà máy thiếu file thì app dừng và báo.
 - **Cùng một video, hai máy có thể ra kết quả khác nhau** cả về giọng và độ dài bản dịch, vì giọng, tốc độ và số ký tự/giây là riêng từng máy.
 - **Khóa dịch vụ nằm trên từng máy.** Máy thiếu khóa của nhà cung cấp đang chọn thì không chạy được bước đó. Khi có người nghỉ hoặc mất máy, cần đổi khóa và tắt tài khoản.

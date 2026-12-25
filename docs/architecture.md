@@ -31,10 +31,12 @@ Ví dụ: API là quầy nhận đơn, worker là bếp. Quầy ghi đơn vào s
 | SQLite trên máy | `dub_batches`, `dub_tasks`, `dub_task_chunks`, `narrations`, `render_jobs` |
 | Supabase | `profiles`, `user_drive_credentials`, `markets`, `market_global_config`, glossary, `api_usage_logs`, `transvoice_event_logs`, `worker_machines`, `job_runs` |
 | `data/<video>/` | `<video>.mp4`, `<video>.srt`, `<video>.<MARKET>.srt`, `.mp3`, `.mp4` |
-| `data/.nozvi_machine.json` | Chế độ phần cứng của máy này (`shared/machine_settings.py`). Cột `profiles.hardware_mode` không còn dùng |
+| `data/.nozvi_machine.json` | Chế độ phần cứng, giọng và tốc độ đọc của máy này (`shared/machine_settings.py`) |
+| `data/.worker-machine-id` | Mã của máy này, khóa chính của `worker_machines` (`shared/machine_identity.py`) |
 | `data/.narration`, `.translation-cache`, `.models`, `.voices` | Cache, model và giọng mẫu |
 
-`LOCAL_STATE_MODE=postgres` đưa cả nhóm đầu lên Postgres.
+Supabase có đúng 9 bảng trên, tạo bởi `alembic/versions/1001_baseline.py`. Nhóm đầu chỉ có trên máy. Chế độ `LOCAL_STATE_MODE=postgres` đã tắt, code của nó chưa gỡ.
+Backend và worker kiểm tra mốc này khi khởi động (`ensure_schema_revision`) và dừng nếu gặp cơ sở dữ liệu cũ hoặc trống.
 
 ## Backend: `backend/app`
 
@@ -73,13 +75,14 @@ Tất cả realtime dùng **một** kết nối SSE trong `TransVoiceUploadConte
 | Muốn | Bắt đầu từ |
 | --- | --- |
 | Thêm trường vào API | `schemas/`, router của module, `src/client/types/`, `services/`, rồi cập nhật snapshot OpenAPI |
-| Thêm cột cho task, narration, render | `models/`, migration mới, `core/local_db.py` |
+| Thêm cột cho task, narration, render | `models/`, `core/local_db.py`. Không cần migration, các bảng này không có trên cloud |
+| Thêm cột cho bảng trên Supabase | `models/`, migration mới sau `1001_baseline` |
 | Thêm nhà cung cấp dịch | `translation/translation_providers.py` |
 | Thêm engine giọng | `tts/`, `narration/narration_render.py`, `markets/` |
 | Đổi cách gộp dòng thành câu khi tạo giọng | `narration/narration_grouping.py` |
 | Đổi cách nhận diện phụ đề | `ocr/ocr_quality.py`, `ocr/ocr_roi_detect.py` |
 | Thêm cài đặt đọc riêng từng máy | `shared/market_machine_settings.py`. Nơi nào dịch hoặc tạo giọng phải đọc thị trường qua `with_machine_settings` |
-| Đổi cách chọn thị trường khi trùng mã | `shared/market_lookup.py`, dùng ở `pipeline/local_data_scanner.py` và `translation/srt_compare.py` |
+| Đổi cách nối video cũ với thị trường đã gộp | `shared/market_lookup.py` (cột `markets.previous_ids`), dùng ở `pipeline/local_data_scanner.py` và `translation/srt_compare.py` |
 | Đổi bộ lọc hoặc mã hóa video | `render/render_filters.py`, `render/render_encoders.py` |
 | Thêm biến cấu hình | `core/config_defaults.py`, `core/config.py`, `.env.example` |
 | Đổi bảng danh sách video | `VideoListShared.tsx`, ảnh hưởng cả 4 bước |

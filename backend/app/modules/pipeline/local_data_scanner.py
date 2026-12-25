@@ -382,7 +382,8 @@ async def _adopt_canonical_markets(
     }
     copies: dict[str, set[UUID]] = {}
     for market in markets:
-        copies.setdefault(_normalize_market_code(market.code), set()).add(market.id)
+        ids = {market.id, *(UUID(old_id) for old_id in market.previous_ids or ())}
+        copies.setdefault(_normalize_market_code(market.code), set()).update(ids)
 
     narrations = list(
         (await db.execute(select(Narration).where(Narration.task_id == task.id))).scalars().all()
@@ -500,7 +501,7 @@ async def reconcile_local_data_for_user(
         except Exception as m_exc:
             logger.debug("Market lookup during local reconcile skipped: %s", m_exc)
 
-        # Videos of a duplicated code follow the one market the team uses.
+        # Videos made with a merged copy follow the market that replaced it.
         market_by_code: dict[str, Market] = {
             _normalize_market_code(code): m
             for code, m in market_lookup.canonical_markets(markets).items()

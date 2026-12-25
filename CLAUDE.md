@@ -140,7 +140,7 @@ Notion không còn là nguồn chính. Chỉ dùng khi người dùng yêu cầu
 - Import backend luôn từ `backend.app...`, chạy từ thư mục gốc.
 - Tầng trên gọi tầng dưới: `main` > `api`, `worker` > `modules` > `shared` > `schemas` > `models` > `core`. Không thêm ngoại lệ vào `.importlinter`.
 - Test phải patch module thật sự gọi hàm, không patch file re-export.
-- Thêm cột cho bảng pipeline (`dub_tasks`, `narrations`, `render_jobs`...): cần cả migration Alembic và `core/local_db.py`.
+- Thêm cột cho bảng pipeline (`dub_tasks`, `narrations`, `render_jobs`...): sửa model và `core/local_db.py`, không cần migration vì các bảng này chỉ nằm trên máy. Thêm cột cho bảng trên cloud (tài khoản, thị trường, chi phí...): cần migration Alembic.
 
 **An toàn**
 - Không đọc hay in nội dung `.env`. Cần biết có biến nào thì xem `.env.example`.

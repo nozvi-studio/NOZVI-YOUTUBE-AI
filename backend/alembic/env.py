@@ -18,6 +18,8 @@ except ImportError:
     from app.models import Base
 
 INCLUDED_SCHEMAS = {"public"}
+# Video processing state: these tables exist in SQLite on each machine, not in the cloud.
+LOCAL_ONLY_TABLES = {"dub_batches", "dub_tasks", "dub_task_chunks", "narrations", "render_jobs"}
 target_metadata = Base.metadata
 
 
@@ -29,6 +31,9 @@ def include_object(
     compare_to: Any,
 ) -> bool:
     """Restrict Alembic reflection and autogenerate strictly to public schema."""
+    table = name if type_ == "table" else getattr(getattr(obj, "table", None), "name", None)
+    if table in LOCAL_ONLY_TABLES:
+        return False
     schema = getattr(obj, "schema", None)
     if schema is None and hasattr(obj, "table"):
         schema = getattr(obj.table, "schema", None)

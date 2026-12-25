@@ -1,4 +1,6 @@
-from collections.abc import AsyncGenerator
+import asyncio
+from collections.abc import AsyncGenerator, Callable
+import logging
 import os
 import ssl
 from typing import Any
@@ -9,6 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from backend.app.core.config import is_test_runtime, settings
+
+logger = logging.getLogger(__name__)
+
+# First migration of the current team database. The previous one stopped at "0029_...".
+BASELINE_REVISION = "1001_baseline"
+_REVISION_CHECK_TIMEOUT_SEC = 10.0
+_REVISION_RETRY_SEC = 30.0
 
 
 def normalize_sqlalchemy_asyncpg_url(raw_url: str) -> tuple[str, dict[str, Any]]:
@@ -108,3 +117,39 @@ async def check_database_connection() -> bool:
             return result.scalar() == 1
     except Exception:
         return False
+
+
+async def _read_schema_revision() -> str | None:
+    async with AsyncSessionLocal() as session:
+        if await session.scalar(text("SELECT to_regclass('public.alembic_version')::text")) is None:
+            return None
+        return await session.scalar(text("SELECT version_num FROM public.alembic_version"))
+
+
+async def ensure_schema_revision() -> bool:
+    """Refuse to run on the team's previous database, or on an empty one.
+
+    Later revisions are accepted, so a new migration does not stop machines that have not
+    updated yet. An unreachable database is only logged and returns False: the app also
+    starts offline, and `watch_schema_revision` repeats the check.
+    """
+    try:
+        revision = await asyncio.wait_for(_read_schema_revision(), _REVISION_CHECK_TIMEOUT_SEC)
+    except Exception as exc:
+        logger.warning("event=schema_check_skipped error=%s", type(exc).__name__)
+        return False
+    if revision is None or revision < BASELINE_REVISION:
+        raise RuntimeError(
+            "Máy này đang kết nối cơ sở dữ liệu cũ. Hãy cập nhật file cấu hình theo hướng dẫn."
+        )
+    return True
+
+
+async def watch_schema_revision(stop: Callable[[], object]) -> None:
+    """Repeat the check until the database answers, and call `stop` if it is the old one."""
+    try:
+        while not await ensure_schema_revision():
+            await asyncio.sleep(_REVISION_RETRY_SEC)
+    except RuntimeError as err:
+        logger.error("%s", err)
+        stop()

@@ -88,21 +88,10 @@ def serialize_market(market: Market) -> MarketResponse:
 
 
 def _save_on_this_machine(market: Market, **changes: object) -> None:
-    """Store what the user chose, even when it equals the shared value.
-
-    Copies of one code can have different shared values, so a skipped choice would change
-    as soon as another copy is used.
-    """
+    """Store what the user chose, even when it equals the shared starting value."""
     changed = {k: v for k, v in changes.items() if v is not None}
     if not changed:
         return
-    current = with_machine_settings(market)
-    for gender in ("male", "female"):
-        # A transcript is only valid for its own audio, so the two are always stored together.
-        pair = (f"tts_ref_audio_{gender}", f"tts_ref_text_{gender}")
-        if any(name in changed for name in pair):
-            for name in pair:
-                changed.setdefault(name, getattr(current, name) or "")
     try:
         save_machine_settings(market, **changed)
     except OSError as err:
@@ -121,7 +110,7 @@ def _save_form_changes(market: Market, **values: object) -> None:
 def _delete_unused_voice_file(market_id: UUID, slot: str) -> None:
     """Remove an uploaded sample unless a market's settings on this machine still use it.
 
-    Files are stored per market, settings per code: another copy of the code may read it.
+    Files are stored per market, settings per code: a renamed code may still read it.
     """
     root = Path(settings.MEDIA_DATA_DIR).resolve()
     path = tts_engines.voice_sample_path(market_id, slot).relative_to(root).as_posix()
@@ -567,19 +556,20 @@ async def _ensure_code_free(
     *,
     exclude_id: UUID | None = None,
 ) -> None:
-    """The team may keep paused copies of a code, but only one active market."""
-    stmt = select(Market).where(Market.code == code, Market.is_active.is_(True))
-    rows = (await db.execute(stmt)).scalars().all()
-    if any(m.is_active and m.id != exclude_id for m in rows):
+    """The team has one market per code, paused ones included."""
+    rows = (await db.execute(select(Market).where(Market.code == code))).scalars().all()
+    taken = next((m for m in rows if m.id != exclude_id), None)
+    if taken is None:
+        return
+    if taken.is_active:
         raise HTTPException(
             status_code=409,
             detail=f"Mã thị trường '{code}' đang được dùng.",
         )
-
-
-async def _code_used_elsewhere(db: AsyncSession, code: str, market_id: UUID) -> bool:
-    rows = (await db.execute(select(Market).where(Market.code == code))).scalars().all()
-    return any(m.id != market_id for m in rows)
+    raise HTTPException(
+        status_code=409,
+        detail=f"Thị trường '{code}' đang tạm tắt. Hãy bấm Kích hoạt để dùng lại.",
+    )
 
 
 async def create_market(
@@ -587,24 +577,7 @@ async def create_market(
     payload: CreateMarketRequest,
     db: AsyncSession,
 ) -> MarketResponse:
-    if payload.is_active:
-        await _ensure_code_free(db, payload.code)
-    # The DB allows one row per creator and code, so their paused copy must be reused.
-    own_stmt = select(Market).where(Market.user_id == user_id, Market.code == payload.code)
-    own = next(iter((await db.execute(own_stmt)).scalars().all()), None)
-    if own is not None and own.is_active:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Mã thị trường '{payload.code}' đang được dùng.",
-        )
-    if own is not None:
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                f"Bạn đã có thị trường '{payload.code}' đang tạm tắt. "
-                "Hãy bấm Kích hoạt để dùng lại."
-            ),
-        )
+    await _ensure_code_free(db, payload.code)
 
     now = datetime.now(timezone.utc)
     market = Market(
@@ -615,8 +588,6 @@ async def create_market(
         target_language=payload.target_language.strip(),
         chars_per_second=float(payload.chars_per_second),
         lang_notes=payload.lang_notes.strip(),
-        tts_voice_male=payload.tts_voice_male.strip(),
-        tts_voice_female=payload.tts_voice_female.strip(),
         tts_speaking_rate=float(payload.tts_speaking_rate),
         is_active=bool(payload.is_active),
         created_at=now,
@@ -631,13 +602,13 @@ async def create_market(
             status_code=409,
             detail=f"Mã thị trường '{payload.code}' đã tồn tại.",
         ) from err
-    if not await _code_used_elsewhere(db, market.code, market.id):
-        # Leftovers of a deleted market must not hide the numbers just entered.
-        machine_settings.clear_market_settings(market.code)
-    elif market.is_active:
-        # Paused copies share these settings, so the numbers just entered replace them.
-        entered = ("chars_per_second", "tts_speaking_rate", "tts_voice_male", "tts_voice_female")
-        _save_on_this_machine(market, **{name: getattr(market, name) for name in entered})
+    # Leftovers of a deleted market must not hide the values just entered.
+    machine_settings.clear_market_settings(market.code)
+    _save_on_this_machine(
+        market,
+        tts_voice_male=payload.tts_voice_male.strip() or None,
+        tts_voice_female=payload.tts_voice_female.strip() or None,
+    )
     return serialize_market(market)
 
 
@@ -650,8 +621,7 @@ async def update_market(
 
     old_code = market.code
     new_code = payload.code if payload.code is not None else old_code
-    will_be_active = market.is_active if payload.is_active is None else bool(payload.is_active)
-    if will_be_active and (new_code != old_code or not market.is_active):
+    if new_code != old_code:
         await _ensure_code_free(db, new_code, exclude_id=market.id)
 
     shared = {
@@ -661,8 +631,7 @@ async def update_market(
         "lang_notes": payload.lang_notes.strip() if payload.lang_notes is not None else None,
         "is_active": bool(payload.is_active) if payload.is_active is not None else None,
     }
-    # The form sends every field. Only a real change may touch `updated_at`, because the
-    # latest edit decides which copy of a duplicated code the team uses.
+    # The form sends every field; only a real change may touch `updated_at`.
     shared_changed = {k: v for k, v in shared.items() if v is not None and v != getattr(market, k)}
     if shared_changed:
         for name, value in shared_changed.items():
@@ -676,7 +645,7 @@ async def update_market(
                 status_code=409,
                 detail="Mã thị trường bị trùng lặp.",
             ) from err
-    if new_code != old_code and not await _code_used_elsewhere(db, new_code, market.id):
+    if new_code != old_code:
         machine_settings.copy_market_settings(old_code, new_code)
 
     climax_config = None
@@ -720,8 +689,7 @@ async def delete_market(
     await db.delete(market)
     await db.commit()
     try:
-        if not await _code_used_elsewhere(db, code, market_id):
-            machine_settings.clear_market_settings(code)
+        machine_settings.clear_market_settings(code)
         for gender in ("male", "female"):
             _delete_unused_voice_file(market_id, gender)
     except Exception as err:

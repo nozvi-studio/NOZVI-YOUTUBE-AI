@@ -18,7 +18,7 @@ from backend.app.modules.translation.translation_prompt import (
     render_market_translation_prompt,
 )
 from backend.app.modules.tts import tts_engines
-from backend.app.shared import machine_settings, token_crypto
+from backend.app.shared import machine_settings
 
 
 def _make_profile(email: str = "member@nozvi.test", role: str = "member") -> Profile:
@@ -436,27 +436,34 @@ def test_only_admin_deletes_market(market_api):
     assert market_api(admin).delete(f"/api/v1/markets/{market_id}").status_code == 200
 
 
-def test_one_active_market_per_code(market_api):
-    a, b, c = (_make_profile(f"{n}@nozvi.test") for n in "abc")
-    first = market_api(a).post("/api/v1/markets", json=_korean()).json()["id"]
-    second = market_api(b).post("/api/v1/markets", json=_korean(isActive=False)).json()["id"]
-
-    assert market_api(c).post("/api/v1/markets", json=_korean()).status_code == 409
-    url = f"/api/v1/markets/{second}"
-    assert market_api(b).patch(url, json={"isActive": True}).status_code == 409
-    # Editing a paused copy without switching it on stays allowed.
-    assert market_api(b).patch(url, json={"name": "Bản cũ"}).status_code == 200
-
-    market_api(a).patch(f"/api/v1/markets/{first}", json={"isActive": False})
-    assert market_api(b).patch(url, json={"isActive": True}).status_code == 200
-
-
-def test_recreating_own_paused_code_asks_to_reactivate(market_api):
+@pytest.mark.parametrize("creator", ["a", "b"])
+def test_a_code_can_only_be_created_once(market_api, creator):
     owner = _make_profile("a@nozvi.test")
-    market_api(owner).post("/api/v1/markets", json=_korean(isActive=False))
-    res = market_api(owner).post("/api/v1/markets", json=_korean())
-    assert res.status_code == 409
-    assert "Kích hoạt" in res.json()["detail"]
+    caller = owner if creator == "a" else _make_profile("b@nozvi.test")
+    url = f"/api/v1/markets/{market_api(owner).post('/api/v1/markets', json=_korean()).json()['id']}"
+
+    used = market_api(caller).post("/api/v1/markets", json=_korean(isActive=False))
+    assert (used.status_code, "đang được dùng" in used.json()["detail"]) == (409, True)
+
+    market_api(owner).patch(url, json={"isActive": False})
+    paused = market_api(caller).post("/api/v1/markets", json=_korean())
+    assert (paused.status_code, "Kích hoạt" in paused.json()["detail"]) == (409, True)
+    assert market_api(caller).patch(url, json={"isActive": True}).status_code == 200
+
+
+def test_a_market_cannot_take_the_code_of_a_paused_one(market_api):
+    client = market_api(_make_profile())
+    client.post("/api/v1/markets", json=_korean(isActive=False))
+    other = client.post("/api/v1/markets", json=_korean(code="PH")).json()["id"]
+    assert client.patch(f"/api/v1/markets/{other}", json={"code": "KR"}).status_code == 409
+
+
+def test_voices_entered_at_creation_stay_on_this_machine(market_api, monkeypatch, tmp_path):
+    client = market_api(_make_profile())
+    created = client.post("/api/v1/markets", json=_korean(ttsVoiceMale=" Puck ")).json()
+    assert created["ttsVoiceMale"] == "Puck"
+    monkeypatch.setattr(settings, "MEDIA_DATA_DIR", str(tmp_path / "other-machine"))
+    assert client.get("/api/v1/markets").json()[0]["ttsVoiceMale"] == ""
 
 
 def test_library_voice_is_stored_as_a_library_path_on_this_machine(market_api):
@@ -469,7 +476,6 @@ def test_library_voice_is_stored_as_a_library_path_on_this_machine(market_api):
     assert res.status_code == 200, res.text
     assert res.json()["ttsRefAudioMale"] == "catalog/omnivoice/ko/vxM1_d4.wav"
     assert res.json()["ttsRefTextMale"]
-    assert not market_api.db.markets[0].tts_ref_audio_male
 
 
 _READING = {"ttsSpeakingRate": 1.3, "charsPerSecond": 11.0, "ttsVoiceMale": "Puck"}
@@ -483,7 +489,7 @@ def test_reading_settings_do_not_change_the_shared_market(market_api, monkeypatc
     client = market_api(_make_profile())
     created = client.post("/api/v1/markets", json=_korean()).json()
     row = market_api.db.markets[0]
-    before = (row.updated_at, row.tts_speaking_rate, row.chars_per_second, row.tts_voice_male, row.tts_climax_config)
+    before = (row.updated_at, row.tts_speaking_rate, row.chars_per_second)
 
     # The form always sends every field, shared ones included.
     res = client.patch(
@@ -492,7 +498,7 @@ def test_reading_settings_do_not_change_the_shared_market(market_api, monkeypatc
     )
     assert res.status_code == 200, res.text
     assert _reading(res.json()) == _READING
-    after = (row.updated_at, row.tts_speaking_rate, row.chars_per_second, row.tts_voice_male, row.tts_climax_config)
+    after = (row.updated_at, row.tts_speaking_rate, row.chars_per_second)
     assert after == before
 
     listed = client.get("/api/v1/markets").json()[0]
@@ -514,7 +520,7 @@ def test_shared_fields_still_reach_every_machine(market_api, monkeypatch, tmp_pa
 def test_cleared_voice_stays_cleared(market_api):
     client = market_api(_make_profile())
     market_id = client.post("/api/v1/markets", json=_korean()).json()["id"]
-    market_api.db.markets[0].tts_ref_audio_male = "catalog/omnivoice/ko/vxM1_d4.wav"
+    machine_settings.save_market_settings("KR", {"tts_ref_audio_male": "catalog/omnivoice/ko/vxM1_d4.wav"})
     url = f"/api/v1/markets/{market_id}/voice-sample/male"
     assert client.get(url).status_code == 200
     assert client.delete(url).json()["ttsRefAudioMale"] == ""
@@ -537,28 +543,17 @@ def _uploaded(market_id: str) -> str:
     return path.relative_to(Path(settings.MEDIA_DATA_DIR).resolve()).as_posix()
 
 
-def _two_copies(market_api):
-    """The market in use and a teammate's paused copy of the same code."""
-    client = market_api(_make_profile("b@nozvi.test"))
-    paused = client.post("/api/v1/markets", json=_korean(isActive=False)).json()["id"]
-    client = market_api(_make_profile("a@nozvi.test", role="admin"))
-    used = client.post("/api/v1/markets", json=_korean()).json()["id"]
-    rows = {str(m.id): m for m in market_api.db.markets}
-    return client, rows[used], rows[paused]
+def test_deleting_a_market_keeps_a_voice_file_another_one_uses(market_api):
+    client = market_api(_make_profile(role="admin"))
+    market_id = client.post("/api/v1/markets", json=_korean()).json()["id"]
+    path = _uploaded(market_id)
+    for code in ("KR", "PH"):
+        machine_settings.save_market_settings(code, {"tts_ref_audio_male": path})
+    client.delete(f"/api/v1/markets/{market_id}")
+    assert (Path(settings.MEDIA_DATA_DIR) / path).exists()
 
 
-def _listed(client, row) -> dict:
-    return next(m for m in client.get("/api/v1/markets").json() if m["id"] == str(row.id))
-
-
-def test_deleting_a_copy_keeps_the_voice_file_still_in_use(market_api):
-    client, used, paused = _two_copies(market_api)
-    machine_settings.save_market_settings("KR", {"tts_ref_audio_male": _uploaded(str(paused.id))})
-    assert client.delete(f"/api/v1/markets/{paused.id}").status_code == 200
-    assert client.get(f"/api/v1/markets/{used.id}/voice-sample/male").status_code == 200
-
-
-def test_deleting_the_last_market_of_a_code_removes_its_voice_file(market_api):
+def test_deleting_a_market_removes_its_voice_file(market_api):
     client = market_api(_make_profile(role="admin"))
     market_id = client.post("/api/v1/markets", json=_korean()).json()["id"]
     path = _uploaded(market_id)
@@ -566,36 +561,6 @@ def test_deleting_the_last_market_of_a_code_removes_its_voice_file(market_api):
     client.delete(f"/api/v1/markets/{market_id}")
     assert not (Path(settings.MEDIA_DATA_DIR) / path).exists()
     assert machine_settings.load_market_settings("KR") == {}
-
-
-def test_library_voice_applies_to_every_copy_even_if_one_already_has_it(market_api):
-    client, used, paused = _two_copies(market_api)
-    preset = {"lang": "ko", "voiceId": "vxM1_d4"}
-    chosen = client.post(f"/api/v1/markets/{used.id}/voice-sample/male/preset", json=preset).json()
-    machine_settings.clear_market_settings("KR")
-    used.tts_ref_audio_male, used.tts_ref_text_male = chosen["ttsRefAudioMale"], chosen["ttsRefTextMale"]
-    used.chars_per_second = chosen["charsPerSecond"]
-    client.post(f"/api/v1/markets/{used.id}/voice-sample/male/preset", json=preset)
-    other = _listed(client, paused)
-    for name in ("ttsRefAudioMale", "ttsRefTextMale", "charsPerSecond"):
-        assert other[name] == chosen[name]
-
-
-def test_edited_transcript_stays_with_its_own_audio(market_api):
-    client, used, paused = _two_copies(market_api)
-    used.tts_ref_audio_male, used.tts_ref_text_male = "a.wav", "text a"
-    paused.tts_ref_audio_male, paused.tts_ref_text_male = "b.wav", "text b"
-    client.patch(f"/api/v1/markets/{used.id}", json={"ttsRefTextMale": "edited a"})
-    other = _listed(client, paused)
-    assert (other["ttsRefAudioMale"], other["ttsRefTextMale"]) == ("a.wav", "edited a")
-
-
-def test_new_market_uses_the_numbers_just_entered_despite_a_paused_copy(market_api):
-    client = market_api(_make_profile("b@nozvi.test"))
-    client.post("/api/v1/markets", json=_korean(isActive=False))
-    machine_settings.save_market_settings("KR", {"tts_speaking_rate": 1.3, "chars_per_second": 8.5})
-    created = market_api(_make_profile("a@nozvi.test")).post("/api/v1/markets", json=_korean(**_READING)).json()
-    assert _reading(created) == _READING
 
 
 def test_recreated_code_starts_from_the_numbers_just_entered(market_api):
@@ -611,26 +576,8 @@ _KEY_SETTINGS = ("OMNIVOICE_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY")
 _KEY_FLAGS = ("hasOmnivoiceApiKey", "hasGeminiApiKey", "hasOpenaiApiKey")
 
 
-def _config_with_cloud_keys() -> MarketGlobalConfig:
-    return MarketGlobalConfig(
-        id=1,
-        tts_provider="gemini_tts",
-        translation_prompt_template=DEFAULT_TRANSLATION_PROMPT_TEMPLATE,
-        omnivoice_api_key="old-cloud-key",
-        gemini_api_key_encrypted=token_crypto.encrypt_secret(
-            "old-cloud-key", "market_global_config:gemini_api_key", settings.TOKEN_ENCRYPTION_KEY
-        ),
-        openai_api_key_encrypted=token_crypto.encrypt_secret(
-            "old-cloud-key", "market_global_config:openai_api_key", settings.TOKEN_ENCRYPTION_KEY
-        ),
-    )
-
-
-def test_keys_stored_in_the_cloud_are_ignored(market_api, monkeypatch):
-    monkeypatch.setattr(settings, "TOKEN_ENCRYPTION_KEY", "a1" * 32)
-    market_api.db.add(_config_with_cloud_keys())
+def test_keys_come_from_this_machine(market_api, monkeypatch):
     client = market_api(_make_profile())
-
     for name in _KEY_SETTINGS:
         monkeypatch.setattr(settings, name, "")
     body = client.get("/api/v1/markets/config").json()
@@ -649,9 +596,7 @@ def test_saving_shared_config_never_stores_keys(market_api):
         json={"omnivoiceApiKey": "x", "geminiApiKey": "y", "openaiApiKey": "z", "ttsProvider": "omnivoice"},
     )
     assert res.status_code == 200
-    row = market_api.db.configs[0]
-    stored = (row.omnivoice_api_key, row.gemini_api_key_encrypted, row.openai_api_key_encrypted)
-    assert not any(stored)
+    assert not [column.key for column in MarketGlobalConfig.__table__.columns if "key" in column.key]
 
 
 def test_connection_checks_use_this_machines_keys(market_api, monkeypatch):
@@ -665,12 +610,10 @@ def test_connection_checks_use_this_machines_keys(market_api, monkeypatch):
         seen.append(api_key)
         return {"ok": True}
 
-    monkeypatch.setattr(settings, "TOKEN_ENCRYPTION_KEY", "a1" * 32)
     monkeypatch.setattr(settings, "OMNIVOICE_API_KEY", "machine-omnivoice")
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "machine-gemini")
     monkeypatch.setattr(tts_engines, "check_omnivoice_health", _omnivoice)
     monkeypatch.setattr(tts_engines, "check_gemini_tts_health", _gemini)
-    market_api.db.add(_config_with_cloud_keys())
     client = market_api(_make_profile())
 
     typed = {"omnivoiceApiKey": "typed", "geminiApiKey": "typed"}

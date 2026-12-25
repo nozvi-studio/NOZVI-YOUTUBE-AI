@@ -4,8 +4,8 @@ Keeps all high-churn local video lists, Step 1-4 queues, worker leases, and narr
 drafts strictly on the active machine inside `MEDIA_DATA_DIR`, leaving Supabase Cloud
 dedicated to Auth/Accounts, Markets/Config, API Usage, System Logs, and `job_runs`.
 
-When `LOCAL_STATE_MODE=postgres` (e.g. legacy single-DB VPS/Docker), transparently
-delegates to the primary PostgreSQL `AsyncSessionLocal`.
+`LOCAL_STATE_MODE=postgres` can no longer be configured: the team database has no pipeline
+tables. The branches for it remain until the tests that simulate it are moved.
 """
 
 from __future__ import annotations

@@ -1,4 +1,5 @@
 import asyncio
+import signal
 from contextlib import asynccontextmanager
 import logging
 from pathlib import Path
@@ -11,6 +12,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from backend.app.core.config import ROOT_DIR, Settings, settings
 from backend.app.core import local_db
+from backend.app.core.database import ensure_schema_revision, watch_schema_revision
 from backend.app.api.v1.router import api_router
 from backend.app.modules.storage import disk_cleaner
 from backend.app.modules.translation import srt_translator
@@ -140,7 +142,13 @@ def create_app(
     async def lifespan(_app: FastAPI):
         if is_prod and not sse_hub._is_test_runtime():
             active_settings.validate_phase3_runtime_settings()
+        revision_task: asyncio.Task | None = None
         if not sse_hub._is_test_runtime():
+            if not await ensure_schema_revision():
+                # Started offline: shut down later if this turns out to be the old database.
+                revision_task = asyncio.create_task(
+                    watch_schema_revision(lambda: signal.raise_signal(signal.SIGINT))
+                )
             await local_db.ensure_local_db_ready()
         await notification_hub.start()
         if not sse_hub._is_test_runtime():
@@ -156,6 +164,8 @@ def create_app(
             yield
         finally:
             cleaner_stop.set()
+            if revision_task is not None:
+                revision_task.cancel()
             if cleaner_task is not None:
                 cleaner_task.cancel()
                 try:

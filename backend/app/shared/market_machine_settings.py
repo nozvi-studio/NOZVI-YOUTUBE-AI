@@ -1,6 +1,7 @@
 """How a market is read aloud is set per machine; everything else is shared by the team.
 
-The shared `Market` row only provides the starting values. Code that translates or speaks
+The shared `Market` row only provides the starting speed and characters per second; voices
+and climax settings exist on the machine alone. Code that translates or speaks
 must read the market through `with_machine_settings`.
 """
 
@@ -46,6 +47,9 @@ def with_machine_settings(market: Any) -> SimpleNamespace:
         for column in Market.__table__.columns
         if hasattr(market, column.key)
     }
+    # `market` may already be such a copy, so keep the voices it carries.
+    values.update({name: getattr(market, name, "") for name in _TEXT_FIELDS})
+    values["tts_climax_config"] = getattr(market, "tts_climax_config", None)
     saved = machine_settings.load_market_settings(str(values.get("code") or ""))
     values.update({name: value for name, value in saved.items() if _is_valid(name, value)})
     return SimpleNamespace(**values)
