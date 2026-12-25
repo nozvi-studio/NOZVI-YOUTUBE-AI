@@ -19,7 +19,7 @@ Mẫu:
 ---
 
 ## feat/delete-video-files
-- **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2026-12-25
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25
 - **Mục tiêu:** xóa từng file của video thay vì xóa hết, và dọn cache bằng một nút.
 - **Đã xong:**
   - Nút "Xóa" ở 4 bước mở danh sách file trong thư mục video, kèm dung lượng. Chọn file nào xóa file đó. Không chọn hoặc chọn hết thì xóa cả video như trước.
@@ -31,7 +31,7 @@ Mẫu:
   - Video đã đổi tên trong app: bản dịch, giọng đọc, render cũ hiện là "File khác", xóa chúng không đưa bước về "chưa làm".
   - Dọn cache chưa báo khi có mục không xóa được.
 - **Phạm vi:** `modules/pipeline`, `modules/storage`, `shared/video_activity.py`, 4 bảng ở TransVoice, trang Cài đặt. Thêm 3 API, không có migration.
-- **Kiểm tra:** 417 test backend (`pipeline`, `contracts`, `system`, `narration`, `render`, `integration`, `worker`), 16 test frontend, `lint-imports` và build đạt. Đã thử trên trình duyệt với video giả ở thư mục tạm, có cả file đang bị mở. Một lượt review độc lập tìm ra 1 lỗi nghiêm trọng (xóa nhầm file của video khác cùng tên) và 7 lỗi quan trọng, đều đã sửa kèm test. Chưa chạy toàn bộ test và E2E.
+- **Kiểm tra:** 417 test backend (`pipeline`, `contracts`, `system`, `narration`, `render`, `integration`, `worker`), 16 test frontend, `lint-imports` và build đạt. Đã thử trên trình duyệt với video giả ở thư mục tạm, có cả file đang bị mở. Một lượt review độc lập tìm ra 1 lỗi nghiêm trọng (xóa nhầm file của video khác cùng tên) và 7 lỗi quan trọng, đều đã sửa kèm test. Lúc merge chạy toàn bộ và đạt: 711 test backend, 87 test frontend, 9 E2E, `lint-imports`, build.
 
 ## fix/single-char-subtitles
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25

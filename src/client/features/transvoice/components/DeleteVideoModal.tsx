@@ -180,7 +180,7 @@ function DeleteVideoDialog({ task, onClose }: { task: DubTask; onClose: () => vo
           )
         ) : files.length === 0 ? (
           <p className="text-xs text-secondary">
-            Không còn file nào trong thư mục của video này.
+            Không còn file nào trong folder của video này.
           </p>
         ) : (
           <ul className="min-h-0 overflow-y-auto rounded-xl border border-subtle divide-y divide-subtle">
