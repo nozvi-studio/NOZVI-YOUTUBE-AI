@@ -18,6 +18,14 @@ Mẫu:
 
 ---
 
+## docs/prd-refresh
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25
+- **Mục tiêu:** đưa PRD khớp với sản phẩm hiện tại.
+- **Đã xong:** sửa mục tiêu và F-25 (giọng, tốc độ đọc riêng từng máy), thêm US-36 (chọn file để xóa), ghi ngoại lệ "Dọn cache" ở US-31, thêm 4 giới hạn về đọc phụ đề và dịch vào mục 8.
+- **Còn lại:** tìm nguyên nhân bản dịch lệch dòng.
+- **Phạm vi:** 2 file tài liệu, không đổi code.
+- **Kiểm tra:** không cần chạy test.
+
 ## fix/latin-letter-noise
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25
 - **Mục tiêu:** không đưa hoa văn, cúc áo bị đọc nhầm thành "O", "H" vào phụ đề.

@@ -1,6 +1,6 @@
 # PRD: NOZVI Studio
 
-Cập nhật: **2026-12-24**, theo code trên nhánh `dev`.
+Cập nhật: **2026-12-25**, theo code trên nhánh `dev`.
 
 Tài liệu này trả lời: sản phẩm làm gì, cho ai, và thế nào là đạt. Tình trạng kỹ thuật và giới hạn chi tiết nằm ở [STATUS.md](STATUS.md), cách xử lý từng bước ở [nozvi-pipeline.md](nozvi-pipeline.md), lý do các lựa chọn ở [decisions.md](decisions.md).
 
@@ -43,7 +43,7 @@ Ví dụ: một tập phim Trung có phụ đề cứng được nhập một l�
 - Người dùng kiểm tra và sửa được kết quả trước khi tốn thời gian cho bước sau.
 - Lỗi ở một câu hoặc một dịch vụ không làm mất cả video.
 - Người không biết kỹ thuật tự cài và chạy được.
-- Cùng tài khoản, làm ở máy nào cũng dùng cùng cấu hình và cho ra kết quả như nhau.
+- Làm ở máy nào cũng có cùng thị trường, bảng thuật ngữ, nhà cung cấp và prompt dịch. Giọng và tốc độ đọc do từng máy tự chỉnh, nên kết quả giữa các máy có thể khác nhau.
 
 **Ngoài phạm vi hiện tại**
 
@@ -137,11 +137,12 @@ Tiêu chí nghiệm thu mô tả hành vi app phải giữ. Mã trong cột "Ch�
 | US-28 | Là người làm video, tôi muốn biết chi phí dịch vụ mỗi ngày. | Xem được chi phí và số lượt gọi trong 7, 14 hoặc 30 ngày. | P1 | F-18 |
 | US-29 | Là người làm video, tôi muốn biết việc nào đang chạy, xong hay lỗi. | Tiến độ tự cập nhật. Nhật ký lọc được theo bước và trạng thái, có chi tiết lỗi. Hủy và thử lại được. | P0 | F-19 |
 | US-30 | Là người làm video, tôi muốn vẫn dùng được máy trong lúc app xử lý. | Có ba chế độ Tối đa, Cân bằng, Nhẹ; lựa chọn chỉ áp dụng cho máy đó. | P1 | F-20 |
-| US-31 | Là quản trị viên, tôi muốn dọn ổ đĩa mà không lo xóa nhầm. | Xem trước dung lượng thu hồi. Mục đã dọn vào thùng rác và khôi phục được trong thời gian lưu giữ. | P1 | F-21 |
+| US-31 | Là quản trị viên, tôi muốn dọn ổ đĩa mà không lo xóa nhầm. | Xem trước dung lượng thu hồi. Mục đã dọn vào thùng rác và khôi phục được trong thời gian lưu giữ. Riêng nút "Dọn cache" xóa hẳn file tạm và bộ nhớ đệm, không khôi phục được, và không chạy khi có video đang xử lý. | P1 | F-21 |
 | US-32 | Là quản trị viên, tôi muốn chỉ người có tài khoản mới vào được app. | Không có đăng ký công khai. Chức năng dọn ổ đĩa chỉ mở cho quản trị viên. | P0 | F-22 |
 | US-33 | Là người làm video không biết kỹ thuật, tôi muốn tự cài app trên máy mới. | Chép file cấu hình rồi bấm đúp một file là cài xong. Chạy lại chỉ bổ sung phần còn thiếu. | P1 | F-23 |
 | US-34 | Là người làm video, tôi muốn đổi sang máy khác mà không phải tạo lại thị trường. | Đăng nhập máy khác thấy đủ thị trường và thuật ngữ. Giọng và tốc độ bắt đầu từ mức ban đầu, chỉnh lại được trên máy đó. | P1 | F-25 |
 | US-35 | Là quản trị viên, tôi muốn xem việc của mọi máy ở một nơi. | Lịch sử công việc gộp từ các máy, tìm được theo tên máy, tên video hoặc người chạy. | P1 | F-19 |
+| US-36 | Là người làm video, tôi muốn chọn từng file của video để xóa, để làm lại một bước hoặc lấy lại chỗ trống mà không mất cả video. | Thấy danh sách file kèm dung lượng. Chọn file nào xóa file đó, bước tương ứng về "chưa làm". Không chọn hoặc chọn hết thì xóa cả video. Không xóa được khi video đang xử lý. | P1 | F-02 |
 
 ## 5. Chức năng
 
@@ -180,7 +181,7 @@ Tình trạng: **Có** là đang dùng được. **Cần kiểm chứng** là đ
 | F-22 | Tài khoản | Đăng nhập bằng email và mật khẩu, hai quyền. Kết nối và ngắt Google Drive. | Có |
 | F-23 | Cài đặt và khởi động | `setup-nozvi.bat` và `start-nozvi.bat`. | Cần kiểm chứng (chưa thử bản mới nhất trên máy mới hoàn toàn) |
 | F-24 | Giao diện tối và sáng | Mặc định tối, lưu theo máy. | Có |
-| F-25 | Dùng nhiều máy | Cấu hình đi theo tài khoản, mỗi máy chỉ nhận việc của mình. | Có, khi dùng giọng từ thư viện chung |
+| F-25 | Dùng nhiều máy | Thị trường, thuật ngữ, nhà cung cấp và prompt dịch dùng chung. Giọng, tốc độ đọc và khóa dịch vụ riêng từng máy. Mỗi máy chỉ nhận việc của mình. | Có, khi dùng giọng từ thư viện chung |
 
 ## 6. Yêu cầu phi chức năng
 
@@ -222,6 +223,10 @@ Danh sách đầy đủ ở [STATUS.md](STATUS.md).
 - **Cùng một video, hai máy có thể ra kết quả khác nhau** cả về giọng và độ dài bản dịch, vì giọng, tốc độ và số ký tự/giây là riêng từng máy.
 - **Khóa dịch vụ nằm trên từng máy.** Máy thiếu khóa của nhà cung cấp đang chọn thì không chạy được bước đó. Khi có người nghỉ hoặc mất máy, cần đổi khóa và tắt tài khoản.
 - **Nghiên cứu kênh xếp hạng thiếu.** App chỉ giữ 10 video có view/giờ cao nhất rồi mới sắp lại, nên chọn Top 20 hoặc 50 vẫn chỉ có 10, và xếp theo tổng view, tương tác hay mới nhất có thể bỏ sót video.
+- **Phụ đề gốc đổi vị trí giữa video có thể bị cắt chữ.** Vùng đọc áp dụng cho cả video, nên vùng khoanh sát chữ ở một cảnh có thể cắt mất chữ ở cảnh khác. Cần đọc thử ở nhiều cảnh trước khi chạy.
+- **Đồ vật có thể bị đọc thành một chữ Hán**, ví dụ cúc áo thành "福". App đã tự bỏ chữ cái Latin đơn lẻ, chữ Hán đơn thì phải xóa tay.
+- **Điểm phụ đề là điểm trung bình cả video**, nên video điểm cao vẫn có thể có một đoạn sai. Cần xem các câu bị đánh dấu.
+- **Bản dịch có thể lệch dòng** ở một đoạn ngắn (đã gặp khoảng 15 dòng ở một video tiếng Hàn). Chưa rõ nguyên nhân, app chưa tự phát hiện.
 - **Tách 3 lớp chậm** và chiếm card đồ họa suốt quá trình, giọng đọc của video khác phải chờ.
 - **Kiểm tra ngôn ngữ dựa vào chữ viết**, nên không phân biệt được hai ngôn ngữ cùng dùng chữ Latin, ví dụ Anh và Indonesia.
 - **Đoán giới tính có thể sai** khi có nhạc nền, cần nghe và duyệt lại.
