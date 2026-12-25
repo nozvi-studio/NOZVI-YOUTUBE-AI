@@ -343,6 +343,12 @@ def test_patch_and_delete_task_crud_endpoints(tmp_path, monkeypatch):
         async def commit(self):
             return None
 
+        async def refresh(self, _obj):
+            return None
+
+        async def get(self, model, key):
+            return next((b for b in self.batches if model is DubBatch and b.id == key), None)
+
         async def execute(self, stmt, _params=None):
             sql = str(stmt).lower()
             if "from public.dub_batches" in sql:
@@ -356,6 +362,9 @@ def test_patch_and_delete_task_crud_endpoints(tmp_path, monkeypatch):
                 items = []
 
             class _Res:
+                def all(self):
+                    return items
+
                 def scalar_one_or_none(self):
                     return items[0] if items else None
 

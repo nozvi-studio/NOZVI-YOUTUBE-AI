@@ -13,6 +13,7 @@ which video folders exist on this machine:
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import logging
@@ -34,19 +35,21 @@ from backend.app.models.narration import Narration
 from backend.app.models.render_job import RenderJob
 from backend.app.models.transvoice import DubBatch, DubTask
 from backend.app.shared import market_lookup, media_processor
+from backend.app.shared.video_activity import (
+    ACTIVE_NARRATION_STATES,
+    ACTIVE_RENDER_STATES,
+    ACTIVE_TASK_STATUSES,
+    ACTIVE_TRANSLATION_STATES,
+)
 from backend.app.modules.speakers import speaker_review
 
 logger = logging.getLogger(__name__)
 
 _MARKET_CODE_RE = re.compile(r"^[A-Z0-9_-]{1,32}$")
-_ACTIVE_TASK_STATUSES: frozenset[str] = frozenset(
-    {"uploading", "queued", "downloading", "extracting", "transcribing", "uploading_output"}
-)
-_ACTIVE_NARRATION_STATES: frozenset[str] = frozenset({"preparing", "queued", "running"})
-_ACTIVE_TRANSLATION_STATES: frozenset[str] = frozenset({"queued", "translating"})
-_ACTIVE_RENDER_STATES: frozenset[str] = frozenset({"queued", "separating", "mixing"})
 
 SCAN_TTL_SECONDS = 3.0
+# Held while files and their rows change together, so a scan never writes back a file being deleted.
+files_lock = asyncio.Lock()
 _last_reconcile_cache: dict[tuple[UUID, str], tuple[float, dict[str, "LocalVideoFolder"]]] = {}
 
 
@@ -66,6 +69,9 @@ class LocalVideoFolder:
     narration_mp3s: dict[str, Path] = field(default_factory=dict)
     rendered_mp4s: dict[str, Path] = field(default_factory=dict)
     mtime: float = 0.0
+    # Nothing but files such as separated audio is left. A known video keeps its row and
+    # edited lines; an unknown folder is not adopted.
+    leftovers_only: bool = False
 
 
 def _normalize_folder_key(name: str) -> str:
@@ -87,6 +93,17 @@ def _extract_market_suffix(filename: str, base_stem: str, expected_ext: str) -> 
     if not middle or not _MARKET_CODE_RE.match(middle):
         return None
     return middle
+
+
+def _market_file_stem(path: Path, folder_stems: set[str], known_codes: set[str]) -> str | None:
+    """`<stem>` of a finished `<stem>.<CODE>.<ext>` file, or None for any other file."""
+    stem, dot, code = path.stem.rpartition(".")
+    if not dot or not stem:
+        return None
+    if known_codes:
+        return stem if code.upper() in known_codes else None
+    # Without the market list, trust only names built from the folder's own name.
+    return stem if stem.lower() in folder_stems and _MARKET_CODE_RE.match(code.upper()) else None
 
 
 def _is_temp_or_hidden(name: str) -> bool:
@@ -172,21 +189,26 @@ def scan_local_data_folders(
                 source_stat = st
                 break
 
-        if source_video is None and video_candidates:
-            # Prefer a video file whose stem does not look like <stem>.<MARKET_CODE>
-            for fname, fpath, st in video_candidates:
-                parts = fpath.stem.rsplit(".", 1)
-                if len(parts) == 2 and parts[1].upper() in normalized_codes:
-                    continue
-                source_video = fpath
-                source_stat = st
-                break
-            if source_video is None:
-                # Shortest stem as last resort (source.mp4 < source.VN.mp4)
-                video_candidates.sort(key=lambda item: len(item[1].stem))
-                _, source_video, source_stat = video_candidates[0]
+        market_stems = {
+            fpath: stem
+            for _fname, fpath, _st in (*video_candidates, *srt_files, *mp3_files)
+            if (stem := _market_file_stem(fpath, target_stems, normalized_codes)) is not None
+        }
+        if source_video is None:
+            # A finished <stem>.<CODE>.mp4 is never the source, even when it is the only video left.
+            others = [
+                item
+                for item in video_candidates
+                if item[1] not in market_stems and ".inpaint." not in item[0].lower()
+            ]
+            if others:
+                others.sort(key=lambda item: len(item[1].stem))
+                _, source_video, source_stat = others[0]
 
-        base_stem = source_video.stem if source_video is not None else sanitized_folder
+        if source_video is not None:
+            base_stem = source_video.stem
+        else:
+            base_stem = next(iter(market_stems.values()), sanitized_folder)
 
         # 2. Detect original SRT (<base_stem>.srt) and translated SRTs (<base_stem>.<CODE>.srt)
         original_srt: Path | None = None
@@ -201,19 +223,18 @@ def scan_local_data_folders(
 
         # If no source video and no exact <sanitized_folder>.srt, pick shortest non-market SRT as original
         if source_video is None and original_srt is None and srt_files:
-            srt_files.sort(key=lambda item: len(item[1].stem))
-            original_srt = srt_files[0][1]
-            base_stem = original_srt.stem
-            translated_srts = {}
-            for fname, fpath, _st in srt_files:
-                if fpath == original_srt:
-                    continue
-                code = _extract_market_suffix(fname, base_stem, ".srt")
-                if code:
-                    translated_srts[code] = fpath
-
-        if source_video is None and original_srt is None:
-            continue
+            others = [item for item in srt_files if item[1] not in market_stems]
+            if others:
+                others.sort(key=lambda item: len(item[1].stem))
+                original_srt = others[0][1]
+                base_stem = original_srt.stem
+                translated_srts = {}
+                for fname, fpath, _st in srt_files:
+                    if fpath == original_srt:
+                        continue
+                    code = _extract_market_suffix(fname, base_stem, ".srt")
+                    if code:
+                        translated_srts[code] = fpath
 
         # 3. Detect Step 3 exported narration MP3s (<base_stem>.<CODE>.mp3)
         narration_mp3s: dict[str, Path] = {}
@@ -256,6 +277,7 @@ def scan_local_data_folders(
             narration_mp3s=narration_mp3s,
             rendered_mp4s=rendered_mp4s,
             mtime=mtime,
+            leftovers_only=source_video is None and original_srt is None and not market_stems,
         )
 
     return folders
@@ -287,7 +309,7 @@ def is_task_visible_on_local_machine(
             return True
 
     status = str(getattr(task, "status", "") or "")
-    if status in _ACTIVE_TASK_STATUSES:
+    if status in ACTIVE_TASK_STATUSES:
         task_volume = getattr(task, "volume", None)
         if not task_volume or not local_volume or task_volume == local_volume:
             return True
@@ -397,10 +419,10 @@ async def _adopt_canonical_markets(
     busy = {
         mid
         for mid, entry in translations.items()
-        if isinstance(entry, dict) and entry.get("status") in _ACTIVE_TRANSLATION_STATES
+        if isinstance(entry, dict) and entry.get("status") in ACTIVE_TRANSLATION_STATES
     }
-    busy |= {str(row.market_id) for row in narrations if row.state in _ACTIVE_NARRATION_STATES}
-    busy |= {str(row.market_id) for row in renders if row.state in _ACTIVE_RENDER_STATES}
+    busy |= {str(row.market_id) for row in narrations if row.state in ACTIVE_NARRATION_STATES}
+    busy |= {str(row.market_id) for row in renders if row.state in ACTIVE_RENDER_STATES}
 
     waiting: set[str] = set()
     changed = False
@@ -409,7 +431,7 @@ async def _adopt_canonical_markets(
         ids = {str(mid) for mid in market_ids}
         if keeper is None or not (ids - {str(keeper.id)}) & used:
             continue
-        if task.status in _ACTIVE_TASK_STATUSES or ids & busy:
+        if task.status in ACTIVE_TASK_STATUSES or ids & busy:
             waiting |= ids
             continue
 
@@ -508,12 +530,12 @@ async def reconcile_local_data_for_user(
         }
         replaced_ids = market_lookup.replaced_market_ids(markets)
         valid_market_ids: set[str] = {str(m.id) for m in market_by_code.values()}
-        local_folders = scan_local_data_folders(
-            resolved_dir,
-            known_market_codes=set(market_by_code.keys()),
-        )
 
-        async with local_factory() as db:
+        async with files_lock, local_factory() as db:
+            local_folders = scan_local_data_folders(
+                resolved_dir,
+                known_market_codes=set(market_by_code.keys()),
+            )
             if local_db.is_sqlite_session(db):
                 existing_tasks = list(
                     (await db.execute(select(DubTask))).scalars().all()
@@ -538,7 +560,7 @@ async def reconcile_local_data_for_user(
                 for t in list(existing_tasks):
                     keys = task_folder_keys(t)
                     matched = any(k in local_folders for k in keys)
-                    if not matched and str(t.status or "") not in _ACTIVE_TASK_STATUSES:
+                    if not matched and str(t.status or "") not in ACTIVE_TASK_STATUSES:
                         stale_batch_ids.add(t.batch_id)
                         await db.delete(t)
                         existing_tasks.remove(t)
@@ -602,6 +624,8 @@ async def reconcile_local_data_for_user(
                     pipeline_steps.append("render")
 
                 task = task_by_folder.get(folder_key)
+                if task is None and local.leftovers_only:
+                    continue
                 waiting_ids: set[str] = set()
                 if task is not None and replaced_ids and local_db.is_sqlite_session(db):
                     waiting_ids, rows_moved = await _adopt_canonical_markets(
@@ -655,7 +679,7 @@ async def reconcile_local_data_for_user(
                     changed = True
                 else:
                     # Non-destructive reconciliation for existing task
-                    if task.status not in _ACTIVE_TASK_STATUSES:
+                    if task.status not in ACTIVE_TASK_STATUSES:
                         if local.original_srt is not None and task.status != "completed":
                             task.status = "completed"
                             task.progress_pct = 100
@@ -765,7 +789,7 @@ async def reconcile_local_data_for_user(
                     for sn in stale_narrs:
                         if (
                             str(sn.market_id) not in kept_market_ids
-                            and sn.state not in _ACTIVE_NARRATION_STATES
+                            and sn.state not in ACTIVE_NARRATION_STATES
                             # A second edited draft of the same code is kept, never dropped.
                             and not (str(sn.market_id) in replaced_ids and _has_lines(sn))
                         ):
@@ -784,7 +808,7 @@ async def reconcile_local_data_for_user(
                     for sr in stale_rjobs:
                         if (
                             str(sr.market_id) not in kept_market_ids
-                            and sr.state not in _ACTIVE_RENDER_STATES
+                            and sr.state not in ACTIVE_RENDER_STATES
                         ):
                             await db.delete(sr)
                             changed = True
@@ -808,7 +832,7 @@ async def reconcile_local_data_for_user(
                             )
                         )
                         changed = True
-                    elif narr.state not in _ACTIVE_NARRATION_STATES and (
+                    elif narr.state not in ACTIVE_NARRATION_STATES and (
                         narr.state != "ready" or (local_volume and narr.volume != local_volume)
                     ):
                         narr.state = "ready"
@@ -844,7 +868,7 @@ async def reconcile_local_data_for_user(
                             )
                         )
                         changed = True
-                    elif rjob.state not in _ACTIVE_RENDER_STATES and (
+                    elif rjob.state not in ACTIVE_RENDER_STATES and (
                         rjob.state != "ready"
                         or rjob.output_path != str(mp4_path)
                         or (local_volume and rjob.volume != local_volume)
@@ -861,6 +885,11 @@ async def reconcile_local_data_for_user(
 
             if changed:
                 await db.commit()
+            local_folders = {
+                key: local
+                for key, local in local_folders.items()
+                if not local.leftovers_only or key in task_by_folder
+            }
     except Exception as exc:
         logger.debug("Local data reconciliation skipped: %s", exc)
         local_folders = initial_folders

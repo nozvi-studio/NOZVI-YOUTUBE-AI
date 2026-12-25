@@ -33,6 +33,32 @@ import {
   requestAuthorizedJson,
 } from "./httpClient.ts";
 
+export interface VideoFile {
+  name: string;
+  kind:
+    | "source"
+    | "srt"
+    | "translation"
+    | "narration"
+    | "render"
+    | "stem"
+    | "other";
+  marketCode: string | null;
+  sizeBytes: number;
+}
+
+export interface VideoFilesResponse {
+  files: VideoFile[];
+  totalBytes: number;
+}
+
+export interface DeleteVideoFilesResponse {
+  deleted: string[];
+  failed: string[];
+  freedBytes: number;
+  task: DubTask;
+}
+
 export class TransVoiceHttpError extends ApiHttpError {
   constructor(status: number, detail: string) {
     super(status, detail, "TransVoiceHttpError");
@@ -395,6 +421,31 @@ export class HttpTransVoiceApi implements ITransVoiceApi {
     );
   }
 
+  async listTaskFiles(
+    accessToken: string,
+    taskId: string
+  ): Promise<VideoFilesResponse> {
+    return this.requestJson<VideoFilesResponse>(
+      `/api/v1/transvoice/tasks/${encodeURIComponent(taskId)}/files`,
+      accessToken,
+      { method: "GET" },
+      "Không thể tải danh sách file của video."
+    );
+  }
+
+  async deleteTaskFiles(
+    accessToken: string,
+    taskId: string,
+    names: string[]
+  ): Promise<DeleteVideoFilesResponse> {
+    return this.requestJson<DeleteVideoFilesResponse>(
+      `/api/v1/transvoice/tasks/${encodeURIComponent(taskId)}/files/delete`,
+      accessToken,
+      { method: "POST", body: JSON.stringify({ names }) },
+      "Không thể xóa file đã chọn."
+    );
+  }
+
   async retryFailedBatch(
     accessToken: string,
     batchId: string
@@ -509,7 +560,12 @@ export class HttpTransVoiceApi implements ITransVoiceApi {
   }
 }
 
-export const transVoiceApi: ITransVoiceApi = new HttpTransVoiceApi();
+const httpTransVoiceApi = new HttpTransVoiceApi();
+export const transVoiceApi: ITransVoiceApi = httpTransVoiceApi;
+export const videoFilesApi: Pick<
+  HttpTransVoiceApi,
+  "listTaskFiles" | "deleteTaskFiles"
+> = httpTransVoiceApi;
 
 export async function fetchTransvoiceLogs(
   params: {

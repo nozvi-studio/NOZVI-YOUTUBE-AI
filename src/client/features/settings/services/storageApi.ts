@@ -84,6 +84,17 @@ export async function runStorageCleanup(
   );
 }
 
+export async function clearStorageCache(
+  accessToken: string
+): Promise<StorageCleanupResult> {
+  return requestStorageJson<StorageCleanupResult>(
+    "/api/v1/storage/cache/clear",
+    accessToken,
+    { method: "POST" },
+    "Không thể dọn cache."
+  );
+}
+
 export async function fetchStorageTrash(
   accessToken: string
 ): Promise<StorageTrashEntry[]> {

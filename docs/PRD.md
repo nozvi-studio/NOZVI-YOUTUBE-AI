@@ -152,7 +152,7 @@ Tình trạng: **Có** là đang dùng được. **Cần kiểm chứng** là đ
 | Mã | Chức năng | Mô tả | Tình trạng |
 | --- | --- | --- | --- |
 | F-01 | Nhập video | Google Drive (chọn file hoặc quét link, tối đa 200 video mỗi lần quét), tải từ máy, quét thư mục dữ liệu. Mặc định tối đa 15 GB mỗi video. | Có |
-| F-02 | Hàng đợi và chạy nối tiếp | Chọn bước và thị trường cho từng video hoặc cả nhóm. Tìm, lọc, đổi tên, hủy, thử lại, xóa. | Có |
+| F-02 | Hàng đợi và chạy nối tiếp | Chọn bước và thị trường cho từng video hoặc cả nhóm. Tìm, lọc, đổi tên, hủy, thử lại, xóa cả video hoặc từng file. | Có |
 | F-03 | Tạo phụ đề gốc | Bốn chế độ: chữ trên hình (mặc định), kết hợp chữ và giọng nói, giọng nói trên máy, giọng nói qua Groq. | Có |
 | F-04 | Vùng đọc chữ | Tự dò vùng phụ đề. Khoanh tay, đọc thử, áp dụng cả lô. | Có |
 | F-05 | Chấm điểm phụ đề | Điểm từng video, đánh dấu câu nghi ngờ, tùy chọn đọc lại câu điểm thấp. | Có |
@@ -176,7 +176,7 @@ Tình trạng: **Có** là đang dùng được. **Cần kiểm chứng** là đ
 | F-18 | Chi phí | Thống kê theo ngày và theo model. Số tiền là ước tính theo đơn giá trong cấu hình. | Có, đơn giá OpenAI và Gemini cần đối chiếu |
 | F-19 | Tiến độ và nhật ký | Trạng thái tự cập nhật, bảng giám sát CPU, ổ đĩa và việc đang chạy, lịch sử và chi tiết lỗi. | Có |
 | F-20 | Phần cứng và kiểm tra máy | Ba chế độ sử dụng máy. Đo máy để gợi ý bộ mã hóa và số video chạy cùng lúc. | Có |
-| F-21 | Dọn ổ đĩa | Báo cáo dung lượng, xem trước, thùng rác, dọn tự động. Mặc định giữ dữ liệu trung gian 72 giờ, thùng rác 7 ngày. | Có |
+| F-21 | Dọn ổ đĩa | Báo cáo dung lượng, xem trước, thùng rác, dọn tự động, nút dọn cache (xóa hẳn, không qua thùng rác). Mặc định giữ dữ liệu trung gian 72 giờ, thùng rác 7 ngày. | Có |
 | F-22 | Tài khoản | Đăng nhập bằng email và mật khẩu, hai quyền. Kết nối và ngắt Google Drive. | Có |
 | F-23 | Cài đặt và khởi động | `setup-nozvi.bat` và `start-nozvi.bat`. | Cần kiểm chứng (chưa thử bản mới nhất trên máy mới hoàn toàn) |
 | F-24 | Giao diện tối và sáng | Mặc định tối, lưu theo máy. | Có |

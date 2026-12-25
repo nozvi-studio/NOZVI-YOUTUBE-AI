@@ -18,6 +18,21 @@ Mẫu:
 
 ---
 
+## feat/delete-video-files
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25
+- **Mục tiêu:** xóa từng file của video thay vì xóa hết, và dọn cache bằng một nút.
+- **Đã xong:**
+  - Nút "Xóa" ở 4 bước mở danh sách file trong thư mục video, kèm dung lượng. Chọn file nào xóa file đó. Không chọn hoặc chọn hết thì xóa cả video như trước.
+  - Xóa file nào thì bước đó về "chưa làm". Câu giọng đọc đã sửa tay vẫn giữ khi xóa file MP3. Video đang xử lý thì không xóa từng file được. File đang mở ở chương trình khác thì giữ nguyên và báo tên.
+  - Xóa cả video cũng tìm đúng thư mục (trước đây tìm theo tên file nên có thể xóa nhầm video khác), và không cho xóa khi đang dịch, tạo giọng hoặc render. Database lưu xong mới xóa file.
+  - Cài đặt có nút "Dọn cache": xóa hẳn file tạm và bộ nhớ đệm, bất kể tuổi, trừ mục vừa ghi trong 1 giờ. Chỉ quản trị viên dùng được, và không chạy khi có video đang xử lý.
+  - Video đã xóa file gốc vẫn ở trong danh sách, và file đã render không còn bị nhận nhầm là video gốc.
+- **Còn lại:**
+  - Video đã đổi tên trong app: bản dịch, giọng đọc, render cũ hiện là "File khác", xóa chúng không đưa bước về "chưa làm".
+  - Dọn cache chưa báo khi có mục không xóa được.
+- **Phạm vi:** `modules/pipeline`, `modules/storage`, `shared/video_activity.py`, 4 bảng ở TransVoice, trang Cài đặt. Thêm 3 API, không có migration.
+- **Kiểm tra:** 417 test backend (`pipeline`, `contracts`, `system`, `narration`, `render`, `integration`, `worker`), 16 test frontend, `lint-imports` và build đạt. Đã thử trên trình duyệt với video giả ở thư mục tạm, có cả file đang bị mở. Một lượt review độc lập tìm ra 1 lỗi nghiêm trọng (xóa nhầm file của video khác cùng tên) và 7 lỗi quan trọng, đều đã sửa kèm test. Lúc merge chạy toàn bộ và đạt: 711 test backend, 87 test frontend, 9 E2E, `lint-imports`, build.
+
 ## fix/single-char-subtitles
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25
 - **Mục tiêu:** không bỏ sót dòng phụ đề gốc chỉ có một chữ (như "爸", "行").

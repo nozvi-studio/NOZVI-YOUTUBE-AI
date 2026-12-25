@@ -49,6 +49,31 @@ def test_scan_local_data_folders_detects_all_steps_and_skips_dot_dirs(tmp_path):
     assert item.rendered_mp4s == {"VN": vdir / "demo_video.VN.mp4"}
 
 
+def test_rendered_file_is_never_taken_for_the_missing_source(tmp_path):
+    vdir = tmp_path / "demo"
+    vdir.mkdir()
+    for name in ("demo.srt", "demo.VN.srt", "demo.VN.mp4"):
+        (vdir / name).write_text("x", encoding="utf-8")
+
+    item = local_data_scanner.scan_local_data_folders(tmp_path, known_market_codes={"VN"})["demo"]
+    assert item.source_video is None
+    assert item.original_srt == vdir / "demo.srt"
+    assert item.translated_srts == {"VN": vdir / "demo.VN.srt"}
+    assert item.rendered_mp4s == {"VN": vdir / "demo.VN.mp4"}
+
+
+@pytest.mark.parametrize("name", ["demo.VN.mp4", "demo.VN.srt", "demo.VN.mp3"])
+def test_folder_with_only_finished_files_stays_listed(tmp_path, name):
+    vdir = tmp_path / "demo"
+    vdir.mkdir()
+    (vdir / name).write_text("x", encoding="utf-8")
+
+    item = local_data_scanner.scan_local_data_folders(tmp_path, known_market_codes={"VN"})["demo"]
+    assert (item.source_video, item.original_srt) == (None, None)
+    found = {**item.translated_srts, **item.narration_mp3s, **item.rendered_mp4s}
+    assert found == {"VN": vdir / name}
+
+
 def test_is_task_visible_on_local_machine_hides_remote_only_tasks(tmp_path):
     vdir = tmp_path / "local_clip"
     vdir.mkdir()
@@ -278,7 +303,7 @@ def test_previous_ids_point_to_the_market_in_use():
     assert market_lookup.replaced_market_ids(markets) == {str(old.id): str(kr.id) for old in merged}
 
 
-async def _reconcile_one_video(tmp_path, monkeypatch, *, markets, target, files=(), narration=None):
+async def _reconcile_one_video(tmp_path, monkeypatch, *, markets, target, files=(), narration=None, originals=True):
     """Run the real scanner on a temporary SQLite DB holding one task on market `target`."""
     local_data_scanner.clear_scan_cache()
     data_dir = tmp_path / "data"
@@ -288,6 +313,9 @@ async def _reconcile_one_video(tmp_path, monkeypatch, *, markets, target, files=
     (folder / "clip.mp4").write_bytes(b"video")
     srt = "1\n00:00:00,000 --> 00:00:01,000\nHi\n"
     (folder / "clip.srt").write_text(srt, encoding="utf-8")
+    if not originals:
+        (folder / "clip.mp4").unlink()
+        (folder / "clip.srt").unlink()
     for name in files:
         (folder / name).write_text(srt, encoding="utf-8")
 
@@ -377,6 +405,16 @@ async def test_reconcile_keeps_a_market_whose_only_copy_is_paused(tmp_path, monk
     paused = _market("VI", active=False, updated=1)
     task, _, _ = await _reconcile_one_video(tmp_path, monkeypatch, markets=[paused], target=paused)
     assert task.target_market_ids == [str(paused.id)]
+
+
+@pytest.mark.asyncio
+async def test_reconcile_keeps_video_that_only_has_its_rendered_file(tmp_path, monkeypatch):
+    kr = _market("KR")
+    task, _, renders = await _reconcile_one_video(
+        tmp_path, monkeypatch, markets=[kr], target=kr, files=["clip.KR.mp4"], originals=False
+    )
+    assert task is not None and task.file_name == "clip.mp4"
+    assert [(r.market_id, r.state) for r in renders] == [(kr.id, "ready")]
 
 
 class _MergedMarketCase:

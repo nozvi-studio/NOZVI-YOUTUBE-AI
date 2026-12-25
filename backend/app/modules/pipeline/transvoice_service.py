@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 import asyncio
+import os
 import shutil
 from typing import Any
 from uuid import UUID
@@ -28,7 +29,7 @@ from backend.app.modules.pipeline import batch_state
 from backend.app.modules.pipeline import disk_ledger
 from backend.app.modules.pipeline import job_tracker
 from backend.app.modules.pipeline import local_data_scanner
-from backend.app.shared import media_processor
+from backend.app.shared import media_processor, video_activity
 from backend.app.modules.pipeline import monitoring_service
 from backend.app.modules.speakers import speaker_review
 from backend.app.modules.pipeline import transvoice_logs
@@ -883,70 +884,95 @@ async def update_task(
     return serialize_task(task)
 
 
+def video_dir(task: DubTask) -> Path:
+    """The folder holding this video, which may be named differently from the file inside."""
+    root = Path(config_module.settings.MEDIA_DATA_DIR).resolve()
+    for name in (task.resolved_output_folder_id, task.target_output_folder_id):
+        # Exact name first: cleaning it up would turn "Tap 1.5" into "Tap 1", another video.
+        if name and not name.startswith(".") and Path(name).name == name and (root / name).is_dir():
+            return root / name
+    return media_processor.resolve_video_data_dir(root, task.file_name)
+
+
+async def tasks_in_same_folder(db: AsyncSession, task: DubTask, folder: Path) -> list[DubTask]:
+    """Every row showing this folder; the list may hide duplicates."""
+    stmt = select(DubTask).where(DubTask.id != task.id)
+    if not local_db.is_sqlite_session(db):
+        stmt = stmt.where(DubTask.user_id == task.user_id)
+    others = (await db.execute(stmt.execution_options(populate_existing=True))).scalars().all()
+    key = os.path.normcase(folder)
+    return [task, *(t for t in others if os.path.normcase(video_dir(t)) == key)]
+
+
 async def delete_task(
     user_id: UUID,
     task_id: UUID,
     db: AsyncSession,
 ) -> DeleteTaskResponse:
-    """Delete a non-running task, clean up scratch/data folder, and remove empty parent batch."""
+    """Delete an idle video: its rows, scratch files, data folder and empty parent batches."""
     task = await _find_owned_task(user_id, task_id, db)
-    if task.status in {"downloading", "extracting", "transcribing", "uploading_output"}:
-        raise HTTPException(
-            status_code=409,
-            detail="Tác vụ đang chạy. Vui lòng bấm Hủy trước khi xóa.",
-        )
-
-    batch_id = task.batch_id
-    deleted_file_name = task.file_name
-    workspace_dir = Path(config_module.settings.MEDIA_WORKSPACE_DIR)
-    data_root = Path(config_module.settings.MEDIA_DATA_DIR).resolve()
-
-    disk_ledger.shared_disk_ledger.release(task.id)
-    media_processor.cleanup_task_scratch(workspace_dir, task.id)
-
-    # Check if any other task owned by this user shares the exact same data/<video-name> folder
-    target_folder = media_processor.sanitize_output_basename(deleted_file_name)
-    same_folder_stmt = select(DubTask).where(
-        DubTask.user_id == user_id,
-        DubTask.id != task.id,
-    )
-    other_tasks = list((await db.execute(same_folder_stmt)).scalars().all())
-    folder_shared = any(
-        media_processor.sanitize_output_basename(t.file_name) == target_folder
-        for t in other_tasks
-    )
-    leftover_dir: Path | None = None
-    if not folder_shared:
-        video_dir = media_processor.resolve_video_data_dir(data_root, deleted_file_name)
-        if video_dir.is_dir() and video_dir.is_relative_to(data_root) and video_dir != data_root:
-            shutil.rmtree(video_dir, ignore_errors=True)
-            leftover_dir = video_dir
-
-    await db.delete(task)
-    await db.flush()
-
-    remaining_stmt = select(DubTask).where(
-        DubTask.batch_id == batch_id,
-        DubTask.user_id == user_id,
-    )
-    remaining_tasks = list((await db.execute(remaining_stmt)).scalars().all())
-
-    batch_deleted = False
-    batch_stmt = select(DubBatch).where(
-        DubBatch.id == batch_id,
-        DubBatch.user_id == user_id,
-    )
-    batch = (await db.execute(batch_stmt)).scalar_one_or_none()
-    if batch is not None:
-        if len(remaining_tasks) == 0:
-            await db.delete(batch)
-            batch_deleted = True
-        else:
-            batch.total_files = len(remaining_tasks)
-            batch.updated_at = datetime.now(timezone.utc)
-            await batch_state.sync_batch_status_and_notify(
-                db, batch.id, user_id, scope_to_user=True
+    async with local_data_scanner.files_lock:
+        await db.refresh(task)
+        folder = video_dir(task)
+        same_folder = await tasks_in_same_folder(db, task, folder)
+        others = {t.id for t in same_folder if t.id != task.id}
+        # A video still waiting or uploading can be dropped, without the finished one it would replace.
+        is_waiting = task.status in {"queued", "uploading"}
+        keep_folder = is_waiting and bool(others)
+        busy = await video_activity.busy_task_ids(db, task.id, later_steps_only=is_waiting)
+        if not keep_folder:
+            busy |= await video_activity.busy_task_ids(db) & others
+        if busy:
+            raise HTTPException(
+                status_code=409,
+                detail="Video đang được xử lý. Vui lòng chờ xong hoặc bấm Hủy trước khi xóa.",
             )
+
+        doomed = [task] if keep_folder else same_folder
+        doomed_ids = [t.id for t in doomed]
+        batch_id = task.batch_id
+        batch_ids = {t.batch_id for t in doomed}
+        deleted_file_name = task.file_name
+        for each in doomed:
+            await db.delete(each)
+        await db.flush()
+
+        deleted_batches: set[UUID] = set()
+        for bid in batch_ids:
+            batch = await db.get(DubBatch, bid)
+            if batch is None:
+                continue
+            remaining = (await db.execute(select(DubTask.id).where(DubTask.batch_id == bid))).scalars().all()
+            if not remaining:
+                await db.delete(batch)
+                deleted_batches.add(bid)
+            else:
+                batch.total_files = len(remaining)
+                batch.updated_at = datetime.now(timezone.utc)
+                await batch_state.sync_batch_status_and_notify(
+                    db, batch.id, batch.user_id, scope_to_user=True
+                )
+        # Files go only after the rows are gone for good; the lock keeps a scan from adding them back.
+        await db.commit()
+
+        data_root = Path(config_module.settings.MEDIA_DATA_DIR).resolve()
+        workspace_dir = Path(config_module.settings.MEDIA_WORKSPACE_DIR)
+        for each_id in doomed_ids:
+            disk_ledger.shared_disk_ledger.release(each_id)
+            media_processor.cleanup_task_scratch(workspace_dir, each_id)
+        if not keep_folder and folder.is_dir():
+            # Windows keeps files that early separation is reading; it stops once the row is gone.
+            for attempt in range(11):
+                if attempt:
+                    await asyncio.sleep(0.5)
+                await asyncio.to_thread(shutil.rmtree, folder, ignore_errors=True)
+                if not folder.exists():
+                    break
+        for each_id in doomed_ids:
+            narration_dir = data_root / ".narration" / str(each_id)
+            if narration_dir.is_dir() and narration_dir.resolve() == narration_dir:
+                shutil.rmtree(narration_dir, ignore_errors=True)
+        local_data_scanner.clear_scan_cache()
 
     await transvoice_logs.safe_record_event_log(
         db,
@@ -958,18 +984,9 @@ async def delete_task(
         metadata={"deletedTaskId": str(task_id), "fileName": deleted_file_name},
     )
     await db.commit()
-    # Windows keeps files that early separation is reading; it stops once the row is gone.
-    for _ in range(10):
-        if leftover_dir is None or not leftover_dir.exists():
-            break
-        await asyncio.sleep(0.5)
-        shutil.rmtree(leftover_dir, ignore_errors=True)
-    narration_dir = data_root / ".narration" / str(task_id)
-    if narration_dir.is_dir() and narration_dir.resolve() == narration_dir:
-        shutil.rmtree(narration_dir, ignore_errors=True)
     return DeleteTaskResponse(
         deleted=True,
         task_id=task_id,
         batch_id=batch_id,
-        batch_deleted=batch_deleted,
+        batch_deleted=batch_id in deleted_batches,
     )
