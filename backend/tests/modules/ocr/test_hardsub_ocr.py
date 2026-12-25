@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 from backend.app.modules.auth.router import AsrPreference, AsrSettings
 from backend.app.core.config import parse_asr_provider
 from backend.app.core.ffmpeg_bin import resolve_ffmpeg_bin
-from backend.app.modules.ocr import ocr_hardsub
+from backend.app.modules.ocr import ocr_hardsub, ocr_quality
 from backend.app.shared.srt_utils import SrtCue
 
 
@@ -60,6 +60,67 @@ def test_merge_ocr_observations_to_cues_deduplicates_bridges_dropout_and_drops_s
     assert cues[1].text == "快走吧"
     assert cues[1].start == "00:00:04,000"
     assert cues[1].end == "00:00:05,200"
+
+
+def _run_with_single_characters(monkeypatch, tmp_path, observations, frames):
+    """Run the extractor on scripted readings: `frames` maps a re-read time (ms) to its text."""
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"video")
+    reread: list[int] = []
+
+    async def probe(_path):
+        return 1080, 1920, 60.0
+
+    def grab(_path, at_sec, **_kwargs):
+        reread.append(round(at_sec * 1000))
+        return reread[-1]
+
+    def read(frame, _bands, **_kwargs):
+        text = frames.get(frame, "")
+        return [{"text": text, "confidence": 0.99 if text else None}]
+
+    monkeypatch.setattr(ocr_hardsub, "_probe_video_meta", probe)
+    monkeypatch.setattr(
+        ocr_hardsub, "_extract_observations_sync", lambda *_a, **_k: (observations, len(observations), 1)
+    )
+    monkeypatch.setattr(ocr_hardsub, "grab_frame_bgr", grab)
+    monkeypatch.setattr(ocr_hardsub, "ocr_frame_bands", read)
+    tuning = ocr_quality.tuning_from_config(
+        {"bands": [{"x": 0, "y": 65, "w": 100, "h": 15}], "recheck": False}
+    )
+    cues, _records = asyncio.run(
+        ocr_hardsub.extract_hardsub_srt_detailed(video, tuning=tuning, engine_override=object())
+    )
+    return cues, reread
+
+
+def test_one_character_line_seen_once_is_kept_when_a_nearby_frame_shows_it_again(monkeypatch, tmp_path):
+    # Real case: 行 and 爸 stay on screen under 0.8 s; 广 is a pattern on a shirt.
+    observations = [
+        (400, "你好世界", 0.99), (800, "你好世界", 0.99), (1200, "", None), (1600, "", None),
+        (6400, "行", 0.99), (6800, "广", 0.94), (7200, "", None), (7600, "", None),
+        (9200, "爸", 0.99), (9600, "", None), (10000, "", None),
+    ]
+    # 行 is visible just after its frame, 爸 only just before.
+    cues, _ = _run_with_single_characters(
+        monkeypatch, tmp_path, observations, {6600: "行", 9000: "爸"}
+    )
+    assert [(c.index, c.start, c.text) for c in cues] == [
+        (1, "00:00:00,400", "你好世界"),
+        (2, "00:00:06,400", "行"),
+        (3, "00:00:09,200", "爸"),
+    ]
+
+
+def test_rereading_one_character_lines_is_bounded(monkeypatch, tmp_path):
+    # A noisy video must not turn every misread glyph into extra frame reads.
+    monkeypatch.setattr(ocr_hardsub, "SINGLE_CHAR_REREAD_LIMIT", 3)
+    observations = []
+    for i in range(10):
+        observations += [(i * 4000, "广", 0.9), (i * 4000 + 400, "", None), (i * 4000 + 800, "", None)]
+    cues, reread = _run_with_single_characters(monkeypatch, tmp_path, observations, {})
+    assert cues == []
+    assert len(reread) <= 3 * 2
 
 
 def test_merge_ocr_and_asr_cues_keeps_ocr_primary_and_fills_unsubtitled_gaps():
