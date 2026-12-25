@@ -123,6 +123,31 @@ def test_rereading_one_character_lines_is_bounded(monkeypatch, tmp_path):
     assert len(reread) <= 3 * 2
 
 
+def _spaced_lines(*texts):
+    """Each text is on screen for two sampled frames, followed by a gap."""
+    observations = []
+    for i, text in enumerate(texts):
+        at = i * 4000
+        observations += [(at, text, 0.99), (at + 400, text, 0.99), (at + 800, "", None), (at + 1200, "", None)]
+    return observations
+
+
+def test_lone_latin_letter_is_dropped_from_chinese_subtitles(monkeypatch, tmp_path):
+    # Real case: a button read as "O" and a printed blanket read as "H", steady for several frames.
+    observations = _spaced_lines("你好世界", "O", "爸", "3", "OK", "H", "我们走吧", "好好聊", "你还得感谢我")
+    cues, _ = _run_with_single_characters(monkeypatch, tmp_path, observations, {})
+    assert [(c.index, c.text) for c in cues] == [
+        (1, "你好世界"), (2, "爸"), (3, "3"), (4, "OK"),
+        (5, "我们走吧"), (6, "好好聊"), (7, "你还得感谢我"),
+    ]
+
+
+def test_lone_latin_letter_is_kept_when_subtitles_are_not_chinese(monkeypatch, tmp_path):
+    observations = _spaced_lines("Who did it", "I", "Come with me")
+    cues, _ = _run_with_single_characters(monkeypatch, tmp_path, observations, {})
+    assert [c.text for c in cues] == ["Who did it", "I", "Come with me"]
+
+
 def test_merge_ocr_and_asr_cues_keeps_ocr_primary_and_fills_unsubtitled_gaps():
     ocr_cues = [
         SrtCue(index=1, start="00:00:01,000", end="00:00:03,000", text="OCR台词一"),

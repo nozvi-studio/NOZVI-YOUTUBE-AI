@@ -19,6 +19,7 @@ import logging
 import time
 from pathlib import Path
 from typing import Any
+import unicodedata
 
 from backend.app.core.config import settings
 from backend.app.modules.ocr import ocr_quality
@@ -138,6 +139,29 @@ def _single_char_confirmer(
         return False
 
     return _confirm
+
+
+def _is_lone_latin_letter(text: str) -> bool:
+    letters = [ch for ch in text if ch.isalnum()]
+    return len(letters) == 1 and unicodedata.name(letters[0], "").startswith(("LATIN", "FULLWIDTH LATIN"))
+
+
+def _drop_lone_latin_letters(
+    detailed: list[tuple[SrtCue, ocr_quality.CueStats]],
+) -> list[tuple[SrtCue, ocr_quality.CueStats]]:
+    """Drop one-letter cues ("O", "H") when most cues are Chinese, Japanese or Korean.
+
+    Buttons and printed cloth are read as such letters, often steadily enough to pass every
+    other check. The language comes from the cues: `zh_bigram` is on for any video.
+    """
+    cjk = sum(1 for cue, _ in detailed if ocr_quality.is_cjk_dominant(cue.text))
+    if cjk * 2 <= len(detailed):
+        return detailed
+    kept = [item for item in detailed if not _is_lone_latin_letter(item[0].text)]
+    return [
+        (SrtCue(index, cue.start, cue.end, cue.text), stats)
+        for index, (cue, stats) in enumerate(kept, start=1)
+    ]
 
 
 def _recheck_low_cues_sync(
@@ -287,7 +311,7 @@ async def extract_hardsub_srt_detailed(
     """Extract hardsub cues plus their `srt_score` records.
 
     `tuning=None` reproduces the legacy single-band behaviour (no boxguard / edgetrim /
-    zh_bigram / recheck / second look at one-character lines); scores are computed either way. With a tuning that has no bands,
+    zh_bigram / recheck / second look at one-character lines / lone letter filter); scores are computed either way. With a tuning that has no bands,
     the subtitle band is detected from sample frames (default bottom band when unclear).
     `checkpoint` is called from the OCR thread between inferences and may block.
     `on_band_detected` receives the auto-detected band, when detection finds one.
@@ -396,6 +420,12 @@ async def extract_hardsub_srt_detailed(
             checkpoint=checkpoint,
         )
         records = score_ocr_cues(detailed)
+    if tuning is not None:
+        # After the recheck, which can itself turn a cue into a lone letter.
+        cleaned = _drop_lone_latin_letters(detailed)
+        if len(cleaned) != len(detailed):
+            detailed = cleaned
+            records = score_ocr_cues(detailed)
     cues = [cue for cue, _ in detailed]
     elapsed = time.monotonic() - started
     total_checks = total_frames * max(1, len(bands))
