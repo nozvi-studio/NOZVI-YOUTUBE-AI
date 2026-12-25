@@ -19,12 +19,12 @@ Mẫu:
 ---
 
 ## fix/latin-letter-noise
-- **Trạng thái:** Đang làm | **Từ:** dev | **Ngày:** 2026-12-25
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25
 - **Mục tiêu:** không đưa hoa văn, cúc áo bị đọc nhầm thành "O", "H" vào phụ đề.
 - **Đã xong:** khi quá nửa số dòng là chữ Trung, Nhật hoặc Hàn, app bỏ dòng chỉ có một chữ cái Latin. Chữ số ("3"), từ hai chữ cái trở lên ("OK") và chữ Hán đơn ("爸") vẫn giữ. Video tiếng Anh không bị ảnh hưởng.
 - **Còn lại:** chữ Hán đơn bị đọc nhầm (như "福", "店" ở TT012410) chưa lọc được, phải xóa tay. Video đã đọc phụ đề trước đó cần xóa tay hoặc đọc lại.
 - **Phạm vi:** 1 file code (`modules/ocr/ocr_hardsub.py`), 1 file test. Không đổi API, không có migration.
-- **Kiểm tra:** 109 test backend (`modules/ocr`, `worker`, `test_ocr_tuning_climax_and_speaker_knn.py`) và `lint-imports` đạt. Chạy bộ lọc trên phụ đề thật của TT012410 (chỉ đọc): 2523 còn 2515 dòng, bỏ đúng 8 dòng chữ cái.
+- **Kiểm tra:** 109 test backend (`modules/ocr`, `worker`, `test_ocr_tuning_climax_and_speaker_knn.py`) và `lint-imports` đạt. Chạy bộ lọc trên phụ đề thật của TT012410 (chỉ đọc): 2523 còn 2515 dòng, bỏ đúng 8 dòng chữ cái. Lúc merge chạy toàn bộ và đạt: 713 test backend, 87 test frontend, 9 E2E, `lint-imports`, build.
 
 ## feat/delete-video-files
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25
