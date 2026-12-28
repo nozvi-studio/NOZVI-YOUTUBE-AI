@@ -56,9 +56,14 @@ TOOL_PARAMETERS: dict[str, Any] = {
                 "type": "object",
                 "properties": {
                     "index": {"type": "integer"},
+                    # Written before the text, so the model looks at the right line first.
+                    "source": {
+                        "type": "string",
+                        "description": "Chép nguyên trường source của khối có cùng index.",
+                    },
                     "text": {"type": "string"},
                 },
-                "required": ["index", "text"],
+                "required": ["index", "source", "text"],
             },
         }
     },

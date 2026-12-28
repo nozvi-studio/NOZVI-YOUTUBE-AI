@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import dataclass, field
 import json
 import logging
+import re
 from pathlib import Path
 import time
 from typing import Awaitable, Callable
@@ -13,6 +14,7 @@ import httpx
 from backend.app.core.config import settings
 from backend.app.modules.translation import translation_language, translation_providers
 from backend.app.modules.translation.claude_client import SrtTranslationError, build_translation_chain
+from backend.app.modules.translation.translation_alignment import accept_entries, source_key
 from backend.app.modules.translation.translation_batch_cache import _read_cached_batch, _write_cached_batch
 from backend.app.modules.translation.translation_cue_context import compute_cue_slot_sec
 from backend.app.modules.translation.translation_state import TranslationPausedError
@@ -22,8 +24,18 @@ logger = logging.getLogger(__name__)
 
 
 TRANSLATION_BATCH_SIZE = 50
+# Lines that came back on the wrong number are sent again in small groups, then one by one.
+_REPAIR_GROUP_SIZE = 10
+_REPAIR_CONTEXT_LINES = 3
+_CHINESE_CHARACTER = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 _PROGRESS_MIN_STEP_PCT = 5
 _PROGRESS_MIN_INTERVAL_SEC = 3.0
+
+
+_COPY_SOURCE_RULE = (
+    "Mỗi khối trả về đúng một bản dịch: không gộp, không tách khối, dù câu bị ngắt giữa chừng. "
+    "Với từng khối, chép nguyên trường source trước rồi mới viết text là bản dịch của chính khối đó."
+)
 
 
 @dataclass(slots=True)
@@ -104,6 +116,17 @@ async def translate_srt_cues_with_claude(
                 continue
             entries[idx] = str(entry.get("text") or "").strip()
         return entries
+
+    # Languages known to be written without Chinese characters (an unknown code may be Chinese).
+    no_chinese = target.code is not None and target.code != "ja"
+
+    def _accept(sent: list[dict], reply: list[dict]) -> dict[int, str]:
+        """Lines on the right number that were really translated, not copied."""
+        return {
+            index: text
+            for index, text in accept_entries(sent, reply).items()
+            if not (no_chinese and _CHINESE_CHARACTER.search(text))
+        }
 
     async def _llm_call(user_payload: str) -> tuple[list[dict], int, int, int, int]:
         try:
@@ -191,6 +214,7 @@ async def translate_srt_cues_with_claude(
                 max_chars = max(1, round(chars_per_second * dur))
                 item_payload: dict[str, object] = {
                     "index": cue.index,
+                    "source": source_key(cue.text),
                     "duration_sec": dur,
                     "max_chars": max_chars,
                     "text": cue.text,
@@ -209,7 +233,7 @@ async def translate_srt_cues_with_claude(
             )
             user_message = (
                 f"Dịch danh sách khối phụ đề sau sang {lang_label} và gọi công cụ submit_srt_translations "
-                f"với đầy đủ số lượng và đúng trường index của từng khối.{speaker_hint}\n\n"
+                f"với đầy đủ số lượng và đúng trường index của từng khối. {_COPY_SOURCE_RULE}{speaker_hint}\n\n"
                 + json.dumps(items, ensure_ascii=False)
             )
 
@@ -220,9 +244,9 @@ async def translate_srt_cues_with_claude(
                 if should_pause is not None and should_pause():
                     raise TranslationPausedError("Đã tạm dừng dịch theo yêu cầu người dùng.")
                 parsed_items, in_tok, out_tok, cw_tok, cr_tok = await _llm_call(user_message)
-                batch_entries = _entries(parsed_items)
+                batch_entries = _accept(items, parsed_items)
 
-                if _wrong_language(batch_entries):
+                if _wrong_language(_entries(parsed_items)):
                     logger.warning(
                         "Translation batch %d came back outside %s; translating it again",
                         batch_idx,
@@ -231,7 +255,7 @@ async def translate_srt_cues_with_claude(
                     retry_message = (
                         f"Bản dịch trước không viết bằng {lang_label}. Dịch lại toàn bộ các khối sau "
                         f"sang {lang_label}, chỉ dùng {lang_label}, rồi gọi công cụ "
-                        "submit_srt_translations với đầy đủ số lượng và đúng trường index.\n\n"
+                        f"submit_srt_translations với đầy đủ số lượng và đúng trường index. {_COPY_SOURCE_RULE}\n\n"
                         + json.dumps(items, ensure_ascii=False)
                     )
                     r_items, r_in, r_out, r_cw, r_cr = await _llm_call(retry_message)
@@ -239,47 +263,67 @@ async def translate_srt_cues_with_claude(
                     out_tok += r_out
                     cw_tok += r_cw
                     cr_tok += r_cr
-                    batch_entries = _entries(r_items)
+                    batch_entries = _accept(items, r_items)
 
-                # Reflection loop: fill any missing cues dropped by Claude and condense over-budget cues
-                missing_items = [
-                    item
-                    for item in items
-                    if item["text"].strip() and not batch_entries.get(item["index"], "").strip()
-                ]
-                if missing_items:
-                    missing_message = (
-                        "Các khối phụ đề sau bị bỏ sót chưa được dịch. "
-                        f"Hãy dịch đầy đủ sang {lang_label} theo đúng max_chars và gọi công cụ "
-                        "submit_srt_translations với đúng trường index.\n\n"
-                        + json.dumps(missing_items, ensure_ascii=False)
+                async def _ask_again(group: list[dict], message: str) -> list[dict]:
+                    nonlocal in_tok, out_tok, cw_tok, cr_tok
+                    if should_pause is not None and should_pause():
+                        raise TranslationPausedError("Đã tạm dừng dịch theo yêu cầu người dùng.")
+                    g_items, g_in, g_out, g_cw, g_cr = await _llm_call(
+                        message + json.dumps(group, ensure_ascii=False)
                     )
-                    try:
-                        m_items, m_in, m_out, m_cw, m_cr = await _llm_call(missing_message)
-                        in_tok += m_in
-                        out_tok += m_out
-                        cw_tok += m_cw
-                        cr_tok += m_cr
-                        for entry in m_items:
-                            if not isinstance(entry, dict) or "index" not in entry:
-                                continue
-                            try:
-                                idx = int(entry["index"])
-                            except (TypeError, ValueError):
-                                continue
-                            candidate = str(entry.get("text") or "").strip()
-                            if candidate:
-                                batch_entries[idx] = candidate
-                    except Exception as exc:
-                        logger.warning(
-                            "Missing-cue fill pass skipped for batch %d: %s",
-                            batch_idx,
-                            type(exc).__name__,
-                        )
+                    in_tok += g_in
+                    out_tok += g_out
+                    cw_tok += g_cw
+                    cr_tok += g_cr
+                    return g_items
+
+                def _missing() -> list[dict]:
+                    return [i for i in items if i["text"].strip() and i["index"] not in batch_entries]
+
+                # Lines without a trusted translation. Filling only the numbers the model left
+                # out would hide a shift in the middle of the batch.
+                misplaced = _missing()
+                for pos in range(0, len(misplaced), _REPAIR_GROUP_SIZE):
+                    group = misplaced[pos : pos + _REPAIR_GROUP_SIZE]
+                    first = batch_start + items.index(group[0])
+                    last = batch_start + items.index(group[-1])
+                    before = [c.text for c in cues[max(0, first - _REPAIR_CONTEXT_LINES) : first]]
+                    after = [c.text for c in cues[last + 1 : last + 1 + _REPAIR_CONTEXT_LINES]]
+                    reply = await _ask_again(
+                        group,
+                        f"Dịch từng khối phụ đề sau sang {lang_label} theo đúng max_chars rồi gọi công cụ "
+                        f"submit_srt_translations với đúng trường index. {_COPY_SOURCE_RULE}{speaker_hint}\n"
+                        f"Lời thoại ngay trước (chỉ để hiểu mạch chuyện, không dịch): {' / '.join(before) or '-'}\n"
+                        f"Lời thoại ngay sau (chỉ để hiểu mạch chuyện, không dịch): {' / '.join(after) or '-'}\n\n",
+                    )
+                    batch_entries.update(_accept(group, reply))
+                stubborn = _missing()
+                for item in stubborn:
+                    # A single line cannot land on another one, so its number and source do not matter.
+                    reply = await _ask_again(
+                        [item],
+                        f"Dịch khối phụ đề sau sang {lang_label} theo đúng max_chars rồi gọi công cụ "
+                        f"submit_srt_translations.{speaker_hint}\n\n",
+                    )
+                    # The model may split even a single line; both halves belong to it.
+                    parts = [str(r.get("text") or "").strip() for r in reply if isinstance(r, dict)]
+                    text = " ".join(part for part in parts if part)
+                    if text:
+                        batch_entries[item["index"]] = text
+                if misplaced:
+                    logger.warning(
+                        "event=translation_realigned batch=%d lines=%d single=%d still_chinese=%d",
+                        batch_idx,
+                        len(misplaced),
+                        len(stubborn),
+                        sum(1 for t in batch_entries.values() if no_chinese and _CHINESE_CHARACTER.search(t)),
+                    )
 
                 over_budget_items = [
                     {
                         "index": item["index"],
+                        "source": item["source"],
                         "duration_sec": item["duration_sec"],
                         "max_chars": item["max_chars"],
                         "text": batch_entries.get(item["index"], ""),
@@ -292,7 +336,8 @@ async def translate_srt_cues_with_claude(
                     condense_message = (
                         "Các khối phụ đề dưới đây đang dài hơn ngân sách ký tự (max_chars) để đọc lồng tiếng khớp hình. "
                         f"Hãy rút gọn từng khối, giữ nguyên {lang_label}, ý chính và sắc thái tự nhiên, "
-                        "bắt buộc độ dài <= max_chars rồi gọi công cụ submit_srt_translations với đúng index.\n\n"
+                        "bắt buộc độ dài <= max_chars rồi gọi công cụ submit_srt_translations với đúng index. "
+                        f"{_COPY_SOURCE_RULE}\n\n"
                         + json.dumps(over_budget_items, ensure_ascii=False)
                     )
                     try:
@@ -302,20 +347,12 @@ async def translate_srt_cues_with_claude(
                         cw_tok += c_cw
                         cr_tok += c_cr
                         condensed_count = 0
-                        for entry in c_items:
-                            if not isinstance(entry, dict) or "index" not in entry:
-                                continue
-                            try:
-                                idx = int(entry["index"])
-                            except (TypeError, ValueError):
-                                continue
-                            candidate = str(entry.get("text") or "").strip()
+                        for idx, candidate in _accept(over_budget_items, c_items).items():
                             current = batch_entries.get(idx, "")
                             # A condensed line that drifted out of the target language would
                             # replace a correct first-pass line, so keep the original instead.
                             if (
-                                candidate
-                                and len(candidate) < len(current)
+                                len(candidate) < len(current)
                                 and not _wrong_language({idx: candidate})
                             ):
                                 batch_entries[idx] = candidate
@@ -410,7 +447,7 @@ async def condense_single_cue_text(
         user_payload = (
             "Dịch và chuẩn hóa khối phụ đề sau sang ngôn ngữ đích rồi gọi submit_srt_translations:\n\n"
             + json.dumps(
-                [{"index": 1, "max_chars": target_limit, "text": cleaned}],
+                [{"index": 1, "source": source_key(cleaned), "max_chars": target_limit, "text": cleaned}],
                 ensure_ascii=False,
             )
         )
@@ -423,7 +460,7 @@ async def condense_single_cue_text(
         user_payload = (
             "Rút gọn khối phụ đề sau xuống tối đa max_chars ký tự rồi gọi submit_srt_translations:\n\n"
             + json.dumps(
-                [{"index": 1, "max_chars": target_limit, "text": cleaned}],
+                [{"index": 1, "source": source_key(cleaned), "max_chars": target_limit, "text": cleaned}],
                 ensure_ascii=False,
             )
         )
