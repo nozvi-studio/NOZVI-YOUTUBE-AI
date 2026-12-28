@@ -18,6 +18,19 @@ Mẫu:
 
 ---
 
+## feat/srt-folder
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-28
+- **Mục tiêu:** tìm được file SRT đã dịch ngay trong folder `data`.
+- **Đã xong:**
+  - File SRT dịch riêng nằm ở `data/_SRT/<tên>/`, tên file đầy đủ như `TT012410.KR.srt`. Trùng tên thì thêm " (2)", không ghi đè.
+  - File của bản trước trong folder ẩn `.srt-jobs` tự chuyển sang chỗ mới khi mở app.
+  - Nút "Xóa" chỉ xóa file của app, giữ file người dùng tự để thêm trong folder. File đang mở ở chương trình khác thì giữ nguyên và báo tên.
+  - Phần quét video luôn bỏ qua `_SRT`.
+  - Trang Dịch SRT: nút dịch luôn hiện. File đã xong thì là "Dịch lại", dịch lại các thị trường đang tick.
+- **Còn lại:** folder video giữ nguyên chỗ cũ, theo lựa chọn của người dùng.
+- **Phạm vi:** 8 file code, 3 file test. Thêm 1 cột trên máy, không có migration.
+- **Kiểm tra:** 400 test backend (`translation`, `pipeline`, `core`, `contracts`, `integration`, `shared`, `worker`, `system`), 93 test frontend, `lint-imports` và build đạt. Đã chuyển thử trên bản sao dữ liệu thật, nội dung file giữ nguyên. Lúc merge chạy toàn bộ và đạt: 776 test backend, 93 test frontend, 9 E2E, `lint-imports`, build.
+
 ## fix/translation-line-shift
 - **Trạng thái:** Đã merge vào dev | **Từ:** feat/srt-translate | **Ngày:** 2026-12-28
 - **Mục tiêu:** mỗi dòng dịch luôn nằm đúng dòng gốc của nó.

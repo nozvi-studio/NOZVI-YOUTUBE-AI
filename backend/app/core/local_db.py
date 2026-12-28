@@ -155,6 +155,7 @@ _LOCAL_DDL_STATEMENTS: tuple[str, ...] = (
         id CHAR(32) PRIMARY KEY NOT NULL,
         user_id CHAR(32) NOT NULL,
         file_name TEXT NOT NULL,
+        folder_name TEXT NOT NULL DEFAULT '',
         cue_count INTEGER NOT NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
@@ -225,6 +226,7 @@ _LOCAL_ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("dub_tasks", "ocr_config", "JSON"),
     ("dub_tasks", "srt_quality", "JSON"),
     ("srt_job_markets", "cost_usd", "REAL NOT NULL DEFAULT 0"),
+    ("srt_jobs", "folder_name", "TEXT NOT NULL DEFAULT ''"),
 )
 
 

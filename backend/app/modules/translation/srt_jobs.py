@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import logging
@@ -36,14 +37,16 @@ from backend.app.schemas.transvoice import (
     SrtCompareCueResponse,
     TaskSrtCompareResponse,
 )
-from backend.app.shared import sse_hub
+from backend.app.shared import media_processor, sse_hub
 from backend.app.shared.market_machine_settings import with_machine_settings
 from backend.app.shared.srt_utils import SrtCue, parse_srt_cues, render_srt_cues
 
 logger = logging.getLogger(__name__)
 
 MAX_PARALLEL_MARKETS = 3
-SOURCE_FILE = "source.srt"
+# Windows limits a full path to 260 characters and the name appears twice in it.
+_MAX_FOLDER_CHARS = 60
+_OLD_FOLDER = ".srt-jobs"
 # Keeps the cost of these files apart from the videos in the shared usage table.
 SERVICE_TYPE = market_service.SRT_SERVICE_TYPE
 _INTERRUPTED_MESSAGE = "Việc dịch bị gián đoạn do app khởi động lại. Vui lòng bấm Dịch lại."
@@ -57,6 +60,13 @@ def _in_background(work: Awaitable[None]) -> None:
 
 class SrtJobBusyError(RuntimeError):
     """The job still has a market queued or being translated."""
+
+
+class SrtFileInUseError(RuntimeError):
+    """Another program holds the file open; the message is shown to the user."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(f"File {path.name} đang mở ở chương trình khác. Hãy đóng lại rồi thử lại.")
 
 
 @dataclass(slots=True, eq=False)
@@ -79,26 +89,53 @@ def _data_dir() -> Path:
     return Path(config_module.settings.MEDIA_DATA_DIR).resolve()
 
 
-def job_dir(job_id: UUID) -> Path:
-    # The leading dot keeps the video scanner away.
-    return _data_dir() / ".srt-jobs" / str(job_id)
+def _srt_root() -> Path:
+    return _data_dir() / media_processor.STANDALONE_SRT_FOLDER
 
 
-def translated_path(job_id: UUID, market_code: str) -> Path:
+def job_dir(job: SrtJob) -> Path:
+    if not job.folder_name:
+        raise ValueError(f"SRT job {job.id} has no folder")
+    return _srt_root() / job.folder_name
+
+
+def source_path(job: SrtJob) -> Path:
+    return job_dir(job) / f"{job.folder_name}.srt"
+
+
+def translated_path(job: SrtJob, market_code: str) -> Path:
     safe_code = re.sub(r"[^A-Za-z0-9_-]+", "", market_code.upper()) or "TRANS"
-    return job_dir(job_id) / f"{safe_code}.srt"
+    return job_dir(job) / f"{job.folder_name}.{safe_code}.srt"
 
 
-def has_output(job_id: UUID, market_code: str) -> bool:
+def has_output(job: SrtJob, market_code: str) -> bool:
     """A finished translation stays usable while the market is translated again."""
-    return translated_path(job_id, market_code).is_file()
+    return translated_path(job, market_code).is_file()
+
+
+def _reserve_folder(file_name: str) -> str:
+    """Create a folder named after the file; a second file of that name gets " (2)"."""
+    stem = media_processor.sanitize_output_basename(file_name)[:_MAX_FOLDER_CHARS].rstrip(" ._-")
+    _srt_root().mkdir(parents=True, exist_ok=True)
+    number = 1
+    while True:
+        name = stem if number == 1 else f"{stem} ({number})"
+        try:
+            (_srt_root() / name).mkdir()
+            return name
+        except FileExistsError:
+            number += 1
 
 
 def _write_cues(path: Path, cues: list[SrtCue]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".srt.tmp")
     tmp.write_text(render_srt_cues(cues), encoding="utf-8")
-    os.replace(tmp, path)
+    try:
+        os.replace(tmp, path)
+    except PermissionError as exc:
+        tmp.unlink(missing_ok=True)
+        raise SrtFileInUseError(path) from exc
 
 
 def _read_cues(path: Path) -> list[SrtCue]:
@@ -132,7 +169,7 @@ async def _emit(db: AsyncSession, job: SrtJob, row: SrtJobMarket) -> None:
             "status": row.status,
             "progressPct": row.progress_pct,
             "errorMessage": row.error_message,
-            "hasOutput": has_output(job.id, row.market_code),
+            "hasOutput": has_output(job, row.market_code),
             "costUsd": row.cost_usd,
         },
     )
@@ -157,13 +194,16 @@ async def _update_market(job_id: UUID, market_id: UUID, *, only_from: str | None
 async def create_job(
     db: AsyncSession, *, user_id: UUID, file_name: str, cues: list[SrtCue]
 ) -> SrtJob:
-    job = SrtJob(id=uuid4(), user_id=user_id, file_name=file_name, cue_count=len(cues))
+    job = SrtJob(
+        id=uuid4(), user_id=user_id, file_name=file_name, cue_count=len(cues), folder_name=_reserve_folder(file_name)
+    )
+    folder = job_dir(job)
     try:
-        await asyncio.to_thread(_write_cues, job_dir(job.id) / SOURCE_FILE, cues)
+        await asyncio.to_thread(_write_cues, source_path(job), cues)
         db.add(job)
         await db.commit()
     except BaseException:
-        shutil.rmtree(job_dir(job.id), ignore_errors=True)
+        shutil.rmtree(folder, ignore_errors=True)
         raise
     return job
 
@@ -304,7 +344,7 @@ async def _translate(
             raise RuntimeError("Không tìm thấy thị trường đã chọn.")
         market = with_machine_settings(market)
         code = market.code
-        source = job_dir(job_id) / SOURCE_FILE
+        source = source_path(job)
         if not source.is_file():
             raise RuntimeError("Không tìm thấy file SRT gốc.")
         original_text = source.read_text(encoding="utf-8")
@@ -331,7 +371,7 @@ async def _translate(
             SrtCue(src.index, src.start, src.end, out.text if out.text.strip() else src.text)
             for src, out in zip(cues, result.cues, strict=True)
         ]
-        await asyncio.to_thread(_write_cues, translated_path(job_id, code), lines)
+        await asyncio.to_thread(_write_cues, translated_path(job, code), lines)
         shutil.rmtree(translation.cache_root, ignore_errors=True)
         await _retry_db_write(
             "SRT job completed status",
@@ -422,11 +462,44 @@ async def cancel(db: AsyncSession, job: SrtJob) -> bool:
 async def delete(db: AsyncSession, job: SrtJob) -> None:
     if any(job_id == job.id for job_id, _market in _runs):
         raise SrtJobBusyError(str(job.id))
+    codes = [row.market_code for row in await job_markets(db, job.id)]
+    # Files first, the source last: when one is in use the job stays and can be deleted later.
+    for path in (*(translated_path(job, code) for code in codes), source_path(job)):
+        try:
+            path.unlink(missing_ok=True)
+        except PermissionError as exc:
+            raise SrtFileInUseError(path) from exc
+    with suppress(OSError):
+        # Only when empty: people may keep their own files next to the translations.
+        job_dir(job).rmdir()
     await db.execute(sql_delete(SrtJobMarket).where(SrtJobMarket.job_id == job.id))
     await db.execute(sql_delete(SrtJob).where(SrtJob.id == job.id))
     await db.commit()
-    for folder in (job_dir(job.id), _data_dir() / ".translation-cache" / str(job.id)):
-        await asyncio.to_thread(shutil.rmtree, folder, ignore_errors=True)
+    cache = _data_dir() / ".translation-cache" / str(job.id)
+    await asyncio.to_thread(shutil.rmtree, cache, ignore_errors=True)
+
+
+async def _move_hidden_files(db: AsyncSession) -> None:
+    """The first version kept files in .srt-jobs/<id>/. A file in use is moved on a later start."""
+    for job in (await db.execute(select(SrtJob))).scalars().all():
+        old = _data_dir() / _OLD_FOLDER / str(job.id)
+        if not job.folder_name:
+            # Saved before moving, so an interrupted move continues into the same folder.
+            job.folder_name = _reserve_folder(job.file_name)
+            await db.commit()
+        if not old.is_dir():
+            continue
+        job_dir(job).mkdir(parents=True, exist_ok=True)
+        for path in list(old.glob("*.srt")):
+            target = source_path(job) if path.name == "source.srt" else translated_path(job, path.stem)
+            try:
+                os.replace(path, target)
+            except OSError as exc:
+                logger.warning("SRT file %s not moved yet: %s", path, exc)
+        with suppress(OSError):
+            old.rmdir()
+    with suppress(OSError):
+        (_data_dir() / _OLD_FOLDER).rmdir()
 
 
 async def recover_interrupted_jobs() -> int:
@@ -442,6 +515,7 @@ async def recover_interrupted_jobs() -> int:
             update(SrtJobMarket).where(SrtJobMarket.status == "stopping").values(status="idle", updated_at=now)
         )
         await db.commit()
+        await _move_hidden_files(db)
         return failed.rowcount + stopped.rowcount
 
 
@@ -451,8 +525,8 @@ async def build_compare(
     """Same shape as the pipeline's compare view, so both use one window."""
     rows = await job_markets(db, job.id)
     markets = {m.id: with_machine_settings(m) for m in await _load_markets(cloud_db)}
-    source = _read_cues(job_dir(job.id) / SOURCE_FILE)
-    outputs = {row.market_code: _read_cues(translated_path(job.id, row.market_code)) for row in rows}
+    source = _read_cues(source_path(job))
+    outputs = {row.market_code: _read_cues(translated_path(job, row.market_code)) for row in rows}
 
     items: list[AvailableTranslationItem] = []
     for row in rows:

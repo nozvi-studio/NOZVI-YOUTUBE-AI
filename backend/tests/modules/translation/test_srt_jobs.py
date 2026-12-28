@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -16,7 +17,7 @@ from backend.app.core import local_db
 from backend.app.core.database import get_db
 from backend.app.core.security import get_current_profile
 from backend.app.models.market import Market
-from backend.app.models.srt_job import SrtJobMarket
+from backend.app.models.srt_job import SrtJob, SrtJobMarket
 from backend.app.main import create_app
 from backend.app.modules.translation import srt_jobs, srt_jobs_router
 from backend.app.modules.translation.translation_state import TranslationPausedError
@@ -68,7 +69,7 @@ class _Case:
         return {row.market_code: (row.status, row.progress_pct) for row in rows}
 
     def output(self, job, code):
-        return parse_srt_cues((srt_jobs.job_dir(job.id) / f"{code}.srt").read_text(encoding="utf-8"))
+        return parse_srt_cues(srt_jobs.translated_path(job, code).read_text(encoding="utf-8"))
 
 
 @pytest_asyncio.fixture
@@ -255,13 +256,13 @@ async def test_delete_is_refused_while_translating_then_removes_everything(case)
     async with case.factory() as db:
         with pytest.raises(srt_jobs.SrtJobBusyError):
             await srt_jobs.delete(db, job)
-    assert (srt_jobs.job_dir(job.id) / "source.srt").is_file()
+    assert srt_jobs.source_path(job).is_file()
     release.set()
     await work
     async with case.factory() as db:
         await srt_jobs.delete(db, job)
         assert await srt_jobs.list_jobs(db) == []
-    assert not srt_jobs.job_dir(job.id).exists() and not cache.exists()
+    assert not srt_jobs.job_dir(job).exists() and not cache.exists()
 
 
 @pytest.mark.asyncio
@@ -455,9 +456,9 @@ async def test_upload_name_cannot_leave_the_job_folder(case, client):
     assert job["fileName"] == "x.srt"
     await _translate(client, job, case.markets[0])
     await _finish_all()
-    folders = list((case.data_dir / ".srt-jobs").iterdir())
-    assert sorted(p.name for p in folders[0].iterdir()) == ["KR.srt", "source.srt"]
-    assert {p.name for p in case.data_dir.iterdir()} == {".srt-jobs", ".translation-cache"}
+    files = [p.relative_to(case.data_dir).as_posix() for p in case.data_dir.rglob("*.srt")]
+    assert sorted(files) == ["_SRT/x/x.KR.srt", "_SRT/x/x.srt"]
+    assert {p.name for p in case.data_dir.iterdir()} == {"_SRT", ".translation-cache"}
 
 
 @pytest.mark.asyncio
@@ -565,3 +566,91 @@ async def test_every_step_is_logged_with_the_file_name(case, client):
     assert kinds.count("srt_job_stopped") == 1
     assert all("phim.srt" in message for _kind, message, _values in case.logs)
     assert all(v["metadata"]["fileName"] == "phim.srt" and v["actor_id"] == case.user_id for _k, _m, v in case.logs)
+
+
+@pytest.mark.asyncio
+async def test_same_name_gets_its_own_folder(case, client):
+    jobs = (await _upload(client, ("phim.srt", SRT), ("PHIM.srt", SRT), ("a.KR.srt", SRT))).json()["jobs"]
+    for job in jobs:
+        await _translate(client, job, case.markets[0])
+    await _finish_all()
+    root = case.data_dir / "_SRT"
+    assert sorted(p.name for p in root.iterdir()) == ["PHIM (2)", "a.KR", "phim"]
+    assert sorted(p.name for p in (root / "PHIM (2)").iterdir()) == ["PHIM (2).KR.srt", "PHIM (2).srt"]
+    assert sorted(p.name for p in (root / "a.KR").iterdir()) == ["a.KR.KR.srt", "a.KR.srt"]
+
+
+@pytest.mark.asyncio
+async def test_long_names_still_fit_in_a_windows_path(case, client):
+    job = (await _upload(client, (f"{'x' * 230}.srt", SRT))).json()["jobs"][0]
+    assert job["fileName"] == f"{'x' * 230}.srt"
+    [source] = (case.data_dir / "_SRT").rglob("*.srt")
+    assert len(source.parent.name) <= 60 and len(source.name) <= 64
+
+
+@pytest.mark.asyncio
+async def test_delete_keeps_files_the_user_added(case, client):
+    job = (await _upload(client, ("phim.srt", SRT))).json()["jobs"][0]
+    await _translate(client, job, case.markets[0])
+    await _finish_all()
+    note = case.data_dir / "_SRT" / "phim" / "ghi chu.txt"
+    note.write_text("x", encoding="utf-8")
+    assert (await client.delete(f"/srt-jobs/{job['id']}")).status_code == 204
+    assert [p.name for p in note.parent.iterdir()] == ["ghi chu.txt"]
+
+
+@pytest.mark.asyncio
+async def test_file_open_elsewhere_is_reported_and_kept(case, client, monkeypatch):
+    job = (await _upload(client, ("phim.srt", SRT))).json()["jobs"][0]
+    await _translate(client, job, case.markets[0])
+    await _finish_all()
+    real_unlink, real_replace = Path.unlink, srt_jobs.os.replace
+
+    def locked_unlink(path, *args, **kwargs):
+        if path.name == "phim.KR.srt":
+            raise PermissionError(13, "in use")
+        return real_unlink(path, *args, **kwargs)
+
+    def locked_replace(source, target):
+        if Path(target).name == "phim.KR.srt":
+            raise PermissionError(13, "in use")
+        return real_replace(source, target)
+
+    monkeypatch.setattr(Path, "unlink", locked_unlink)
+    monkeypatch.setattr(srt_jobs.os, "replace", locked_replace)
+    refused = await client.delete(f"/srt-jobs/{job['id']}")
+    assert refused.status_code == 409 and "phim.KR.srt" in refused.json()["detail"]
+    await _translate(client, job, case.markets[0])
+    await _finish_all()
+    [listed] = (await client.get("/srt-jobs")).json()
+    assert "phim.KR.srt" in listed["markets"][0]["errorMessage"]
+    assert (case.data_dir / "_SRT" / "phim" / "phim.srt").is_file()
+
+
+@pytest.mark.asyncio
+async def test_files_from_the_hidden_folder_are_moved_once(case):
+    job, _ids = await case.add(case.markets[0])
+    srt_jobs._runs.clear()
+    # The state left by the previous version: no folder name, files under the job id.
+    old = case.data_dir / ".srt-jobs" / str(job.id)
+    old.mkdir(parents=True)
+    srt_jobs.source_path(job).replace(old / "source.srt")
+    srt_jobs.job_dir(job).rmdir()
+    (old / "KR.srt").write_text("dịch", encoding="utf-8")
+    async with case.factory() as db:
+        await db.execute(update(SrtJob).values(folder_name=""))
+        await db.commit()
+    for _ in range(2):
+        await srt_jobs.recover_interrupted_jobs()
+    files = [p.relative_to(case.data_dir).as_posix() for p in case.data_dir.rglob("*.srt")]
+    assert sorted(files) == ["_SRT/phim/phim.KR.srt", "_SRT/phim/phim.srt"]
+    assert not (case.data_dir / ".srt-jobs").exists()
+    async with case.factory() as db:
+        [(moved, _rows)] = await srt_jobs.list_jobs(db)
+    assert srt_jobs.has_output(moved, "KR")
+
+
+@pytest.mark.asyncio
+async def test_job_without_a_folder_never_points_at_the_shared_one(case):
+    with pytest.raises(ValueError):
+        srt_jobs.job_dir(SrtJob(id=uuid4(), user_id=uuid4(), file_name="a.srt", cue_count=1, folder_name=""))

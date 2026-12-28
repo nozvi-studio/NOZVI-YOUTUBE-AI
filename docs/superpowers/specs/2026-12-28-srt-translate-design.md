@@ -33,7 +33,7 @@ Trang mới nhận file SRT, dịch sang một hoặc nhiều thị trường, h
 ```
 
 - **Thêm file:** thả vào là file lên danh sách ngay, chưa dịch gì (người dùng yêu cầu ngày 2026-12-28, thay cho khung chờ gửi riêng). Tối đa 20 file mỗi lượt, 5 MB mỗi file. File hỏng không chặn file khác: app báo tên và lý do của từng file bị bỏ.
-- **Chọn thị trường:** riêng cho từng file, ngay trên dòng, bằng cùng ô chọn với bảng render. Chọn xong bấm "Dịch". File đã dịch vẫn tick thêm được, app chỉ dịch phần chưa xong. Chỉ hiện thị trường đang bật.
+- **Chọn thị trường:** riêng cho từng file, ngay trên dòng, bằng cùng ô chọn với bảng render. Chọn xong bấm "Dịch". File đã dịch vẫn tick thêm được, app chỉ dịch phần chưa xong. Mọi thị trường đang tick đều xong thì nút là "Dịch lại" và dịch lại đúng các thị trường đó. Chỉ hiện thị trường đang bật.
 - **Danh sách:** mới nhất ở trên, mỗi thị trường một thanh tiến độ. Tiến độ tự cập nhật. Tìm theo tên, lọc theo trạng thái.
 - **Xem chi tiết:** dùng lại cửa sổ so sánh của bước dịch: câu gốc và bản dịch cạnh nhau, đổi thị trường, xem nhiều thị trường cùng lúc, tải file gốc và bản dịch. Không có mục đọc chữ trên hình và SRT có nhãn người nói.
 - **Dừng:** áp dụng cho mọi thị trường đang chạy của file. Đoạn đang gửi đi vẫn chạy nốt rồi mới dừng.
@@ -66,10 +66,10 @@ Chỉ nằm trên máy, không đổi cấu trúc cloud.
 | --- | --- |
 | Bảng `srt_jobs` | Mã, người gửi, tên file, số câu, ngày tạo |
 | Bảng `srt_job_markets` | Một dòng cho mỗi file và thị trường: mã thị trường, trạng thái, phần trăm, lỗi |
-| `data/.srt-jobs/<mã>/` | `source.srt` và `<MÃ THỊ TRƯỜNG>.srt` |
+| `data/_SRT/<tên>/` | `<tên>.srt` và `<tên>.<MÃ THỊ TRƯỜNG>.srt`. Trùng tên thì thêm " (2)" (đổi từ folder ẩn `.srt-jobs` theo yêu cầu ngày 2026-12-28) |
 
 - Mỗi thị trường một dòng riêng, để nhiều thị trường cập nhật cùng lúc không ghi đè nhau.
-- Thư mục bắt đầu bằng dấu chấm nên phần quét video bỏ qua.
+- Phần quét video bỏ qua `_SRT`.
 - Mọi tài khoản trên cùng máy thấy danh sách của nhau, giống video.
 - Trạng thái: `queued`, `translating`, `stopping` (đang chờ đoạn cuối), `completed`, `failed`, `idle` (đã dừng).
 - Bản dịch cũ vẫn tải được khi đang dịch lại hoặc đã dừng giữa chừng.

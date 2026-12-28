@@ -245,20 +245,18 @@ export function SrtJobTable({
                             {canStop ? "Dừng" : "Đang dừng..."}
                           </button>
                         ) : (
-                          (targets.length > 0 || status === "new") && (
-                            <button
-                              type="button"
-                              disabled={isBusy || targets.length === 0}
-                              title={targets.length === 0 ? "Chọn thị trường trước khi dịch" : undefined}
-                              onClick={() => {
-                                setDraft(job.id, null);
-                                onTranslate(job, targets);
-                              }}
-                              className={BTN_PRIMARY}
-                            >
-                              {isRetry && status !== "new" ? "Dịch lại" : "Dịch"}
-                            </button>
-                          )
+                          <button
+                            type="button"
+                            disabled={isBusy || targets.length === 0}
+                            title={targets.length === 0 ? "Chọn thị trường trước khi dịch" : undefined}
+                            onClick={() => {
+                              setDraft(job.id, null);
+                              onTranslate(job, targets);
+                            }}
+                            className={BTN_PRIMARY}
+                          >
+                            {status !== "new" && isRetry ? "Dịch lại" : "Dịch"}
+                          </button>
                         )}
                         <button type="button" onClick={() => onOpen(job, null)} className={BTN_GHOST}>
                           Xem chi tiết
