@@ -551,7 +551,7 @@ def _merge_4_and_5(items):
 def test_merged_lines_do_not_shift_the_rest():
     model = _ScriptedModel(lambda items, n: _merge_4_and_5(items) if n == 1 else _faithful(items))
     source, out = _translate_ten(model)
-    assert out[5:] == [f"T-{t}" for t in source[5:]] and out[4] == f"T-{source[4]}"
+    assert out == [f"T-{t}" for t in source]
     assert len(model.asked) == 2
 
 
@@ -577,6 +577,16 @@ def test_stubborn_model_falls_back_to_one_line_at_a_time():
     source, out = _translate_ten(model)
     assert out == [f"T-{t}" for t in source]
     assert len(model.asked) <= 12 and max(map(len, model.asked[1:])) <= 10
+
+
+def test_odd_single_line_replies_do_not_break_the_job():
+    def reply(items, _n):
+        if len(items) > 1:
+            return []
+        return ["junk", {"index": 9, "text": "nửa đầu"}, {"index": 10, "text": "nửa sau"}]
+
+    _source, out = _translate_ten(_ScriptedModel(reply))
+    assert out == ["nửa đầu nửa sau"] * 10
 
 
 def test_correct_reply_makes_one_call():

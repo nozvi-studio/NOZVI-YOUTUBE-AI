@@ -306,15 +306,18 @@ async def translate_srt_cues_with_claude(
                         f"Dịch khối phụ đề sau sang {lang_label} theo đúng max_chars rồi gọi công cụ "
                         f"submit_srt_translations.{speaker_hint}\n\n",
                     )
-                    text = next((t for r in reply if (t := str(r.get("text") or "").strip())), "")
+                    # The model may split even a single line; both halves belong to it.
+                    parts = [str(r.get("text") or "").strip() for r in reply if isinstance(r, dict)]
+                    text = " ".join(part for part in parts if part)
                     if text:
                         batch_entries[item["index"]] = text
                 if misplaced:
                     logger.warning(
-                        "event=translation_realigned batch=%d lines=%d single=%d",
+                        "event=translation_realigned batch=%d lines=%d single=%d still_chinese=%d",
                         batch_idx,
                         len(misplaced),
                         len(stubborn),
+                        sum(1 for t in batch_entries.values() if no_chinese and _CHINESE_CHARACTER.search(t)),
                     )
 
                 over_budget_items = [

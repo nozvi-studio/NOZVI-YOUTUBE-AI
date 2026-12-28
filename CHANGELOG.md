@@ -19,22 +19,24 @@ Mẫu:
 ---
 
 ## fix/translation-line-shift
-- **Trạng thái:** Đang làm | **Từ:** feat/srt-translate | **Ngày:** 2026-12-28
+- **Trạng thái:** Đã merge vào dev | **Từ:** feat/srt-translate | **Ngày:** 2026-12-28
 - **Mục tiêu:** mỗi dòng dịch luôn nằm đúng dòng gốc của nó.
 - **Nguyên nhân:** model gộp hai câu ngắn nhưng vẫn đếm tiếp, các câu sau bị đẩy lên một dòng. App dịch bù đúng câu cuối bị thiếu nên đoạn lệch ở giữa bị che mất.
 - **Đã xong:**
   - Model phải chép lại đầu câu gốc trước mỗi bản dịch. App chỉ nhận câu khớp cả số thứ tự và phần chép lại; câu không khớp được dịch lại theo nhóm 10 câu, rồi từng câu.
   - Bản dịch còn chữ Hán (khi ngôn ngữ đích không dùng) cũng được dịch lại.
   - Bước rút gọn câu dài được kiểm tra như vậy.
-- **Đo với dịch vụ thật** (6 lượt 50 câu, tiếng Hàn và Việt): bản cũ lệch ở 3/6 lượt, bản mới không lệch câu nào trong 3 lần chạy. Chi phí tăng khoảng 15%, mỗi lượt chậm thêm khoảng 2-3 giây.
+- **Đo với dịch vụ thật** (6 lượt 50 câu, tiếng Hàn và Việt): bản cũ lệch ở 3/6 lượt, bản mới không lệch câu nào trong 4 lần chạy. Chi phí tăng khoảng 15%, mỗi lượt chậm thêm khoảng 2-3 giây.
 - **Còn lại:**
   - Bản đã dịch trước đây không tự sửa: TT012410, TT142422 và video cũ cần dịch lại nếu bị lệch.
   - Video đang dịch dở lúc cập nhật sẽ dịch lại từ đầu.
+  - Bấm dừng khi app đang dịch lại các câu sai chỗ thì mất phần đã dịch của lượt 50 câu đó.
+  - File phụ đề bị trùng số thứ tự: trang Dịch SRT đã tự đánh số lại, bước dịch của pipeline thì chưa.
 - **Phạm vi:** 5 file code ở `modules/translation`, 2 file test. Ảnh hưởng bước dịch của pipeline, trang Dịch SRT và phần rút gọn câu ở bước giọng đọc.
-- **Kiểm tra:** lúc merge chạy toàn bộ và đạt: 765 test backend, 93 test frontend, 9 E2E, `lint-imports`, build. Đã đo với dịch vụ thật như trên.
+- **Kiểm tra:** lúc merge chạy toàn bộ và đạt: 769 test backend, 93 test frontend, 9 E2E, `lint-imports`, build. Đã đo với dịch vụ thật như trên. Review độc lập tìm ra 3 lỗi quan trọng (câu bị gộp vẫn được nhận, gọi lại quá nhiều khi model chép hơi khác, câu trả lời lạ làm hỏng lần dịch) và 5 lỗi nhỏ: đã sửa 3 lỗi quan trọng và 3 lỗi nhỏ kèm test.
 
 ## feat/srt-translate
-- **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2026-12-28
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-28
 - **Mục tiêu:** dịch file SRT có sẵn sang nhiều thị trường mà không cần video.
 - **Đã xong:**
   - Trang "Dịch SRT" (`/translate-srt`): thả file vào là lên danh sách ngay (tên, số câu, thị trường, trạng thái, tiến độ), chọn thị trường riêng cho từng file rồi bấm "Dịch", thanh tiến độ từng thị trường, tìm, lọc, dừng, dịch lại, xem câu gốc cạnh bản dịch, tải về, xóa.
@@ -52,7 +54,7 @@ Mẫu:
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25
 - **Mục tiêu:** đưa PRD khớp với sản phẩm hiện tại.
 - **Đã xong:** sửa mục tiêu và F-25 (giọng, tốc độ đọc riêng từng máy), thêm US-36 (chọn file để xóa), ghi ngoại lệ "Dọn cache" ở US-31, thêm 4 giới hạn về đọc phụ đề và dịch vào mục 8.
-- **Còn lại:** tìm nguyên nhân bản dịch lệch dòng.
+- **Còn lại:** không.
 - **Phạm vi:** 2 file tài liệu, không đổi code.
 - **Kiểm tra:** không cần chạy test.
 

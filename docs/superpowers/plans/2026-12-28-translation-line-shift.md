@@ -49,7 +49,7 @@
 - `source_key(text: str) -> str`: 6 ký tự đầu sau khi bỏ khoảng trắng hai đầu.
 - `accept_entries(items: list[dict], returned: list[dict]) -> dict[int, str]`: `items` có `index` và `source`; trả về các câu được nhận, không gồm câu trống.
 
-- [ ] **Step 1: Viết test đỏ**
+- [x] **Step 1: Viết test đỏ**
 
 ```python
 def _items(*texts):
@@ -79,9 +79,9 @@ def test_reply_without_any_source_counts_only_when_complete():
     assert accept_entries(items, [{"index": 1, "text": "A"}]) == {}
 ```
 
-- [ ] **Step 2:** Chạy `pytest backend/tests/modules/translation/test_translation_alignment.py -q`. Expected: lỗi import.
-- [ ] **Step 3:** Viết module. So khóa bằng cách giữ lại ký tự `isalnum()` rồi `casefold()`. Bỏ qua phần tử không phải dict hoặc số thứ tự không đọc được. Nhận trường hợp không có `source` thì ghi cảnh báo.
-- [ ] **Step 4:** Chạy lại. Expected: 5 passed.
+- [x] **Step 2:** Chạy `pytest backend/tests/modules/translation/test_translation_alignment.py -q`. Expected: lỗi import.
+- [x] **Step 3:** Viết module. So khóa bằng cách giữ lại ký tự `isalnum()` rồi `casefold()`. Bỏ qua phần tử không phải dict hoặc số thứ tự không đọc được. Nhận trường hợp không có `source` thì ghi cảnh báo.
+- [x] **Step 4:** Chạy lại. Expected: 5 passed.
 
 ### Task 2: Dùng trong lõi dịch
 
@@ -89,8 +89,8 @@ def test_reply_without_any_source_counts_only_when_complete():
 
 **Interfaces:** Consumes `source_key`, `accept_entries`. Chữ ký `translate_srt_cues_with_claude` và `condense_single_cue_text` giữ nguyên.
 
-- [ ] **Step 1:** Chạy các bộ test ở mục "Test sẽ chạy", ghi số test đạt làm mốc.
-- [ ] **Step 2: Viết test đỏ**, dùng chuỗi nhà cung cấp giả:
+- [x] **Step 1:** Chạy các bộ test ở mục "Test sẽ chạy", ghi số test đạt làm mốc.
+- [x] **Step 2: Viết test đỏ**, dùng chuỗi nhà cung cấp giả:
   - `test_merged_lines_do_not_shift_the_rest`: 10 câu, lượt đầu gộp câu 4 và 5 rồi đếm tiếp. Kết quả câu 6 đến 10 là bản dịch của chính nó.
   - `test_merge_and_split_with_a_full_count_is_caught`: gộp câu 2-3, tách câu 7 làm hai, đủ 10 câu. Mọi câu đúng chỗ.
   - `test_stubborn_model_falls_back_to_one_line_at_a_time`: nhóm nào cũng trả lệch. Mỗi câu cuối cùng được gửi riêng và đúng chỗ, tổng số lần gọi không quá 1 + 1 + 10 cho 10 câu.
@@ -98,32 +98,32 @@ def test_reply_without_any_source_counts_only_when_complete():
   - `test_shifted_condense_reply_keeps_the_first_pass`: lượt rút gọn trả lệch `source` thì giữ bản đầu.
   - `test_failed_retry_reports_an_error`: lần dịch lại lỗi mạng thì ném `SrtTranslationError`.
   - `test_pause_stops_before_the_retry`: dừng sau lượt đầu thì không gọi thêm, ném `TranslationPausedError`.
-- [ ] **Step 3:** Chạy. Expected: các test lệch dòng đỏ, `test_correct_reply_makes_one_call` xanh.
-- [ ] **Step 4:** Khai báo kết quả: thêm `source` (chuỗi, bắt buộc, đứng giữa `index` và `text`). `claude_client.SUBMIT_TRANSLATIONS_TOOL` dùng lại `TOOL_NAME`, `TOOL_DESCRIPTION`, `TOOL_PARAMETERS` của `translation_providers`, không giữ hai bản khai báo.
-- [ ] **Step 5:** Lõi dịch: gửi `source` trong mỗi câu và dặn "chép nguyên `source` của khối trước khi viết `text`; không gộp, không tách khối". Thay lượt vá câu thiếu bằng `_repair(items, accepted)` theo hai bước trong thiết kế. Lượt rút gọn nhận kết quả qua `accept_entries`, giữ nguyên điều kiện ngắn hơn và đúng ngôn ngữ. `condense_single_cue_text` gửi kèm `source` của chính câu đó.
-- [ ] **Step 6:** Ghi log `event=translation_realigned batch=%d lines=%d single=%d` khi có câu phải dịch lại.
-- [ ] **Step 7:** Chạy lại các bộ test ở step 1. Expected: bằng mốc cộng 7 test mới, không sửa test cũ.
+- [x] **Step 3:** Chạy. Expected: các test lệch dòng đỏ, `test_correct_reply_makes_one_call` xanh.
+- [x] **Step 4:** Khai báo kết quả: thêm `source` (chuỗi, bắt buộc, đứng giữa `index` và `text`). `claude_client.SUBMIT_TRANSLATIONS_TOOL` dùng lại `TOOL_NAME`, `TOOL_DESCRIPTION`, `TOOL_PARAMETERS` của `translation_providers`, không giữ hai bản khai báo.
+- [x] **Step 5:** Lõi dịch: gửi `source` trong mỗi câu và dặn "chép nguyên `source` của khối trước khi viết `text`; không gộp, không tách khối". Thay lượt vá câu thiếu bằng `_repair(items, accepted)` theo hai bước trong thiết kế. Lượt rút gọn nhận kết quả qua `accept_entries`, giữ nguyên điều kiện ngắn hơn và đúng ngôn ngữ. `condense_single_cue_text` gửi kèm `source` của chính câu đó.
+- [x] **Step 6:** Ghi log `event=translation_realigned batch=%d lines=%d single=%d` khi có câu phải dịch lại.
+- [x] **Step 7:** Chạy lại các bộ test ở step 1. Expected: bằng mốc cộng 7 test mới, không sửa test cũ.
 
 ### Task 3: Bỏ phần dịch dở của bản cũ
 
 **Files:** Modify `srt_translator.py` (`translate_text_for_market`). Test `test_srt_translation.py`.
 
-- [ ] **Step 1: Viết test đỏ** `test_partial_work_from_the_old_format_is_not_reused`: đặt sẵn một thư mục cache theo công thức cũ, engine giả nhận `cache_dir` khác thư mục đó.
-- [ ] **Step 2:** Thêm `align:1` vào chuỗi tính `cache_hash`.
-- [ ] **Step 3:** Chạy lại. Expected: đạt.
+- [x] **Step 1: Viết test đỏ** `test_partial_work_from_the_old_format_is_not_reused`: đặt sẵn một thư mục cache theo công thức cũ, engine giả nhận `cache_dir` khác thư mục đó.
+- [x] **Step 2:** Thêm `align:1` vào chuỗi tính `cache_hash`.
+- [x] **Step 3:** Chạy lại. Expected: đạt.
 
 ### Task 4: Đo với dịch vụ thật (cần người dùng đồng ý)
 
 Gửi 6 lượt 50 câu của TT012410 và TT142422, gồm các lượt đã biết bị lệch, sang tiếng Hàn và tiếng Việt bằng model đang dùng. Kết quả chỉ ghi vào thư mục tạm.
 
-- [ ] **Step 1:** Chạy cùng các câu đó bằng lõi cũ và lõi mới, cùng prompt và cấu hình.
-- [ ] **Step 2:** Ghi lại: số câu phải dịch lại, số token và chi phí mỗi bên, thời gian mỗi bên.
-- [ ] **Step 3:** Đọc từng câu của các lượt từng bị lệch để chắc nghĩa đúng dòng, kể cả trường hợp `source` đúng mà nghĩa là của câu bên cạnh.
-- [ ] **Step 4:** Báo số liệu cho người dùng. Vẫn còn lệch thì dừng và báo, không tự thêm cách khác.
+- [x] **Step 1:** Chạy cùng các câu đó bằng lõi cũ và lõi mới, cùng prompt và cấu hình.
+- [x] **Step 2:** Ghi lại: số câu phải dịch lại, số token và chi phí mỗi bên, thời gian mỗi bên.
+- [x] **Step 3:** Đọc từng câu của các lượt từng bị lệch để chắc nghĩa đúng dòng, kể cả trường hợp `source` đúng mà nghĩa là của câu bên cạnh.
+- [x] **Step 4:** Báo số liệu cho người dùng. Vẫn còn lệch thì dừng và báo, không tự thêm cách khác.
 
 ### Task 5: Tài liệu và kiểm tra cuối
 
-- [ ] **Step 1:** Cập nhật `CHANGELOG.md`, `STATUS.md`, `nozvi-pipeline.md` (bước dịch), `decisions.md` (vì sao chép lại đầu câu).
-- [ ] **Step 2:** Chạy các bộ test ở mục "Test sẽ chạy" và `lint-imports`, song song.
-- [ ] **Step 3:** `GN detect-changes --scope all`, so với danh sách file ở trên.
-- [ ] **Step 4:** Một lượt review độc lập bằng Opus trên diff, sửa lỗi nghiêm trọng và quan trọng kèm test.
+- [x] **Step 1:** Cập nhật `CHANGELOG.md`, `STATUS.md`, `nozvi-pipeline.md` (bước dịch), `decisions.md` (vì sao chép lại đầu câu).
+- [x] **Step 2:** Chạy các bộ test ở mục "Test sẽ chạy" và `lint-imports`, song song.
+- [x] **Step 3:** `GN detect-changes --scope all`, so với danh sách file ở trên.
+- [x] **Step 4:** Một lượt review độc lập bằng Opus trên diff, sửa lỗi nghiêm trọng và quan trọng kèm test.

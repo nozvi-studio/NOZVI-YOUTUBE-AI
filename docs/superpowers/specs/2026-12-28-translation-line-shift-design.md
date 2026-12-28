@@ -20,6 +20,8 @@ Bước rút gọn câu dài cũng ghép kết quả theo số thứ tự, nên 
 ## Cách làm
 
 - Mỗi câu gửi đi có thêm `source`: 6 ký tự đầu của câu gốc. Model phải chép lại `source` **trước** khi viết bản dịch, nên nó buộc phải nhìn đúng câu đang dịch.
+- Câu gốc không phải chữ Trung, Nhật thì `source` dài 16 ký tự, vì 6 ký tự không đủ phân biệt hai câu gần giống nhau.
+- Câu đứng ngay trước một câu thiếu hoặc sai chỗ cũng được dịch lại, vì có thể nó đang mang luôn ý của câu sau.
 - App chỉ nhận một câu khi cả số thứ tự và `source` cùng khớp. So sau khi bỏ dấu câu và khoảng trắng, không phân biệt hoa thường.
 - Một `source` xuất hiện ở sai số thứ tự thì câu mang đúng `source` đó cũng không được nhận: có thể nó chỉ là nửa sau của một câu bị tách.
 - Bản dịch còn chữ Hán, khi ngôn ngữ đích không dùng chữ Hán, coi như chưa dịch. Thêm sau lần đo thật đầu tiên: model chép luôn câu gốc vào chỗ bản dịch ở 10/50 câu của một lượt.
