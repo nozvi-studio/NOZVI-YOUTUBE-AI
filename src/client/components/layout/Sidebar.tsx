@@ -29,6 +29,10 @@ export function Sidebar() {
           title: "TransVoice Pipeline",
         },
         {
+          id: "srt-translate",
+          title: "Dịch SRT",
+        },
+        {
           id: "research",
           title: "Kênh & Script Velocity",
         },

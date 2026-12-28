@@ -265,6 +265,10 @@ async def check_tts_connection(
     }
 
 
+# Standalone SRT files. Every service type except "tts" also counts as translation.
+SRT_SERVICE_TYPE = "srt_translation"
+
+
 async def record_api_usage(
     db: AsyncSession,
     *,

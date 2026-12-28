@@ -86,10 +86,12 @@ export function TransVoiceUploadProvider({
   const {
     narrationListenersRef,
     renderListenersRef,
+    srtJobListenersRef,
     logListenersRef,
     monitoringListenersRef,
     subscribeNarrationUpdates,
     subscribeRenderUpdates,
+    subscribeSrtJobUpdates,
     subscribeLogUpdates,
     subscribeMonitoringSignals,
   } = useTransVoiceEventListeners();
@@ -239,6 +241,15 @@ export function TransVoiceUploadProvider({
         setIsSseConnected(true);
         if (event.type === "resync_required") {
           void refreshState();
+          for (const listener of srtJobListenersRef.current) {
+            listener(null);
+          }
+          return;
+        }
+        if (event.type === "srt_job_update") {
+          for (const listener of srtJobListenersRef.current) {
+            listener(event);
+          }
           return;
         }
         if (event.type === "log_update") {
@@ -438,6 +449,7 @@ export function TransVoiceUploadProvider({
       refreshState,
       subscribeNarrationUpdates,
       subscribeRenderUpdates,
+      subscribeSrtJobUpdates,
       subscribeLogUpdates,
       subscribeMonitoringSignals,
     }),
@@ -455,6 +467,7 @@ export function TransVoiceUploadProvider({
       scanDriveLink,
       submitDriveBatch,
       submitLocalUploadBatch,
+      subscribeSrtJobUpdates,
       subscribeLogUpdates,
       subscribeMonitoringSignals,
       subscribeNarrationUpdates,

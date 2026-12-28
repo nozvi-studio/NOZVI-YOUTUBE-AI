@@ -1,6 +1,7 @@
 export type WorkspaceView =
   | "research"
   | "transvoice"
+  | "srt-translate"
   | "markets"
   | "logs"
   | "settings";
@@ -24,6 +25,7 @@ const PATH_TO_ROUTE: Record<string, ParsedAppRoute> = {
   "/research": { workspace: "research", pipelineStep: 1 },
   "/srt": { workspace: "transvoice", pipelineStep: 1 },
   "/translate": { workspace: "transvoice", pipelineStep: 2 },
+  "/translate-srt": { workspace: "srt-translate", pipelineStep: 1 },
   "/tts": { workspace: "transvoice", pipelineStep: 3 },
   "/render": { workspace: "transvoice", pipelineStep: 4 },
   "/transvoice": { workspace: "transvoice", pipelineStep: 1 },
@@ -39,6 +41,7 @@ export function buildRoutePath(
   if (workspace === "transvoice") {
     return STEP_TO_PATH[pipelineStep] || "/srt";
   }
+  if (workspace === "srt-translate") return "/translate-srt";
   if (workspace === "markets") return "/markets";
   if (workspace === "logs") return "/logs";
   if (workspace === "settings") return "/settings";
@@ -63,6 +66,7 @@ export function parseAppRoute(
   }
   if (
     queryWorkspace === "research" ||
+    queryWorkspace === "srt-translate" ||
     queryWorkspace === "markets" ||
     queryWorkspace === "logs" ||
     queryWorkspace === "settings"

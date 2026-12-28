@@ -274,6 +274,7 @@ class NotificationHub:
             "batch_update",
             "narration_update",
             "render_update",
+            "srt_job_update",
         }:
             target_queues.update(self._admin_subscribers)
             if local_db.is_local_sqlite_mode() and event_name != "log_update":

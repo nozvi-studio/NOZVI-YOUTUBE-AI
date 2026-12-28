@@ -1,12 +1,10 @@
 import React from "react";
 import type { PipelineStepId } from "../../../contexts/AuthContext.tsx";
 import {
-  getDailyApiUsage,
   getMarketGlobalConfig,
   listMarkets,
 } from "../../../services/marketApi.ts";
 import type {
-  DailyApiUsageResponse,
   Market,
   MarketGlobalConfig,
 } from "../../../types/market.ts";
@@ -30,9 +28,6 @@ export function useTransVoiceWorkspaceData({
   const [activeMarkets, setActiveMarkets] = React.useState<Market[]>([]);
   const [marketConfig, setMarketConfig] =
     React.useState<MarketGlobalConfig | null>(null);
-  const [dailyUsage, setDailyUsage] =
-    React.useState<DailyApiUsageResponse | null>(null);
-  const [isLoadingUsage, setIsLoadingUsage] = React.useState(false);
   const [selectedMarketId, setSelectedMarketId] = React.useState<string>(
     () => getDefaultMarketId() || ""
   );
@@ -66,17 +61,13 @@ export function useTransVoiceWorkspaceData({
       const token = await getAccessToken();
       if (!token) return;
       try {
-        const [items, globalCfg, usageData] = await Promise.all([
+        const [items, globalCfg] = await Promise.all([
           listMarkets(token, { isActive: true }),
           getMarketGlobalConfig(token).catch(() => null),
-          activeStep === 2
-            ? getDailyApiUsage(token, 7).catch(() => null)
-            : Promise.resolve(null),
         ]);
         if (cancelled) return;
         setActiveMarkets(items);
         if (globalCfg) setMarketConfig(globalCfg);
-        if (usageData) setDailyUsage(usageData);
         setSelectedMarketId((prev) => {
           const preferred = prev || getDefaultMarketId() || "";
           if (preferred && items.some((m) => m.id === preferred)) {
@@ -101,10 +92,6 @@ export function useTransVoiceWorkspaceData({
     setStagedItems,
     activeMarkets,
     marketConfig,
-    dailyUsage,
-    setDailyUsage,
-    isLoadingUsage,
-    setIsLoadingUsage,
     selectedMarketId,
     translatingTaskIds,
     setTranslatingTaskIds,

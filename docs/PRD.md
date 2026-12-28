@@ -1,6 +1,6 @@
 # PRD: NOZVI Studio
 
-Cập nhật: **2026-12-25**, theo code trên nhánh `dev`.
+Cập nhật: **2026-12-28**, theo code trên nhánh `dev`.
 
 Tài liệu này trả lời: sản phẩm làm gì, cho ai, và thế nào là đạt. Tình trạng kỹ thuật và giới hạn chi tiết nằm ở [STATUS.md](STATUS.md), cách xử lý từng bước ở [nozvi-pipeline.md](nozvi-pipeline.md), lý do các lựa chọn ở [decisions.md](decisions.md).
 
@@ -143,6 +143,7 @@ Tiêu chí nghiệm thu mô tả hành vi app phải giữ. Mã trong cột "Ch�
 | US-34 | Là người làm video, tôi muốn đổi sang máy khác mà không phải tạo lại thị trường. | Đăng nhập máy khác thấy đủ thị trường và thuật ngữ. Giọng và tốc độ bắt đầu từ mức ban đầu, chỉnh lại được trên máy đó. | P1 | F-25 |
 | US-35 | Là quản trị viên, tôi muốn xem việc của mọi máy ở một nơi. | Lịch sử công việc gộp từ các máy, tìm được theo tên máy, tên video hoặc người chạy. | P1 | F-19 |
 | US-36 | Là người làm video, tôi muốn chọn từng file của video để xóa, để làm lại một bước hoặc lấy lại chỗ trống mà không mất cả video. | Thấy danh sách file kèm dung lượng. Chọn file nào xóa file đó, bước tương ứng về "chưa làm". Không chọn hoặc chọn hết thì xóa cả video. Không xóa được khi video đang xử lý. | P1 | F-02 |
+| US-37 | Là người làm video, tôi muốn dịch file SRT có sẵn sang nhiều thị trường mà không cần video. | Thả tối đa 20 file vào là lên danh sách ngay, chọn thị trường riêng cho từng file rồi dịch. Mỗi thị trường có tiến độ riêng, dừng và dịch lại được. Xem câu gốc cạnh bản dịch, tải SRT. Số dòng bằng file gốc. File hỏng được báo tên và lý do, không chặn file khác. | P1 | F-26 |
 
 ## 5. Chức năng
 
@@ -182,6 +183,7 @@ Tình trạng: **Có** là đang dùng được. **Cần kiểm chứng** là đ
 | F-23 | Cài đặt và khởi động | `setup-nozvi.bat` và `start-nozvi.bat`. | Cần kiểm chứng (chưa thử bản mới nhất trên máy mới hoàn toàn) |
 | F-24 | Giao diện tối và sáng | Mặc định tối, lưu theo máy. | Có |
 | F-25 | Dùng nhiều máy | Thị trường, thuật ngữ, nhà cung cấp và prompt dịch dùng chung. Giọng, tốc độ đọc và khóa dịch vụ riêng từng máy. Mỗi máy chỉ nhận việc của mình. | Có, khi dùng giọng từ thư viện chung |
+| F-26 | Dịch file SRT riêng | Trang riêng, không cần video. Cùng prompt, thuật ngữ và nhà cung cấp với F-06. Mỗi file tối đa 5 MB, 3 thị trường chạy cùng lúc. Có bảng chi phí dịch (tổng video và SRT), chi phí từng file và nhật ký riêng. | Có |
 
 ## 6. Yêu cầu phi chức năng
 

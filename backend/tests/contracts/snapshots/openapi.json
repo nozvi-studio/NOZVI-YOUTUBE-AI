@@ -146,6 +146,24 @@
         "title": "AvailableTranslationItem",
         "type": "object"
       },
+      "Body_create_srt_jobs_api_v1_srt_jobs_post": {
+        "properties": {
+          "files": {
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "format": "binary",
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "Body_create_srt_jobs_api_v1_srt_jobs_post",
+        "type": "object"
+      },
       "Body_upload_market_voice_sample_api_v1_markets__market_id__voice_sample__gender__post": {
         "properties": {
           "file": {
@@ -2381,6 +2399,24 @@
         "title": "OmnivoiceHealthRequest",
         "type": "object"
       },
+      "RejectedSrtFile": {
+        "properties": {
+          "fileName": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileName",
+          "reason"
+        ],
+        "title": "RejectedSrtFile",
+        "type": "object"
+      },
       "RenderConfigRequest": {
         "properties": {
           "encoder": {
@@ -2894,6 +2930,136 @@
           "originalText"
         ],
         "title": "SrtCompareCueResponse",
+        "type": "object"
+      },
+      "SrtJobCreateResponse": {
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/SrtJobResponse"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "rejected": {
+            "items": {
+              "$ref": "#/components/schemas/RejectedSrtFile"
+            },
+            "title": "Rejected",
+            "type": "array"
+          }
+        },
+        "required": [
+          "jobs",
+          "rejected"
+        ],
+        "title": "SrtJobCreateResponse",
+        "type": "object"
+      },
+      "SrtJobMarketResponse": {
+        "properties": {
+          "costUsd": {
+            "title": "Costusd",
+            "type": "number"
+          },
+          "errorMessage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errormessage"
+          },
+          "hasOutput": {
+            "title": "Hasoutput",
+            "type": "boolean"
+          },
+          "marketCode": {
+            "title": "Marketcode",
+            "type": "string"
+          },
+          "marketId": {
+            "format": "uuid",
+            "title": "Marketid",
+            "type": "string"
+          },
+          "progressPct": {
+            "title": "Progresspct",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "marketId",
+          "marketCode",
+          "status",
+          "progressPct",
+          "hasOutput",
+          "costUsd"
+        ],
+        "title": "SrtJobMarketResponse",
+        "type": "object"
+      },
+      "SrtJobResponse": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "cueCount": {
+            "title": "Cuecount",
+            "type": "integer"
+          },
+          "fileName": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "markets": {
+            "items": {
+              "$ref": "#/components/schemas/SrtJobMarketResponse"
+            },
+            "title": "Markets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "fileName",
+          "cueCount",
+          "createdAt",
+          "markets"
+        ],
+        "title": "SrtJobResponse",
+        "type": "object"
+      },
+      "SrtJobTranslateRequest": {
+        "properties": {
+          "marketIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Marketids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "marketIds"
+        ],
+        "title": "SrtJobTranslateRequest",
         "type": "object"
       },
       "StartRenderRequest": {
@@ -6472,6 +6638,366 @@
         "summary": "Get Video Transcript",
         "tags": [
           "Research"
+        ]
+      }
+    },
+    "/api/v1/srt-jobs": {
+      "get": {
+        "operationId": "list_srt_jobs_api_v1_srt_jobs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SrtJobResponse"
+                  },
+                  "title": "Response List Srt Jobs Api V1 Srt Jobs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Srt Jobs",
+        "tags": [
+          "SRT jobs"
+        ]
+      },
+      "post": {
+        "description": "Add SRT files to the list. Each one is translated once its markets are chosen.",
+        "operationId": "create_srt_jobs_api_v1_srt_jobs_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_srt_jobs_api_v1_srt_jobs_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SrtJobCreateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Srt Jobs",
+        "tags": [
+          "SRT jobs"
+        ]
+      }
+    },
+    "/api/v1/srt-jobs/{job_id}": {
+      "delete": {
+        "operationId": "delete_srt_job_api_v1_srt_jobs__job_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Srt Job",
+        "tags": [
+          "SRT jobs"
+        ]
+      }
+    },
+    "/api/v1/srt-jobs/{job_id}/cancel": {
+      "post": {
+        "operationId": "cancel_srt_job_api_v1_srt_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SrtJobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Srt Job",
+        "tags": [
+          "SRT jobs"
+        ]
+      }
+    },
+    "/api/v1/srt-jobs/{job_id}/compare": {
+      "get": {
+        "operationId": "compare_srt_job_api_v1_srt_jobs__job_id__compare_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "marketCode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Marketcode"
+            }
+          },
+          {
+            "in": "query",
+            "name": "allMarkets",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Allmarkets",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskSrtCompareResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Compare Srt Job",
+        "tags": [
+          "SRT jobs"
+        ]
+      }
+    },
+    "/api/v1/srt-jobs/{job_id}/download": {
+      "get": {
+        "description": "The translated file of one market, or the original without `marketCode`.",
+        "operationId": "download_srt_job_api_v1_srt_jobs__job_id__download_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "marketCode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Marketcode"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download Srt Job",
+        "tags": [
+          "SRT jobs"
+        ]
+      }
+    },
+    "/api/v1/srt-jobs/{job_id}/translate": {
+      "post": {
+        "description": "Translate to the given markets, again if needed; ones still running are left alone.",
+        "operationId": "translate_srt_job_api_v1_srt_jobs__job_id__translate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SrtJobTranslateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SrtJobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Translate Srt Job",
+        "tags": [
+          "SRT jobs"
         ]
       }
     },

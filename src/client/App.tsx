@@ -4,6 +4,7 @@ import { LoginView } from "./features/auth/components/LoginView.tsx";
 import { DashboardLayout } from "./components/layout/DashboardLayout.tsx";
 import { ChannelResearchWorkspace } from "./features/research/components/ChannelResearchWorkspace.tsx";
 import { TransVoiceWorkspace } from "./features/transvoice/components/TransVoiceWorkspace.tsx";
+import { SrtTranslateWorkspace } from "./features/srtTranslate/components/SrtTranslateWorkspace.tsx";
 import { MarketsWorkspace } from "./features/markets/components/MarketsWorkspace.tsx";
 import { SystemLogsWorkspace } from "./features/logs/components/SystemLogsWorkspace.tsx";
 import { SettingsWorkspace } from "./features/settings/components/SettingsWorkspace.tsx";
@@ -30,6 +31,8 @@ function AppContent() {
         return <ChannelResearchWorkspace />;
       case "transvoice":
         return <TransVoiceWorkspace />;
+      case "srt-translate":
+        return <SrtTranslateWorkspace />;
       case "markets":
         return <MarketsWorkspace />;
       case "logs":

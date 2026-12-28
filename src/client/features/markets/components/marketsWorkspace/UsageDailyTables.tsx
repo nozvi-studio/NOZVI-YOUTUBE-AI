@@ -89,12 +89,13 @@ export function UsageDailyTables({
                         </span>
                       ) : (
                         <div className="flex flex-wrap gap-1.5">
-                          {day.byModel.map((item) => (
+                          {/* Videos and SRT files may use the same model on one day. */}
+                          {[...new Set(day.byModel.map((item) => item.modelName))].map((modelName) => (
                             <span
-                              key={`tr-${day.date}-${item.modelName}-${item.serviceType}`}
+                              key={`tr-${day.date}-${modelName}`}
                               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-canvas border border-subtle text-[11px] font-mono font-semibold text-primary"
                             >
-                              {item.modelName}
+                              {modelName}
                             </span>
                           ))}
                         </div>

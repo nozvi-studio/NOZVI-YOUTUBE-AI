@@ -223,6 +223,29 @@ export interface RenderUpdateEvent {
   updatedAt: string;
 }
 
+/** `stopping`: the user stopped it and the last request is still finishing. `idle`: stopped. */
+export type SrtJobStatus =
+  | "queued"
+  | "translating"
+  | "stopping"
+  | "completed"
+  | "failed"
+  | "idle";
+
+export interface SrtJobUpdateEvent {
+  type: "srt_job_update";
+  jobId: string;
+  marketId: string;
+  marketCode: string;
+  status: SrtJobStatus;
+  progressPct: number;
+  errorMessage: string | null;
+  /** A finished translation can be downloaded, even while it is translated again. */
+  hasOutput: boolean;
+  /** All finished runs of this market. */
+  costUsd: number;
+}
+
 export type TransVoiceSseEvent =
   | { type: "snapshot"; batches: DubBatch[]; serverTime: string }
   | {
@@ -253,6 +276,7 @@ export type TransVoiceSseEvent =
     }
   | NarrationUpdateEvent
   | RenderUpdateEvent
+  | SrtJobUpdateEvent
   | {
       type: "log_update";
       logId: string;

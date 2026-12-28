@@ -69,6 +69,10 @@ export interface TransVoiceActionsContextValue {
   subscribeRenderUpdates: (
     listener: (event: import("../../types/transvoice.ts").RenderUpdateEvent) => void
   ) => () => void;
+  /** The listener gets null when updates were lost and the list must be loaded again. */
+  subscribeSrtJobUpdates: (
+    listener: (event: import("../../types/transvoice.ts").SrtJobUpdateEvent | null) => void
+  ) => () => void;
   subscribeLogUpdates: (listener: () => void) => () => void;
   subscribeMonitoringSignals: (listener: () => void) => () => void;
 }

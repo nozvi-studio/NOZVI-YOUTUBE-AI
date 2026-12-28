@@ -7,6 +7,9 @@ export function useTransVoiceEventListeners() {
   const renderListenersRef = useRef<
     Set<(event: import("../../types/transvoice.ts").RenderUpdateEvent) => void>
   >(new Set());
+  const srtJobListenersRef = useRef<
+    Set<(event: import("../../types/transvoice.ts").SrtJobUpdateEvent | null) => void>
+  >(new Set());
   const logListenersRef = useRef<Set<() => void>>(new Set());
   const monitoringListenersRef = useRef<Set<() => void>>(new Set());
 
@@ -38,6 +41,20 @@ export function useTransVoiceEventListeners() {
     []
   );
 
+  const subscribeSrtJobUpdates = useCallback(
+    (
+      listener: (
+        event: import("../../types/transvoice.ts").SrtJobUpdateEvent | null
+      ) => void
+    ) => {
+      srtJobListenersRef.current.add(listener);
+      return () => {
+        srtJobListenersRef.current.delete(listener);
+      };
+    },
+    []
+  );
+
   const subscribeLogUpdates = useCallback((listener: () => void) => {
     logListenersRef.current.add(listener);
     return () => {
@@ -55,10 +72,12 @@ export function useTransVoiceEventListeners() {
   return {
     narrationListenersRef,
     renderListenersRef,
+    srtJobListenersRef,
     logListenersRef,
     monitoringListenersRef,
     subscribeNarrationUpdates,
     subscribeRenderUpdates,
+    subscribeSrtJobUpdates,
     subscribeLogUpdates,
     subscribeMonitoringSignals,
   };

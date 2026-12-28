@@ -4,6 +4,8 @@ Implementation lives in sibling modules; names other modules use are re-exported
 """
 
 import asyncio
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -15,6 +17,7 @@ import time
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.models.narration import Narration
 from backend.app.modules.speakers import speaker_review
 
@@ -30,6 +33,7 @@ from backend.app.modules.markets import market_service
 from backend.app.shared import media_processor
 from backend.app.shared.market_machine_settings import with_machine_settings
 from backend.app.shared.srt_utils import (
+    SrtCue,
     parse_srt_cues,
     render_srt_cues,
 )
@@ -56,6 +60,7 @@ from backend.app.modules.translation.claude_client import (
 )
 from backend.app.modules.translation.translation_engine import (
     TRANSLATION_BATCH_SIZE,
+    TranslationExecutionResult,
     condense_single_cue_text,
     translate_srt_cues_with_claude,
 )
@@ -77,6 +82,7 @@ from backend.app.modules.translation.srt_compare import (
 
 # Public names used by other modules (re-exported from the sibling modules above).
 __all__ = [
+    "MarketTranslation",
     "SrtTranslationError",
     "TranslationPausedError",
     "_derive_aggregate_translation_state",
@@ -87,14 +93,149 @@ __all__ = [
     "is_translation_active",
     "load_speaker_roles_for_srt",
     "recover_orphaned_translations",
+    "record_translation_usage",
     "request_pause_translation",
     "resolve_translated_srt_for_market",
     "run_task_translation",
     "run_task_translations_for_markets",
     "translate_srt_cues_with_claude",
+    "translate_text_for_market",
 ]
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class MarketTranslation:
+    result: TranslationExecutionResult
+    glossary_count: int
+    # Finished batches of this job and market. The caller removes it once the output is saved.
+    cache_root: Path
+
+
+async def translate_text_for_market(
+    original_text: str,
+    cues: list[SrtCue],
+    *,
+    job_id: UUID,
+    market: Market,
+    prompt_template: str,
+    provider_configs: list,
+    data_dir: Path,
+    speaker_roles: dict[int, str] | None = None,
+    on_progress: Callable[[int], Awaitable[None]],
+    should_pause: Callable[[], bool],
+) -> MarketTranslation:
+    """Translate cues for one market: prompt, glossary, resumable cache and provider chain.
+
+    Shared by the video pipeline and standalone SRT jobs. `market` must already carry this
+    machine's reading settings.
+    """
+    system_prompt = render_market_translation_prompt(
+        prompt_template,
+        target_language=market.target_language,
+        chars_per_second=market.chars_per_second,
+        lang_notes=market.lang_notes,
+    )
+    glossary_count = 0
+    try:
+        async with AsyncSessionLocal() as glossary_db:
+            glossary_block, glossary_count = await glossary_service.build_glossary_prompt_block(
+                glossary_db,
+                market_id=market.id,
+                source_text="\n".join(cue.text for cue in cues),
+            )
+        if glossary_block:
+            system_prompt = f"{system_prompt}\n{glossary_block}"
+    except Exception as glossary_err:
+        logger.warning(
+            "Glossary lookup skipped for task %s market %s: %s",
+            job_id,
+            market.code,
+            glossary_err,
+        )
+    if glossary_count:
+        logger.info(
+            "Injected %d glossary terms into Step 2 prompt (task=%s market=%s)",
+            glossary_count,
+            job_id,
+            market.code,
+        )
+
+    speaker_sig = (
+        hashlib.sha256(
+            json.dumps(sorted(speaker_roles.items()), ensure_ascii=False).encode("utf-8")
+        ).hexdigest()[:12]
+        if speaker_roles
+        else "nospeaker"
+    )
+    if speaker_roles:
+        logger.info(
+            "Loaded %d speaker gender tags for Step 2 translation (task=%s market=%s)",
+            len(speaker_roles),
+            job_id,
+            market.code,
+        )
+
+    chain_signature = translation_chain_signature(provider_configs)
+    cache_hash = hashlib.sha256(
+        f"{original_text}\0{system_prompt}\0{chain_signature}\0{TRANSLATION_BATCH_SIZE}\0slot:{SLOT_MAX_SPILLOVER_SEC}\0{speaker_sig}".encode(
+            "utf-8"
+        )
+    ).hexdigest()[:24]
+    batch_cache_dir = translation_cache_dir(data_dir, job_id, market.id, cache_hash)
+
+    result = await translate_srt_cues_with_claude(
+        cues,
+        system_prompt=system_prompt,
+        chars_per_second=market.chars_per_second,
+        api_key=settings.ANTHROPIC_API_KEY,
+        model_name=settings.CLAUDE_TRANSLATION_MODEL,
+        input_cost_per_mtok=settings.CLAUDE_INPUT_COST_PER_MTOK,
+        output_cost_per_mtok=settings.CLAUDE_OUTPUT_COST_PER_MTOK,
+        on_progress=on_progress,
+        cache_dir=batch_cache_dir,
+        should_pause=should_pause,
+        speaker_roles=speaker_roles or None,
+        provider_chain=build_translation_chain(provider_configs),
+        target_language=market.target_language,
+        market_code=market.code,
+    )
+    return MarketTranslation(result, glossary_count, batch_cache_dir.parent)
+
+
+async def record_translation_usage(
+    db: AsyncSession,
+    result: TranslationExecutionResult,
+    *,
+    user_id: UUID,
+    market_id: UUID,
+    job_id: UUID,
+    service_type: str = "translation",
+) -> None:
+    """Add one cost row per provider that was really used."""
+    for usage in result.provider_usage:
+        if (
+            usage.input_tokens <= 0
+            and usage.cache_write_tokens <= 0
+            and usage.cache_read_tokens <= 0
+            and usage.output_tokens <= 0
+        ):
+            continue
+        await market_service.record_api_usage(
+            db,
+            user_id=user_id,
+            service_type=service_type,
+            provider=usage.provider,
+            model_name=usage.model,
+            cost_usd=usage.cost_usd,
+            input_tokens=usage.input_tokens,
+            cache_write_tokens=usage.cache_write_tokens,
+            cache_read_tokens=usage.cache_read_tokens,
+            output_tokens=usage.output_tokens,
+            market_id=market_id,
+            task_id=job_id,
+        )
 
 
 async def run_task_translation(
@@ -276,37 +417,6 @@ async def _execute_task_translation(
         if not cues:
             raise SrtTranslationError("File SRT gốc không có dòng phụ đề hợp lệ.")
 
-        system_prompt = render_market_translation_prompt(
-            global_cfg.translation_prompt_template,
-            target_language=market.target_language,
-            chars_per_second=market.chars_per_second,
-            lang_notes=market.lang_notes,
-        )
-        glossary_count = 0
-        try:
-            async with AsyncSessionLocal() as glossary_db:
-                glossary_block, glossary_count = await glossary_service.build_glossary_prompt_block(
-                    glossary_db,
-                    market_id=market.id,
-                    source_text="\n".join(cue.text for cue in cues),
-                )
-            if glossary_block:
-                system_prompt = f"{system_prompt}\n{glossary_block}"
-        except Exception as glossary_err:
-            logger.warning(
-                "Glossary lookup skipped for task %s market %s: %s",
-                task_id,
-                market.code,
-                glossary_err,
-            )
-        if glossary_count:
-            logger.info(
-                "Injected %d glossary terms into Step 2 prompt (task=%s market=%s)",
-                glossary_count,
-                task_id,
-                market.code,
-            )
-
         async def _report_progress(pct: int) -> None:
             try:
                 await _update_task_market_translation(
@@ -325,47 +435,21 @@ async def _execute_task_translation(
                 )
 
         speaker_roles = load_speaker_roles_for_srt(data_dir, task_id, original_text)
-        speaker_sig = (
-            hashlib.sha256(
-                json.dumps(sorted(speaker_roles.items()), ensure_ascii=False).encode("utf-8")
-            ).hexdigest()[:12]
-            if speaker_roles
-            else "nospeaker"
-        )
-        if speaker_roles:
-            logger.info(
-                "Loaded %d speaker gender tags for Step 2 translation (task=%s market=%s)",
-                len(speaker_roles),
-                task_id,
-                market.code,
-            )
-
-        cache_hash = hashlib.sha256(
-            f"{original_text}\0{system_prompt}\0{chain_signature}\0{TRANSLATION_BATCH_SIZE}\0slot:{SLOT_MAX_SPILLOVER_SEC}\0{speaker_sig}".encode(
-                "utf-8"
-            )
-        ).hexdigest()[:24]
-        batch_cache_root = translation_cache_dir(
-            data_dir, task_id, market.id, cache_hash
-        )
-
         _PAUSED_TRANSLATION_KEYS.discard(run_key)
-        result = await translate_srt_cues_with_claude(
+        translation = await translate_text_for_market(
+            original_text,
             cues,
-            system_prompt=system_prompt,
-            chars_per_second=market.chars_per_second,
-            api_key=settings.ANTHROPIC_API_KEY,
-            model_name=settings.CLAUDE_TRANSLATION_MODEL,
-            input_cost_per_mtok=settings.CLAUDE_INPUT_COST_PER_MTOK,
-            output_cost_per_mtok=settings.CLAUDE_OUTPUT_COST_PER_MTOK,
+            job_id=task_id,
+            market=market,
+            prompt_template=global_cfg.translation_prompt_template,
+            provider_configs=provider_configs,
+            data_dir=data_dir,
+            speaker_roles=speaker_roles,
             on_progress=_report_progress,
-            cache_dir=batch_cache_root,
             should_pause=lambda: run_key in _PAUSED_TRANSLATION_KEYS,
-            speaker_roles=speaker_roles or None,
-            provider_chain=build_translation_chain(provider_configs),
-            target_language=market.target_language,
-            market_code=market.code,
         )
+        result = translation.result
+        glossary_count = translation.glossary_count
 
         translated_srt_text = render_srt_cues(result.cues)
         target_path = resolve_translated_srt_path(
@@ -378,7 +462,7 @@ async def _execute_task_translation(
         tmp_path = target_path.with_suffix(".srt.tmp")
         tmp_path.write_text(translated_srt_text, encoding="utf-8")
         os.replace(tmp_path, target_path)
-        shutil.rmtree(batch_cache_root.parent, ignore_errors=True)
+        shutil.rmtree(translation.cache_root, ignore_errors=True)
 
         rel_path = target_path.resolve().relative_to(data_dir).as_posix()
 
@@ -429,28 +513,13 @@ async def _execute_task_translation(
                 await local_finish_db.commit()
 
             async with AsyncSessionLocal() as cloud_finish_db:
-                for usage in result.provider_usage:
-                    if (
-                        usage.input_tokens <= 0
-                        and usage.cache_write_tokens <= 0
-                        and usage.cache_read_tokens <= 0
-                        and usage.output_tokens <= 0
-                    ):
-                        continue
-                    await market_service.record_api_usage(
-                        cloud_finish_db,
-                        user_id=actor_user_id or task_user_id,
-                        service_type="translation",
-                        provider=usage.provider,
-                        model_name=usage.model,
-                        cost_usd=usage.cost_usd,
-                        input_tokens=usage.input_tokens,
-                        cache_write_tokens=usage.cache_write_tokens,
-                        cache_read_tokens=usage.cache_read_tokens,
-                        output_tokens=usage.output_tokens,
-                        market_id=market.id,
-                        task_id=task_id,
-                    )
+                await record_translation_usage(
+                    cloud_finish_db,
+                    result,
+                    user_id=actor_user_id or task_user_id,
+                    market_id=market.id,
+                    job_id=task_id,
+                )
                 await safe_record_event_log(
                     cloud_finish_db,
                     level="success",
