@@ -1,11 +1,13 @@
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 import uuid
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -13,7 +15,7 @@ import pytest
 from backend.app.core.config import settings
 from backend.app.models.market import Market
 from backend.app.models.transvoice import DubTask
-from backend.app.modules.translation import srt_translator
+from backend.app.modules.translation import srt_translator, translation_providers
 from backend.app.shared.market_machine_settings import save_machine_settings
 from backend.app.shared.srt_utils import SrtCue
 from backend.app.modules.translation.srt_translator import (
@@ -498,3 +500,166 @@ def test_translation_uses_this_machines_characters_per_second(monkeypatch):
     monkeypatch.setattr(srt_translator, "translate_srt_cues_with_claude", _engine)
     asyncio.run(srt_translator._execute_task_translation(task.id, market_id=market.id))
     assert seen["cps"] == 12.0
+
+
+class _ScriptedModel:
+    """Provider chain whose replies are computed from the lines it is asked to translate."""
+
+    primary = object()
+    model_label = "fake"
+
+    def __init__(self, reply):
+        self.reply, self.asked = reply, []
+
+    async def call(self, _client, *, system_prompt, user_payload):
+        items = json.loads(user_payload[user_payload.rindex("\n\n") :])
+        self.asked.append([item["index"] for item in items])
+        return self.reply(items, len(self.asked)), 1, 1, 0, 0
+
+    def usage_breakdown(self):
+        return []
+
+
+def _faithful(items):
+    return [{"index": i["index"], "source": i["source"], "text": f"T-{i['text']}"} for i in items]
+
+
+def _renumbered(items, rows):
+    """What the model does after a merge: the right lines under the wrong numbers."""
+    return [{"index": item["index"], "source": s, "text": t} for item, (s, t) in zip(items, rows)]
+
+
+def _translate_ten(model, **kwargs):
+    cues = [
+        SrtCue(i, f"00:00:{i * 2:02d},000", f"00:00:{i * 2 + 2:02d},000", f"{chr(0x4E00 + i)}câu{i}")
+        for i in range(1, 11)
+    ]
+    result = asyncio.run(
+        srt_translator.translate_srt_cues_with_claude(
+            cues, system_prompt="", chars_per_second=99, api_key="", model_name="", input_cost_per_mtok=0,
+            output_cost_per_mtok=0, provider_chain=model, **kwargs,
+        )
+    )
+    return [c.text for c in cues], [c.text for c in result.cues]
+
+
+def _merge_4_and_5(items):
+    rows = [(i["source"], f"T-{i['text']}") for i in items]
+    return _renumbered(items, [*rows[:3], (rows[3][0], f"{rows[3][1]}+{rows[4][1]}"), *rows[5:]])
+
+
+def test_merged_lines_do_not_shift_the_rest():
+    model = _ScriptedModel(lambda items, n: _merge_4_and_5(items) if n == 1 else _faithful(items))
+    source, out = _translate_ten(model)
+    assert out[5:] == [f"T-{t}" for t in source[5:]] and out[4] == f"T-{source[4]}"
+    assert len(model.asked) == 2
+
+
+def test_merge_and_split_with_a_full_count_is_caught():
+    def reply(items, n):
+        if n > 1:
+            return _faithful(items)
+        rows = [(i["source"], f"T-{i['text']}") for i in items]
+        return _renumbered(items, [rows[0], rows[1], *rows[3:7], (rows[6][0], "nửa sau"), *rows[7:]])
+
+    source, out = _translate_ten(_ScriptedModel(reply))
+    assert out == [f"T-{t}" for t in source]
+
+
+def test_stubborn_model_falls_back_to_one_line_at_a_time():
+    def reply(items, _n):
+        if len(items) == 1:
+            return _faithful(items)
+        rows = [(i["source"], f"T-{i['text']}") for i in items]
+        return _renumbered(items, rows[1:])
+
+    model = _ScriptedModel(reply)
+    source, out = _translate_ten(model)
+    assert out == [f"T-{t}" for t in source]
+    assert len(model.asked) <= 12 and max(map(len, model.asked[1:])) <= 10
+
+
+def test_correct_reply_makes_one_call():
+    model = _ScriptedModel(lambda items, _n: _faithful(items))
+    source, out = _translate_ten(model)
+    assert out == [f"T-{t}" for t in source] and len(model.asked) == 1
+
+
+def test_shifted_condense_reply_keeps_the_first_pass():
+    def reply(items, n):
+        if n == 1:
+            return [{**row, "text": row["text"] * 60} for row in _faithful(items)]
+        return _renumbered(items, [(i["source"], "ngắn") for i in items[1:]])
+
+    source, out = _translate_ten(_ScriptedModel(reply))
+    assert out == [f"T-{t}" * 60 for t in source]
+
+
+def test_chinese_copied_instead_of_translated_is_asked_again():
+    def reply(items, n):
+        rows = [{**row, "text": "xin chào"} for row in _faithful(items)]
+        if n == 1:
+            rows[2]["text"] = items[2]["text"]
+            rows[5]["text"] = "xin 你好"
+        return rows
+
+    model = _ScriptedModel(reply)
+    _source, out = _translate_ten(model, target_language="Tiếng Việt", market_code="VI")
+    assert out == ["xin chào"] * 10 and model.asked[1:] == [[3, 6]]
+
+
+def test_chinese_characters_are_fine_in_a_japanese_translation():
+    model = _ScriptedModel(lambda items, _n: [{**row, "text": "日本語です"} for row in _faithful(items)])
+    _source, out = _translate_ten(model, target_language="Tiếng Nhật", market_code="JP")
+    assert out == ["日本語です"] * 10 and len(model.asked) == 1
+
+
+def test_failed_retry_reports_an_error():
+    def reply(items, n):
+        if n == 1:
+            return _merge_4_and_5(items)
+        raise translation_providers.TranslationProviderError("mất mạng")
+
+    with pytest.raises(srt_translator.SrtTranslationError, match="mất mạng"):
+        _translate_ten(_ScriptedModel(reply))
+
+
+def test_pause_stops_before_the_retry():
+    model = _ScriptedModel(lambda items, _n: _merge_4_and_5(items))
+    with pytest.raises(srt_translator.TranslationPausedError):
+        _translate_ten(model, should_pause=lambda: bool(model.asked))
+    assert len(model.asked) == 1
+
+
+def test_partial_work_from_the_old_format_is_not_reused(monkeypatch, tmp_path):
+    """Batches saved before lines were checked may be shifted."""
+    text, seen = "1\n00:00:01,000 --> 00:00:02,000\n你好\n", {}
+    market = SimpleNamespace(
+        id=uuid4(), code="KR", target_language="Tiếng Hàn", chars_per_second=8.0, lang_notes=""
+    )
+
+    async def engine(_cues, *, system_prompt, cache_dir, **_kwargs):
+        seen.update(prompt=system_prompt, cache=cache_dir.name)
+
+    async def no_glossary(*_args, **_kwargs):
+        return "", 0
+
+    monkeypatch.setattr(srt_translator, "AsyncSessionLocal", AsyncMock)
+    monkeypatch.setattr(srt_translator.glossary_service, "build_glossary_prompt_block", no_glossary)
+    monkeypatch.setattr(srt_translator, "translate_srt_cues_with_claude", engine)
+
+    async def ignore(_pct):
+        return None
+
+    asyncio.run(
+        srt_translator.translate_text_for_market(
+            text, [], job_id=uuid4(), market=market, prompt_template="", provider_configs=[], data_dir=tmp_path,
+            on_progress=ignore, should_pause=lambda: False,
+        )
+    )
+    signature = srt_translator.translation_chain_signature([])
+    old = hashlib.sha256(
+        f"{text}\0{seen['prompt']}\0{signature}\0{srt_translator.TRANSLATION_BATCH_SIZE}"
+        f"\0slot:{srt_translator.SLOT_MAX_SPILLOVER_SEC}\0nospeaker".encode()
+    ).hexdigest()[:24]
+    assert seen["cache"] != old

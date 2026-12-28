@@ -228,7 +228,7 @@ Danh sách đầy đủ ở [STATUS.md](STATUS.md).
 - **Phụ đề gốc đổi vị trí giữa video có thể bị cắt chữ.** Vùng đọc áp dụng cho cả video, nên vùng khoanh sát chữ ở một cảnh có thể cắt mất chữ ở cảnh khác. Cần đọc thử ở nhiều cảnh trước khi chạy.
 - **Đồ vật có thể bị đọc thành một chữ Hán**, ví dụ cúc áo thành "福". App đã tự bỏ chữ cái Latin đơn lẻ, chữ Hán đơn thì phải xóa tay.
 - **Điểm phụ đề là điểm trung bình cả video**, nên video điểm cao vẫn có thể có một đoạn sai. Cần xem các câu bị đánh dấu.
-- **Bản dịch có thể lệch dòng** ở một đoạn ngắn (đã gặp khoảng 15 dòng ở một video tiếng Hàn). Chưa rõ nguyên nhân, app chưa tự phát hiện.
+- **Bản dịch làm trước ngày 2026-12-28 có thể lệch dòng** ở vài đoạn 15-35 câu, vì model gộp câu. App đã tự phát hiện và dịch lại, bản cũ cần dịch lại bằng tay.
 - **Tách 3 lớp chậm** và chiếm card đồ họa suốt quá trình, giọng đọc của video khác phải chờ.
 - **Kiểm tra ngôn ngữ dựa vào chữ viết**, nên không phân biệt được hai ngôn ngữ cùng dùng chữ Latin, ví dụ Anh và Indonesia.
 - **Đoán giới tính có thể sai** khi có nhạc nền, cần nghe và duyệt lại.

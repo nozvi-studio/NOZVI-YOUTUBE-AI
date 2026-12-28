@@ -179,7 +179,7 @@ async def translate_text_for_market(
 
     chain_signature = translation_chain_signature(provider_configs)
     cache_hash = hashlib.sha256(
-        f"{original_text}\0{system_prompt}\0{chain_signature}\0{TRANSLATION_BATCH_SIZE}\0slot:{SLOT_MAX_SPILLOVER_SEC}\0{speaker_sig}".encode(
+        f"{original_text}\0{system_prompt}\0{chain_signature}\0{TRANSLATION_BATCH_SIZE}\0slot:{SLOT_MAX_SPILLOVER_SEC}\0{speaker_sig}\0align:1".encode(
             "utf-8"
         )
     ).hexdigest()[:24]

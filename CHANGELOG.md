@@ -18,6 +18,21 @@ Mẫu:
 
 ---
 
+## fix/translation-line-shift
+- **Trạng thái:** Đang làm | **Từ:** feat/srt-translate | **Ngày:** 2026-12-28
+- **Mục tiêu:** mỗi dòng dịch luôn nằm đúng dòng gốc của nó.
+- **Nguyên nhân:** model gộp hai câu ngắn nhưng vẫn đếm tiếp, các câu sau bị đẩy lên một dòng. App dịch bù đúng câu cuối bị thiếu nên đoạn lệch ở giữa bị che mất.
+- **Đã xong:**
+  - Model phải chép lại đầu câu gốc trước mỗi bản dịch. App chỉ nhận câu khớp cả số thứ tự và phần chép lại; câu không khớp được dịch lại theo nhóm 10 câu, rồi từng câu.
+  - Bản dịch còn chữ Hán (khi ngôn ngữ đích không dùng) cũng được dịch lại.
+  - Bước rút gọn câu dài được kiểm tra như vậy.
+- **Đo với dịch vụ thật** (6 lượt 50 câu, tiếng Hàn và Việt): bản cũ lệch ở 3/6 lượt, bản mới không lệch câu nào trong 3 lần chạy. Chi phí tăng khoảng 15%, mỗi lượt chậm thêm khoảng 2-3 giây.
+- **Còn lại:**
+  - Bản đã dịch trước đây không tự sửa: TT012410, TT142422 và video cũ cần dịch lại nếu bị lệch.
+  - Video đang dịch dở lúc cập nhật sẽ dịch lại từ đầu.
+- **Phạm vi:** 5 file code ở `modules/translation`, 2 file test. Ảnh hưởng bước dịch của pipeline, trang Dịch SRT và phần rút gọn câu ở bước giọng đọc.
+- **Kiểm tra:** lúc merge chạy toàn bộ và đạt: 765 test backend, 93 test frontend, 9 E2E, `lint-imports`, build. Đã đo với dịch vụ thật như trên.
+
 ## feat/srt-translate
 - **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2026-12-28
 - **Mục tiêu:** dịch file SRT có sẵn sang nhiều thị trường mà không cần video.

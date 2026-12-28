@@ -19,25 +19,9 @@ _JSON_ARRAY_RE = re.compile(r"\[.*\]", re.DOTALL)
 
 
 SUBMIT_TRANSLATIONS_TOOL = {
-    "name": "submit_srt_translations",
-    "description": "Nộp danh sách các khối phụ đề đã dịch theo đúng index của từng khối.",
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "items": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "index": {"type": "integer"},
-                        "text": {"type": "string"},
-                    },
-                    "required": ["index", "text"],
-                },
-            }
-        },
-        "required": ["items"],
-    },
+    "name": translation_providers.TOOL_NAME,
+    "description": translation_providers.TOOL_DESCRIPTION,
+    "input_schema": translation_providers.TOOL_PARAMETERS,
 }
 
 
