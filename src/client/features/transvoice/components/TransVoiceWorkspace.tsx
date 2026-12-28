@@ -21,7 +21,7 @@ import { useTaskPipelineActions } from "../hooks/useTaskPipelineActions.ts";
 import { PipelineStepper } from "./transVoiceWorkspace/PipelineStepper.tsx";
 import { SrtSourceModeBar } from "./transVoiceWorkspace/SrtSourceModeBar.tsx";
 import { TtsProviderBar } from "./transVoiceWorkspace/TtsProviderBar.tsx";
-import { TranslationUsageBar } from "./transVoiceWorkspace/TranslationUsageBar.tsx";
+import { TranslationCostPanel } from "./TranslationCostPanel.tsx";
 
 export function TransVoiceWorkspace() {
   const {
@@ -38,10 +38,6 @@ export function TransVoiceWorkspace() {
     setStagedItems,
     activeMarkets,
     marketConfig,
-    dailyUsage,
-    setDailyUsage,
-    isLoadingUsage,
-    setIsLoadingUsage,
     selectedMarketId,
     translatingTaskIds,
     setTranslatingTaskIds,
@@ -172,7 +168,6 @@ export function TransVoiceWorkspace() {
     loadSrtCompare,
     handleOpenSrtCompare,
     handleChangeCompareViewMode,
-    refreshDailyUsage,
     handleTranslateTask,
     handleCancelTranslate,
     handleCancelTts,
@@ -180,14 +175,11 @@ export function TransVoiceWorkspace() {
     handleDownloadTranslatedSrt,
     activeCompareTask,
   } = useTaskPipelineActions({
-    activeStep,
     getAccessToken,
     batches,
     activeMarkets,
     selectedMarketId,
     setLocalNotice,
-    setDailyUsage,
-    setIsLoadingUsage,
     setTranslatingTaskIds,
     compareTaskId,
     compareMarketCode,
@@ -304,13 +296,7 @@ export function TransVoiceWorkspace() {
           )}
 
           {activeStep === 2 && (
-            <TranslationUsageBar
-              dailyUsage={dailyUsage}
-              marketConfig={marketConfig}
-              isLoadingUsage={isLoadingUsage}
-              onRefreshUsage={() => void refreshDailyUsage()}
-              onOpenMarkets={() => setActiveWorkspace("markets")}
-            />
+            <TranslationCostPanel />
           )}
 
           {activeStep === 2 ? (

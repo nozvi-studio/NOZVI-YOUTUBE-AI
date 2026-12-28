@@ -105,7 +105,10 @@ async def list_transvoice_logs(
         filters.append(TransvoiceEventLog.event_type.like("tts_%"))
     elif clean_step == "render":
         filters.append(TransvoiceEventLog.event_type.like("render_%"))
+    elif clean_step == "srt_file":
+        filters.append(TransvoiceEventLog.event_type.like("srt_job_%"))
     elif clean_step == "srt":
+        filters.append(~TransvoiceEventLog.event_type.like("srt_job_%"))
         filters.append(~TransvoiceEventLog.event_type.like("task_translate_%"))
         filters.append(~TransvoiceEventLog.event_type.like("tts_%"))
         filters.append(~TransvoiceEventLog.event_type.like("render_%"))
@@ -189,7 +192,8 @@ async def list_transvoice_logs(
         {
             "id": str(log.id),
             "videoId": str(log.task_id) if log.task_id else None,
-            "videoTitle": file_name,
+            # SRT files translated on their own have no video row.
+            "videoTitle": file_name or (log.metadata_json or {}).get("fileName"),
             "actorId": str(log.actor_id) if log.actor_id else None,
             "actorEmail": actor_email,
             "actorName": actor_name,

@@ -15,7 +15,7 @@ from backend.app.core import local_db
 from backend.app.core.database import ensure_schema_revision, watch_schema_revision
 from backend.app.api.v1.router import api_router
 from backend.app.modules.storage import disk_cleaner
-from backend.app.modules.translation import srt_translator
+from backend.app.modules.translation import srt_jobs, srt_translator
 from backend.app.shared import sse_hub
 from backend.app.shared.sse_hub import notification_hub
 from backend.app.modules.pipeline.tus_uploads import TUS_CORS_EXPOSE_HEADERS
@@ -156,6 +156,10 @@ def create_app(
                 await srt_translator.recover_orphaned_translations()
             except Exception as exc:
                 logger.warning("Failed to recover orphaned Step 2 translations: %s", exc)
+            try:
+                await srt_jobs.recover_interrupted_jobs()
+            except Exception as exc:
+                logger.warning("Failed to recover interrupted SRT jobs: %s", exc)
         cleaner_stop = asyncio.Event()
         cleaner_task: asyncio.Task | None = None
         if active_settings.DISK_CLEANER_ENABLED and not sse_hub._is_test_runtime():

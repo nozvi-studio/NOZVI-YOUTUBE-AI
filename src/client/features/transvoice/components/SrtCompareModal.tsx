@@ -42,7 +42,8 @@ interface SrtCompareModalProps {
   getAccessToken?: () => Promise<string | null>;
   onRerunOcrStarted?: () => void;
   onDownloadOriginal?: () => void;
-  onDownloadLabeled: () => void;
+  /** Leave out for files without speakers: the menu item is hidden. */
+  onDownloadLabeled?: () => void;
   isOpen: boolean;
   data: TaskSrtCompareResponse | null;
   isLoading: boolean;
@@ -413,7 +414,7 @@ export function SrtCompareModal({
 
   const hasDownloadOptions = Boolean(
     (data?.hasOriginalSrt && onDownloadOriginal) ||
-      data?.hasOriginalSrt ||
+      (data?.hasOriginalSrt && onDownloadLabeled) ||
       (effectiveViewMode === "single" && data?.hasTranslatedSrt)
   );
 
@@ -534,7 +535,7 @@ export function SrtCompareModal({
                           Phụ đề SRT gốc
                         </button>
                       )}
-                      {data?.hasOriginalSrt && (
+                      {data?.hasOriginalSrt && onDownloadLabeled && (
                         <button
                           type="button"
                           role="menuitem"

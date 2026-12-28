@@ -150,6 +150,28 @@ _LOCAL_DDL_STATEMENTS: tuple[str, ...] = (
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_local_render_jobs_state ON render_jobs (state)",
+    """
+    CREATE TABLE IF NOT EXISTS srt_jobs (
+        id CHAR(32) PRIMARY KEY NOT NULL,
+        user_id CHAR(32) NOT NULL,
+        file_name TEXT NOT NULL,
+        cue_count INTEGER NOT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS srt_job_markets (
+        job_id CHAR(32) NOT NULL REFERENCES srt_jobs(id) ON DELETE CASCADE,
+        market_id CHAR(32) NOT NULL,
+        market_code TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'queued',
+        progress_pct INTEGER NOT NULL DEFAULT 0,
+        error_message TEXT,
+        cost_usd REAL NOT NULL DEFAULT 0,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (job_id, market_id)
+    )
+    """,
 )
 
 
@@ -202,6 +224,7 @@ _LOCAL_ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("dub_tasks", "render_overrides", "JSON"),
     ("dub_tasks", "ocr_config", "JSON"),
     ("dub_tasks", "srt_quality", "JSON"),
+    ("srt_job_markets", "cost_usd", "REAL NOT NULL DEFAULT 0"),
 )
 
 

@@ -1,7 +1,5 @@
 import React from "react";
-import type { PipelineStepId } from "../../../contexts/AuthContext.tsx";
 import type { useTransVoiceActions } from "../../../contexts/TransVoiceUploadContext.tsx";
-import { getDailyApiUsage } from "../../../services/marketApi.ts";
 import { cancelRenderJobs } from "../../../services/renderApi.ts";
 import {
   cancelTaskNarration,
@@ -11,7 +9,6 @@ import {
   fetchTaskSrtCompare,
 } from "../../../services/transVoiceApi.ts";
 import type {
-  DailyApiUsageResponse,
   Market,
 } from "../../../types/market.ts";
 import type {
@@ -25,14 +22,11 @@ type TransVoiceActions = ReturnType<typeof useTransVoiceActions>;
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 
 interface UseTaskPipelineActionsOptions {
-  activeStep: PipelineStepId;
   getAccessToken: () => Promise<string | null>;
   batches: DubBatch[];
   activeMarkets: Market[];
   selectedMarketId: string;
   setLocalNotice: SetState<string>;
-  setDailyUsage: SetState<DailyApiUsageResponse | null>;
-  setIsLoadingUsage: SetState<boolean>;
   setTranslatingTaskIds: SetState<Record<string, boolean>>;
   compareTaskId: string | null;
   compareMarketCode: string | null;
@@ -49,14 +43,11 @@ interface UseTaskPipelineActionsOptions {
 }
 
 export function useTaskPipelineActions({
-  activeStep,
   getAccessToken,
   batches,
   activeMarkets,
   selectedMarketId,
   setLocalNotice,
-  setDailyUsage,
-  setIsLoadingUsage,
   setTranslatingTaskIds,
   compareTaskId,
   compareMarketCode,
@@ -152,20 +143,6 @@ export function useTaskPipelineActions({
       }
     }
   };
-
-  const refreshDailyUsage = React.useCallback(async () => {
-    setIsLoadingUsage(true);
-    try {
-      const token = await getAccessToken();
-      if (!token) return;
-      const usageData = await getDailyApiUsage(token, 7);
-      setDailyUsage(usageData);
-    } catch {
-      // Ignore transient error
-    } finally {
-      setIsLoadingUsage(false);
-    }
-  }, [getAccessToken]);
 
   const handleTranslateTask = async (task: DubTask) => {
     const marketIds =
@@ -289,22 +266,6 @@ export function useTaskPipelineActions({
     return null;
   }, [batches, compareTaskId]);
 
-  const completedTranslationsCount = React.useMemo(
-    () =>
-      batches.reduce(
-        (sum, batch) =>
-          sum +
-          batch.tasks.filter((t) => t.translateStatus === "completed").length,
-        0
-      ),
-    [batches]
-  );
-
-  React.useEffect(() => {
-    if (activeStep !== 2) return;
-    void refreshDailyUsage();
-  }, [activeStep, completedTranslationsCount, refreshDailyUsage]);
-
   const activeCompareCompletedSig = React.useMemo(() => {
     if (!activeCompareTask) return "";
     const entries = Object.entries(activeCompareTask.marketTranslations || {})
@@ -348,7 +309,6 @@ export function useTaskPipelineActions({
     loadSrtCompare,
     handleOpenSrtCompare,
     handleChangeCompareViewMode,
-    refreshDailyUsage,
     handleTranslateTask,
     handleCancelTranslate,
     handleCancelTts,

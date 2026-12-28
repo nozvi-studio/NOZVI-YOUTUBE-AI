@@ -17,6 +17,7 @@ import type {
   OcrPreviewResponse,
   RetryFailedBatchResponse,
   SpeakerReanalyzeResponse,
+  SrtJobStatus,
   TaskFrameSnapshot,
   TaskOcrConfigResponse,
   TaskSpeakersResponse,
@@ -211,6 +212,19 @@ function parseSseChunk(rawEvent: string): TransVoiceSseEvent | null {
             : null,
         message: typeof payload.message === "string" ? payload.message : null,
         updatedAt: String(payload.updatedAt || new Date().toISOString()),
+      };
+    }
+    if (eventName === "srt_job_update") {
+      return {
+        type: "srt_job_update",
+        jobId: String(payload.jobId),
+        marketId: String(payload.marketId),
+        marketCode: String(payload.marketCode || ""),
+        status: String(payload.status || "queued") as SrtJobStatus,
+        progressPct: Number(payload.progressPct ?? 0),
+        errorMessage: typeof payload.errorMessage === "string" ? payload.errorMessage : null,
+        hasOutput: Boolean(payload.hasOutput),
+        costUsd: Number(payload.costUsd ?? 0),
       };
     }
     if (eventName === "log_update") {
@@ -572,7 +586,7 @@ export async function fetchTransvoiceLogs(
     page?: number;
     pageSize?: number;
     level?: "all" | TransvoiceLogLevel;
-    step?: "all" | "srt" | "translate" | "tts" | "render";
+    step?: "all" | "srt" | "translate" | "tts" | "render" | "srt_file";
     videoId?: string;
     search?: string;
   },

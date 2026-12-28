@@ -18,6 +18,21 @@ Mẫu:
 
 ---
 
+## feat/srt-translate
+- **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2026-12-28
+- **Mục tiêu:** dịch file SRT có sẵn sang nhiều thị trường mà không cần video.
+- **Đã xong:**
+  - Trang "Dịch SRT" (`/translate-srt`): thả file vào là lên danh sách ngay (tên, số câu, thị trường, trạng thái, tiến độ), chọn thị trường riêng cho từng file rồi bấm "Dịch", thanh tiến độ từng thị trường, tìm, lọc, dừng, dịch lại, xem câu gốc cạnh bản dịch, tải về, xóa.
+  - Bảng chi phí dịch dùng chung ở trang này và bước 2 của pipeline: tổng video và SRT, không gồm giọng đọc; hôm nay, 7/14/30 ngày và bảng theo ngày. Trang này có thêm cột chi phí từng file.
+  - Nhật ký ghi thêm, bắt đầu, xong, lỗi, dừng, xóa file SRT kèm tên file, có bộ lọc "Dịch file SRT".
+  - Dùng chung prompt, thuật ngữ và nhà cung cấp với bước dịch của video. Bước dịch của video giữ nguyên hành vi.
+  - Đọc được UTF-8, UTF-16, GBK. Câu trống hoặc thiếu dòng cách không làm mất câu sau. Số thứ tự trong file được đánh lại, nên file trùng số không bị gán nhầm câu.
+- **Còn lại:**
+  - Lần dịch bị lỗi hoặc bị dừng giữa chừng không được cộng chi phí, giống bước dịch của video.
+  - Lỗi bản dịch lệch dòng nằm ở phần dùng chung: đã gặp ở TT142422 và cả bản dịch thật TT012410 trên trang này (ví dụ 20:10-20:32 tiếng Hàn, 38:35-38:42 tiếng Việt). Sửa ở nhánh riêng.
+- **Phạm vi:** 33 file code, 7 file test. Thêm 7 API và 2 bảng trên máy, không có migration.
+- **Kiểm tra:** 450 test backend (`core`, `contracts`, `integration`, `worker`, `translation`, `tts`, `markets`, `system`, `pipeline`, `narration`), 93 test frontend, `lint-imports` và build đạt. Đã thử trên trình duyệt với thư mục tạm và nhà cung cấp dịch giả. Một lượt review độc lập tìm ra 2 lỗi quan trọng (câu trống nuốt mất câu sau, "Dịch lại" bị bỏ qua khi cloud chậm) và 5 lỗi nhỏ, đều đã sửa kèm test.
+
 ## docs/prd-refresh
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-25
 - **Mục tiêu:** đưa PRD khớp với sản phẩm hiện tại.

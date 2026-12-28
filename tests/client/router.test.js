@@ -20,6 +20,10 @@ test("parseAppRoute maps clean URL paths to workspace and pipeline step", () => 
     workspace: "transvoice",
     pipelineStep: 2,
   });
+  assert.deepEqual(parseAppRoute("/translate-srt"), {
+    workspace: "srt-translate",
+    pipelineStep: 1,
+  });
   assert.deepEqual(parseAppRoute("/tts"), {
     workspace: "transvoice",
     pipelineStep: 3,
@@ -59,6 +63,7 @@ test("buildRoutePath builds canonical paths for all workspaces and pipeline step
   assert.equal(buildRoutePath("transvoice", 2), "/translate");
   assert.equal(buildRoutePath("transvoice", 3), "/tts");
   assert.equal(buildRoutePath("transvoice", 4), "/render");
+  assert.equal(buildRoutePath("srt-translate"), "/translate-srt");
   assert.equal(buildRoutePath("markets"), "/markets");
   assert.equal(buildRoutePath("logs"), "/logs");
   assert.equal(buildRoutePath("settings"), "/settings");

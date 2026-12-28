@@ -616,3 +616,41 @@ def test_retry_completed_task_requeues_for_srt_reextraction(tmp_path, monkeypatc
         assert body["progressPct"] == 0
     finally:
         app.dependency_overrides.clear()
+
+
+def test_srt_file_events_show_their_file_name_and_have_their_own_filter():
+    profile = _make_profile(role="admin")
+    statements = []
+    entry = TransvoiceEventLog(
+        id=uuid.uuid4(), task_id=uuid.uuid4(), actor_id=profile.id, level="success",
+        event_type="srt_job_translate_completed", message="done", metadata_json={"fileName": "phim.srt"},
+        created_at=datetime.now(timezone.utc),
+    )
+
+    class FakeDb:
+        async def execute(self, stmt):
+            statements.append(str(stmt.compile(compile_kwargs={"literal_binds": True})))
+
+            class _Res:
+                def scalar(self):
+                    return 1
+
+                def all(self):
+                    return [(entry, None, None, None)]
+
+            return _Res()
+
+    async def _override_db():
+        yield FakeDb()
+
+    app.dependency_overrides[get_current_profile] = lambda: profile
+    app.dependency_overrides[get_db] = _override_db
+    try:
+        client = TestClient(app)
+        body = client.get("/api/v1/transvoice/logs?step=srt_file").json()
+        assert body["items"][0]["videoTitle"] == "phim.srt"
+        assert " LIKE 'srt_job_%'" in statements[-1] and "NOT LIKE 'srt_job_%'" not in statements[-1]
+        client.get("/api/v1/transvoice/logs?step=srt")
+        assert "NOT LIKE 'srt_job_%'" in statements[-1]
+    finally:
+        app.dependency_overrides.clear()

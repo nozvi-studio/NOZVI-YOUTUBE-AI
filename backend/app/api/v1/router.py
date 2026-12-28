@@ -14,6 +14,7 @@ from backend.app.modules.pipeline import internal_router as internal
 from backend.app.modules.markets import router as markets
 from backend.app.modules.research import router as research
 from backend.app.modules.pipeline import router as transvoice
+from backend.app.modules.translation import srt_jobs_router as srt_jobs
 
 api_router = APIRouter()
 api_router.include_router(internal.router, prefix="/internal", tags=["Internal"])
@@ -29,3 +30,4 @@ api_router.include_router(drive.router, prefix="/drive", tags=["Drive"])
 api_router.include_router(transvoice_ocr.router, prefix="/transvoice", tags=["TransVoice"])
 api_router.include_router(transvoice.router, prefix="/transvoice", tags=["TransVoice"])
 api_router.include_router(markets.router, prefix="/markets", tags=["Markets"])
+api_router.include_router(srt_jobs.router, prefix="/srt-jobs", tags=["SRT jobs"])
