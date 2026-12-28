@@ -24,6 +24,9 @@ DEFAULT_SEGMENT_TIME_SEC = 600
 DEFAULT_AUDIO_BITRATE = "48k"
 SEGMENTS_COMPLETE_SENTINEL = ".extracted"
 SHARED_AUDIO_WAV_NAME = "audio.wav"
+# SRT files translated without a video. No video folder can have this name: sanitized names
+# never start with "_".
+STANDALONE_SRT_FOLDER = "_SRT"
 
 _UNSAFE_FILENAME_RE = re.compile(r'[\x00-\x1f<>:"/\\|?*]+')
 _WHITESPACE_RE = re.compile(r"\s+")

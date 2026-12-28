@@ -48,7 +48,7 @@ def _response(job: SrtJob, rows: Sequence[SrtJobMarket]) -> SrtJobResponse:
                 status=row.status,
                 progress_pct=row.progress_pct,
                 error_message=row.error_message,
-                has_output=srt_jobs.has_output(job.id, row.market_code),
+                has_output=srt_jobs.has_output(job, row.market_code),
                 cost_usd=row.cost_usd,
             )
             for row in rows
@@ -134,12 +134,12 @@ async def download_srt_job(
 ) -> FileResponse:
     """The translated file of one market, or the original without `marketCode`."""
     job = await _get_job(db, job_id)
-    path, name = srt_jobs.job_dir(job.id) / srt_jobs.SOURCE_FILE, job.file_name
+    path, name = srt_jobs.source_path(job), job.file_name
     if market_code is not None:
         codes = {row.market_code for row in await srt_jobs.job_markets(db, job.id)}
         if market_code not in codes:
             raise HTTPException(404, "File này chưa được dịch sang thị trường đã chọn.")
-        path = srt_jobs.translated_path(job.id, market_code)
+        path = srt_jobs.translated_path(job, market_code)
         name = f"{Path(job.file_name).stem}.{market_code}.srt"
     if not path.is_file():
         raise HTTPException(404, "Không tìm thấy file SRT trên máy.")
@@ -181,4 +181,6 @@ async def delete_srt_job(
         await srt_jobs.delete(db, job)
     except srt_jobs.SrtJobBusyError:
         raise HTTPException(409, "File đang được dịch. Vui lòng dừng rồi xóa lại.") from None
+    except srt_jobs.SrtFileInUseError as exc:
+        raise HTTPException(409, str(exc)) from None
     srt_jobs.log_event(job, current_profile.id, "srt_job_deleted", f"Xóa file {job.file_name} cùng các bản dịch.")

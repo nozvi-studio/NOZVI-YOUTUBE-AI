@@ -611,3 +611,12 @@ async def test_stale_audio_is_not_served_when_the_moved_narration_has_no_file(kr
     await kr_case.scan()
     # Playback falls back to the exported clip.KR.mp3, the file render uses.
     assert not (kr_case.audio_dir / f"{used.id}.mp3").exists()
+
+
+def test_folder_of_standalone_srt_files_is_never_a_video(tmp_path):
+    root = tmp_path / "_SRT"
+    (root / "phim").mkdir(parents=True)
+    (root / "phim" / "phim.srt").write_text("x", encoding="utf-8")
+    # Even with a video dropped in by mistake: deleting that "video" would delete every SRT file.
+    (root / "_SRT.mp4").write_bytes(b"x")
+    assert local_data_scanner.scan_local_data_folders(tmp_path) == {}

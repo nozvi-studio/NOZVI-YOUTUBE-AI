@@ -84,10 +84,11 @@ export function deriveJobStatus(job: SrtJob): OverallStatus {
   return "completed";
 }
 
-/** Ticked markets still to do. A finished one is translated again from the detail window. */
+/** Ticked markets still to do; when all of them are finished, the same markets once more. */
 export function marketsToTranslate(job: SrtJob, selectedIds: string[]): string[] {
   const done = new Set(job.markets.filter((m) => m.status === "completed").map((m) => m.marketId));
-  return selectedIds.filter((id) => !done.has(id));
+  const left = selectedIds.filter((id) => !done.has(id));
+  return left.length > 0 ? left : selectedIds;
 }
 
 export function filterJobs(jobs: SrtJob[], query: string, status: SrtJobFilter): SrtJob[] {

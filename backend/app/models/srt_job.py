@@ -24,6 +24,8 @@ class SrtJob(Base):
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
     file_name: Mapped[str] = mapped_column(Text)
+    # Under data/_SRT/. Empty only for jobs of the first version, until the next start.
+    folder_name: Mapped[str] = mapped_column(Text, default="")
     cue_count: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 

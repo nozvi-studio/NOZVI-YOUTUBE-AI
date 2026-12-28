@@ -133,7 +133,7 @@ def scan_local_data_folders(
         return {}
 
     for entry in top_entries:
-        if entry.name.startswith("."):
+        if entry.name.startswith(".") or entry.name.upper() == media_processor.STANDALONE_SRT_FOLDER:
             continue
         try:
             if not entry.is_dir(follow_symlinks=False):

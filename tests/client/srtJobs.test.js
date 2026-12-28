@@ -68,11 +68,12 @@ test("the list filters by name and status", () => {
   assert.deepEqual(filterJobs(jobs, "", "completed").map((j) => j.id), ["1"]);
 });
 
-test("a row translates its ticked markets that have no finished result", () => {
+test("a row translates what is left, or everything ticked again when nothing is", () => {
   const row = job("1", "a.srt", market("kr", "completed"), market("vn", "failed"), market("ph", "idle"));
   assert.deepEqual(marketsToTranslate(row, ["kr", "vn", "ph"]), ["vn", "ph"]);
   assert.deepEqual(marketsToTranslate(row, ["kr", "vn", "th"]), ["vn", "th"]);
-  assert.deepEqual(marketsToTranslate(row, ["kr"]), []);
+  assert.deepEqual(marketsToTranslate(row, ["kr"]), ["kr"]);
+  assert.deepEqual(marketsToTranslate(row, []), []);
 });
 
 test("choosing files keeps valid ones and explains the rest", () => {
