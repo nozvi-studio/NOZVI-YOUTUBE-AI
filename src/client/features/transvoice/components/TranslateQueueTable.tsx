@@ -7,7 +7,7 @@ import type {
   VideoSourceType,
 } from "../../../types/transvoice.ts";
 import {
-  MARKET_NOT_GRANTED,
+  lockedReason,
   usableMarketIds,
 } from "../../../utils/marketAccess.ts";
 import {
@@ -485,7 +485,7 @@ export function TranslateQueueTable({
                             ? "Chọn ít nhất một thị trường trước khi dịch"
                             : usableMarketIds(activeMarkets, effectiveMarketIds)
                                 .length === 0
-                            ? MARKET_NOT_GRANTED
+                            ? lockedReason(activeMarkets, effectiveMarketIds)
                             : `${runLabel} ${task.fileName}`
                         }
                         onRun={() => {

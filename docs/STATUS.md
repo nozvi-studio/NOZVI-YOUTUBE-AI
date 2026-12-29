@@ -32,7 +32,7 @@ Con số này là mốc so sánh: thay đổi mới không được làm giảm.
 | Bước 3, giọng đọc: OmniVoice (mặc định), Gemini TTS | `/tts` | Có |
 | Bước 4, render: tách nhạc nền, che chữ gốc, ghi phụ đề | `/render` | Có |
 | Dịch file SRT không cần video: một hoặc nhiều thị trường, tiến độ, so sánh, tải về | `/translate-srt` | Có. Đã dịch thật TT012410 (2523 câu) sang 3 thị trường ngày 2026-12-28 |
-| Phân quyền thị trường theo tài khoản, quản lý bằng Google Sheet | `scripts/market_access_sheet.gs`, `supabase/functions/market-access` | Có code. Đã nâng cấp database (2026-12-29). **Chưa cài Sheet và hàm** |
+| Phân quyền thị trường theo tài khoản, quản lý bằng Google Sheet | `scripts/market_access_sheet.gs`, `supabase/functions/market-access` | Có code. Đã nâng cấp database, cài Sheet và hàm (2026-12-29), tải danh sách chạy được. **Chưa thử xong phần Áp dụng** |
 | Thị trường, nhật ký, cài đặt, dọn ổ đĩa | `/markets`, `/logs`, `/settings` | Có |
 | Xóa từng file của video, nút "Dọn cache" | Nút "Xóa" ở 4 bước, `/settings` | Có, xóa hẳn không qua thùng rác. Xóa video gốc thì không tách lại phụ đề hay render lại được |
 | Giao diện tối (mặc định) và sáng, chọn trong Cài đặt > Tùy chọn vận hành, lưu theo máy | `src/client/utils/theme.ts` | Có. Mở `/` vào thẳng bước 1 TransVoice |
@@ -44,7 +44,7 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 ## Việc cần chú ý
 
 **Trước khi triển khai**
-- Phân quyền thị trường: database chung đã ở bản `1002_market_access`, code cũ vẫn chạy được. Việc còn lại: merge, cập nhật code trên các máy, cài Sheet theo [README](../README.md), mục "Phân quyền bằng Google Sheet".
+- Phân quyền thị trường: database chung đã ở bản `1002_market_access`, code cũ vẫn chạy được. Việc còn lại: thử Áp dụng với một tài khoản riêng, merge, cập nhật code trên các máy. Cách cài Sheet: [README](../README.md), mục "Phân quyền bằng Google Sheet".
 - Khóa `anon` kiểu cũ của Supabase ngừng hoạt động đầu năm 2027. Cần kiểm tra app đang dùng khóa nào trong `.env` và đổi sang khóa mới. Chưa làm.
 - Từ 2026-12-25 nhóm dùng project Supabase mới (`1001_baseline`). Project cũ không còn ai dùng, giữ đến ít nhất 2027-01-24 để phòng khi cần quay lại. **Không chạy lệnh `reset`:** nó xóa sạch project đang dùng.
 - Máy nào cập nhật code mà chưa đổi `.env` thì app không mở và báo rõ. Làm theo [SETUP.md](../SETUP.md), mục "Chuyển máy sang cơ sở dữ liệu mới".

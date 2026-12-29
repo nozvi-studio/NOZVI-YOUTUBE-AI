@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +27,8 @@ from backend.app.modules.markets import market_service
 from backend.app.shared import market_access
 
 router = APIRouter()
+
+SWITCH_ADMIN_ONLY_DETAIL = "Chỉ quản trị viên được bật hoặc tắt thị trường."
 
 
 async def _editable_market(
@@ -274,9 +276,13 @@ async def update_market(
     market_id: UUID,
     payload: UpdateMarketRequest,
     _access: None = Depends(_editable_market),
+    current_profile: Profile = Depends(get_current_profile),
     db: AsyncSession = Depends(get_db),
 ) -> MarketResponse:
     """Update an existing target market configuration."""
+    # Switching it off takes it away from the whole team, so a grant is not enough.
+    if payload.is_active is not None and current_profile.role != "admin":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, SWITCH_ADMIN_ONLY_DETAIL)
     return await market_service.update_market(
         market_id,
         payload,

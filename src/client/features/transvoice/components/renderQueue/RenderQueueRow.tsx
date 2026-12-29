@@ -6,7 +6,7 @@ import type {
 } from "../../../../types/render.ts";
 import type { DubTask, UpdateTaskPayload } from "../../../../types/transvoice.ts";
 import {
-  MARKET_NOT_GRANTED,
+  lockedReason,
   usableMarketIds,
 } from "../../../../utils/marketAccess.ts";
 import { getTaskMarketIds } from "../../../../utils/transvoiceLabels.ts";
@@ -241,7 +241,7 @@ export function RenderQueueRow({
           canRunRender
             ? `${runLabel} ${task.fileName}`
             : readyTtsMarkets.length > 0
-            ? MARKET_NOT_GRANTED
+            ? lockedReason(activeMarkets, readyTtsMarkets)
             : "Cần hoàn tất tạo giọng đọc ở Bước 3 trước khi render"
         }
         onRun={handleRun}

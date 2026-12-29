@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { Market } from "../../../types/market.ts";
 import {
   canUseMarket,
-  MARKET_NOT_GRANTED,
+  lockedReason,
   usableMarketIds,
 } from "../../../utils/marketAccess.ts";
 import type {
@@ -655,7 +655,7 @@ export function TtsQueueTable({
                           hasTranslation &&
                           primaryMarketId &&
                           !canUseMarket(activeMarkets, primaryMarketId)
-                            ? MARKET_NOT_GRANTED
+                            ? lockedReason(activeMarkets, [primaryMarketId])
                             : undefined
                         }
                         onRun={handleRun}

@@ -206,14 +206,16 @@ export function MarketList({
                         >
                           Qua TTS
                         </button>
-                        <button
-                          type="button"
-                          disabled={togglingId === market.id}
-                          onClick={() => void handleToggleActive(market)}
-                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-secondary hover:text-primary hover:bg-surface transition-colors disabled:opacity-50 cursor-pointer"
-                        >
-                          {market.isActive ? "Tạm tắt" : "Kích hoạt"}
-                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            disabled={togglingId === market.id}
+                            onClick={() => void handleToggleActive(market)}
+                            className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-secondary hover:text-primary hover:bg-surface transition-colors disabled:opacity-50 cursor-pointer"
+                          >
+                            {market.isActive ? "Tạm tắt" : "Kích hoạt"}
+                          </button>
+                        )}
                         {isAdmin && (
                           <button
                             type="button"

@@ -3,6 +3,9 @@ import test from "node:test";
 import {
   canUseMarket,
   clearSelection,
+  lockedReason,
+  MARKET_NOT_GRANTED,
+  MARKET_OFF,
   selectableMarkets,
   usableMarketIds,
 } from "../../src/client/utils/marketAccess.ts";
@@ -20,6 +23,14 @@ test("only granted markets can be used, in the order asked for", () => {
   assert.equal(canUseMarket(markets, "jp"), false);
   assert.equal(canUseMarket(markets, "deleted"), false);
   assert.deepEqual(usableMarketIds(markets, ["th", "jp", "deleted", "kr"]), ["th", "kr"]);
+});
+
+test("a market that is switched off is not blamed on the account", () => {
+  // The list holds only markets that are on, for admins too.
+  assert.equal(lockedReason(markets, ["off"]), MARKET_OFF);
+  assert.equal(lockedReason(markets, ["jp"]), MARKET_NOT_GRANTED);
+  assert.equal(lockedReason(markets, ["off", "jp"]), MARKET_NOT_GRANTED);
+  assert.notEqual(MARKET_OFF, MARKET_NOT_GRANTED);
 });
 
 test("a list that could not be loaded is not a missing grant", () => {

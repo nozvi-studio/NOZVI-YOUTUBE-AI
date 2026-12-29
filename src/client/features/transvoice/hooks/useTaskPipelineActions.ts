@@ -16,7 +16,7 @@ import type {
   DubTask,
   TaskSrtCompareResponse,
 } from "../../../types/transvoice.ts";
-import { MARKET_NOT_GRANTED, usableMarketIds } from "../../../utils/marketAccess.ts";
+import { lockedReason, usableMarketIds } from "../../../utils/marketAccess.ts";
 import type { SrtCompareViewMode } from "../components/SrtCompareModal.tsx";
 
 type TransVoiceActions = ReturnType<typeof useTransVoiceActions>;
@@ -161,7 +161,7 @@ export function useTaskPipelineActions({
     // Naming a market that was not granted would refuse the granted ones along with it.
     const usableIds = usableMarketIds(activeMarkets, marketIds);
     if (usableIds.length === 0) {
-      setLocalNotice(MARKET_NOT_GRANTED);
+      setLocalNotice(lockedReason(activeMarkets, marketIds));
       return;
     }
     setLocalNotice("");

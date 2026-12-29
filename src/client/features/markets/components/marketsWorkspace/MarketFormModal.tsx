@@ -1,4 +1,5 @@
 import type React from "react";
+import { useAuth } from "../../../../contexts/AuthContext.tsx";
 import { VoiceSampleEditor } from "../VoiceSampleEditor.tsx";
 import { MarketClimaxFields } from "./MarketClimaxFields.tsx";
 import { rebaseMarketForm } from "./helpers.ts";
@@ -49,6 +50,8 @@ export function MarketFormFields({
   cancelLabel = "Hủy",
   extraActions,
 }: MarketFormFieldsProps) {
+  const { profile } = useAuth();
+  const isAdmin = profile?.role === "admin";
   const effectiveTtsProvider = globalConfig?.ttsProvider || draftTtsProvider;
   const parsedRate = Number(formState.ttsSpeakingRate);
   const safeRate = Number.isFinite(parsedRate)
@@ -324,22 +327,24 @@ export function MarketFormFields({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={formState.isActive}
-              onChange={(e) =>
-                setFormState((prev) => ({
-                  ...prev,
-                  isActive: e.target.checked,
-                }))
-              }
-              className="w-4 h-4 rounded border-subtle text-accent focus:ring-accent"
-            />
-            <span className="text-xs font-semibold text-primary">
-              Kích hoạt thị trường này để dùng trong TransVoice Pipeline
-            </span>
-          </label>
+          {isAdmin && (
+            <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={formState.isActive}
+                onChange={(e) =>
+                  setFormState((prev) => ({
+                    ...prev,
+                    isActive: e.target.checked,
+                  }))
+                }
+                className="w-4 h-4 rounded border-subtle text-accent focus:ring-accent"
+              />
+              <span className="text-xs font-semibold text-primary">
+                Kích hoạt thị trường này để dùng trong TransVoice Pipeline
+              </span>
+            </label>
+          )}
 
           <button
             type="button"

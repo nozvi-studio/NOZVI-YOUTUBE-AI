@@ -135,6 +135,16 @@ def test_only_admins_add_markets(send):
     assert send("POST", "", role="admin", json=body).status_code == 201
 
 
+@pytest.mark.parametrize("is_active", [True, False])
+def test_only_admins_switch_a_market_on_or_off(send, is_active):
+    """It changes the market for the whole team, unlike the rest of its settings."""
+    body = {"name": "x", "isActive": is_active}
+    refused = send("PATCH", f"/{KR}", json=body)
+    assert (refused.status_code, send.reached) == (403, [])
+    assert refused.json()["detail"] == "Chỉ quản trị viên được bật hoặc tắt thị trường."
+    assert send("PATCH", f"/{KR}", role="admin", granted=(), json=body).status_code == 200
+
+
 def test_the_list_names_every_market_and_says_which_are_granted(send):
     def listed(**who):
         return {m["code"]: m["canUse"] for m in send("GET", "", **who).json()}

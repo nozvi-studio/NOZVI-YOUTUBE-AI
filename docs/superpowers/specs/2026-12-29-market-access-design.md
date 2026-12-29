@@ -39,7 +39,7 @@ Quản trị viên quyết định mỗi thành viên được làm việc với
 1. Quản trị viên dùng được mọi thị trường. Dòng của họ trong Sheet không có tác dụng.
 2. Lúc nâng cấp, thành viên đang có được cấp mọi thị trường đang có. Không ai bị dừng việc.
 3. Tài khoản mới và thị trường mới: chưa cấp cho thành viên nào cho tới khi được tick.
-4. Thành viên không thêm thị trường mới. Chỉ sửa được thị trường được cấp. Xóa vẫn chỉ dành cho quản trị viên.
+4. Thành viên không thêm, bật hay tắt thị trường (bật tắt: người dùng chốt thêm sau khi cài Sheet, 2026-12-29). Chỉ sửa được cấu hình khác của thị trường được cấp. Xóa vẫn chỉ dành cho quản trị viên.
 5. Thu quyền không dừng việc đang chạy hoặc đã xếp hàng, kể cả bước dịch tự chạy sau khi tách phụ đề.
 
 Bổ sung khi viết thiết kế:

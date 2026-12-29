@@ -6,6 +6,13 @@ type MarketGrant = Pick<Market, "id" | "canUse">;
 export const MARKET_NOT_GRANTED =
   "Bạn chưa được cấp quyền dùng thị trường này. Hãy liên hệ quản trị viên.";
 
+export const MARKET_OFF = "Thị trường này đang tạm tắt hoặc đã bị xóa.";
+
+/** Why none of `ids` can be used. The list holds only markets that are switched on. */
+export function lockedReason(markets: readonly MarketGrant[], ids: readonly string[]): string {
+  return markets.some((market) => ids.includes(market.id)) ? MARKET_NOT_GRANTED : MARKET_OFF;
+}
+
 /**
  * An id that is not in the list (deleted or switched off) cannot be used either. An empty list
  * means it is not loaded, so nothing is known yet; the server checks every request anyway.
