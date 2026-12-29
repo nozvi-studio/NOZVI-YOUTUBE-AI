@@ -32,6 +32,7 @@ from backend.app.schemas.transvoice import (
 from backend.app.modules.pipeline import batch_state
 from backend.app.modules.translation import srt_translator
 from backend.app.modules.pipeline import transvoice_service
+from backend.app.shared import market_access
 
 router = APIRouter()
 
@@ -119,6 +120,13 @@ async def translate_task_srt(
             status_code=422,
             detail="Vui lòng chọn ít nhất một thị trường mục tiêu trước khi dịch.",
         )
+    if payload and (payload.market_ids or payload.market_id is not None):
+        market_access.ensure_can_use(current_profile, requested_market_ids)
+    else:
+        # "Every market of the video" means the ones this account may use.
+        requested_market_ids = market_access.usable(current_profile, requested_market_ids)
+        if not requested_market_ids:
+            raise HTTPException(403, market_access.MARKET_NOT_GRANTED_DETAIL)
     if not config_module.settings.ANTHROPIC_API_KEY:
         raise HTTPException(
             status_code=503,

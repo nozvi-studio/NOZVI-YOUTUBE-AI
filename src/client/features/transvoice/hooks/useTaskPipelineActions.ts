@@ -16,6 +16,7 @@ import type {
   DubTask,
   TaskSrtCompareResponse,
 } from "../../../types/transvoice.ts";
+import { MARKET_NOT_GRANTED, usableMarketIds } from "../../../utils/marketAccess.ts";
 import type { SrtCompareViewMode } from "../components/SrtCompareModal.tsx";
 
 type TransVoiceActions = ReturnType<typeof useTransVoiceActions>;
@@ -157,10 +158,16 @@ export function useTaskPipelineActions({
       setLocalNotice("Vui lòng chọn ít nhất một thị trường mục tiêu trước khi dịch.");
       return;
     }
+    // Naming a market that was not granted would refuse the granted ones along with it.
+    const usableIds = usableMarketIds(activeMarkets, marketIds);
+    if (usableIds.length === 0) {
+      setLocalNotice(MARKET_NOT_GRANTED);
+      return;
+    }
     setLocalNotice("");
     setTranslatingTaskIds((prev) => ({ ...prev, [task.id]: true }));
     try {
-      const ok = await translateTask(task.id, marketIds);
+      const ok = await translateTask(task.id, usableIds);
       if (ok && compareTaskId === task.id) {
         void loadSrtCompare(task.id);
       }

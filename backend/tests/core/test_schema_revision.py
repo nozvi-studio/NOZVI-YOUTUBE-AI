@@ -11,6 +11,7 @@ import pytest
 from backend.app.core import database
 from backend.app.core.config import Settings
 
+NOT_UPGRADED = "Cơ sở dữ liệu chưa được nâng cấp cho phiên bản này. Hãy báo quản trị viên."
 OLD_DATABASE = "Máy này đang kết nối cơ sở dữ liệu cũ. Hãy cập nhật file cấu hình theo hướng dẫn."
 
 
@@ -27,12 +28,24 @@ def _connected_to(monkeypatch, revision, *, table_exists=True):
     monkeypatch.setattr(database, "AsyncSessionLocal", session)
 
 
-def test_constant_matches_the_baseline_migration():
-    path = Path(__file__).resolve().parents[2] / "alembic" / "versions" / "1001_baseline.py"
-    spec = importlib.util.spec_from_file_location("baseline_revision", path)
+@pytest.mark.parametrize(
+    ("constant", "name"),
+    [("BASELINE_REVISION", "1001_baseline"), ("REQUIRED_REVISION", "1002_market_access")],
+)
+def test_constants_match_the_migrations(constant, name):
+    path = Path(__file__).resolve().parents[2] / "alembic" / "versions" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location("revision_file", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    assert database.BASELINE_REVISION == module.revision
+    assert getattr(database, constant) == module.revision
+
+
+def test_a_database_without_the_market_access_column_is_refused(monkeypatch):
+    """Every sign-in would fail otherwise, with nothing that explains why."""
+    _connected_to(monkeypatch, "1001_baseline")
+    with pytest.raises(RuntimeError) as err:
+        asyncio.run(database.ensure_schema_revision())
+    assert str(err.value) == NOT_UPGRADED
 
 
 @pytest.mark.parametrize(
@@ -46,7 +59,7 @@ def test_old_or_empty_database_is_refused(monkeypatch, revision, table_exists):
     assert str(err.value) == OLD_DATABASE
 
 
-@pytest.mark.parametrize("revision", ["1001_baseline", "1002_a_later_change"])
+@pytest.mark.parametrize("revision", ["1002_market_access", "1003_a_later_change"])
 def test_current_and_later_databases_are_accepted(monkeypatch, revision):
     _connected_to(monkeypatch, revision)
     asyncio.run(database.ensure_schema_revision())
@@ -68,7 +81,7 @@ def test_no_network_does_not_block_startup(monkeypatch, caplog, hangs):
     assert "secret-host" not in caplog.text
 
 
-@pytest.mark.parametrize(("revision", "stops"), [("0028_remove_edge_tts_default", 1), ("1001_baseline", 0)])
+@pytest.mark.parametrize(("revision", "stops"), [("0028_remove_edge_tts_default", 1), ("1002_market_access", 0)])
 def test_check_is_repeated_once_the_network_returns(monkeypatch, revision, stops):
     attempts, stopped = [], []
 
@@ -108,7 +121,7 @@ def test_worker_stops_when_the_database_turns_out_to_be_old(monkeypatch):
     asyncio.run(worker_main.run_single())
 
 
-@pytest.mark.parametrize(("revision", "code"), [("0028_remove_edge_tts_default", 3), ("1001_baseline", 0)])
+@pytest.mark.parametrize(("revision", "code"), [("0028_remove_edge_tts_default", 3), ("1001_baseline", 4), ("1002_market_access", 0)])
 def test_launcher_can_tell_an_old_database_from_other_failures(monkeypatch, revision, code):
     from backend.app.worker import __main__ as worker_main
 

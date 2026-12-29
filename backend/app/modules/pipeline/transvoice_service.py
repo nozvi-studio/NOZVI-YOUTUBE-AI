@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core import config as config_module
 from backend.app.core import database as cloud_database
 from backend.app.core import local_db
+from backend.app.models.profile import Profile
 from backend.app.models.transvoice import DubBatch, DubTask, UserDriveCredential
 from backend.app.schemas.transvoice import (
     CreateDriveBatchRequest,
@@ -29,7 +30,7 @@ from backend.app.modules.pipeline import batch_state
 from backend.app.modules.pipeline import disk_ledger
 from backend.app.modules.pipeline import job_tracker
 from backend.app.modules.pipeline import local_data_scanner
-from backend.app.shared import media_processor, video_activity
+from backend.app.shared import market_access, media_processor, video_activity
 from backend.app.modules.pipeline import monitoring_service
 from backend.app.modules.speakers import speaker_review
 from backend.app.modules.pipeline import transvoice_logs
@@ -604,8 +605,25 @@ _ACTIVE_PROCESSING_STATUSES = frozenset(
 )
 
 
+def _chosen_markets(profile: Profile, payload: UpdateTaskRequest, current: list[str]) -> list[str] | None:
+    """The markets the video ends up with, or None when the request does not touch them.
+
+    A member can neither add a market they were not granted nor take one off: those already on
+    the video stay, after the chosen ones.
+    """
+    if "target_market_ids" in payload.model_fields_set and payload.target_market_ids is not None:
+        chosen = [str(market_id) for market_id in payload.target_market_ids]
+    elif "target_market_id" in payload.model_fields_set:
+        chosen = [str(payload.target_market_id)] if payload.target_market_id is not None else []
+    else:
+        return None
+    market_access.ensure_can_use(profile, [mid for mid in chosen if mid not in current])
+    kept = [mid for mid in current if mid not in chosen and not market_access.can_use(profile, mid)]
+    return [*chosen, *kept]
+
+
 async def update_task(
-    user_id: UUID,
+    profile: Profile,
     task_id: UUID,
     payload: UpdateTaskRequest,
     db: AsyncSession,
@@ -613,12 +631,13 @@ async def update_task(
     background_tasks: Any = None,
 ) -> DubTaskResponse:
     """Update task name (when non-active), pipeline_steps (auto-trigger/pause), and/or target_market_id."""
+    user_id = profile.id
     task = await _find_owned_task(user_id, task_id, db)
-    fields_set = payload.model_fields_set
     old_steps = list(task.pipeline_steps or ["srt"])
     old_markets = list(task.target_market_ids or (
         [str(task.target_market_id)] if task.target_market_id else []
     ))
+    chosen_markets = _chosen_markets(profile, payload, old_markets)
 
     if payload.file_name is not None:
         if task.status in _ACTIVE_PROCESSING_STATUSES:
@@ -681,15 +700,9 @@ async def update_task(
     if payload.pipeline_steps is not None:
         task.pipeline_steps = list(payload.pipeline_steps)
 
-    if "target_market_ids" in fields_set and payload.target_market_ids is not None:
-        new_mids = [str(m) for m in payload.target_market_ids]
-        task.target_market_ids = new_mids
-        task.target_market_id = UUID(new_mids[0]) if new_mids else None
-    elif "target_market_id" in fields_set:
-        task.target_market_id = payload.target_market_id
-        task.target_market_ids = (
-            [str(payload.target_market_id)] if payload.target_market_id is not None else []
-        )
+    if chosen_markets is not None:
+        task.target_market_ids = chosen_markets
+        task.target_market_id = UUID(chosen_markets[0]) if chosen_markets else None
 
     new_steps = list(task.pipeline_steps or ["srt"])
     new_markets = list(task.target_market_ids or (

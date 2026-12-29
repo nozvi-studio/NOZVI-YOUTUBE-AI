@@ -16,6 +16,11 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
+| Quyền thị trường theo tài khoản: chặn thao tác, không ẩn dữ liệu trên máy, không chặn việc đang chạy | Người dùng chốt 2026-12-29. Mỗi người một máy, nên không cần quy tắc cho video của người khác | `feat/market-access` |
+| Quyền là một cột danh sách id trong `profiles`, không phải bảng riêng | Hồ sơ đã được đọc ở mỗi yêu cầu, nên quyền mới có hiệu lực ngay mà không thêm truy vấn. Đánh đổi: id của thị trường đã xóa còn sót trong danh sách, vô hại | `feat/market-access` |
+| Quản lý tài khoản và quyền bằng Google Sheet, không làm trang quản trị | Người dùng chốt 2026-12-29. Sheet ghi vào Supabase, app chỉ đọc Supabase, nên Google hỏng thì app vẫn chạy | `feat/market-access` |
+| Sheet gọi một Edge Function, không giữ khóa toàn quyền | Lộ mã của Sheet chỉ sửa được tài khoản thành viên và quyền, không đọc được dữ liệu khác, không vào được tài khoản quản trị viên. Migration `1002` chỉ mở cho khóa của hàm những cột nó cần trong `profiles` và `markets` | `feat/market-access` |
+| Mật khẩu ban đầu gõ trong Sheet, áp dụng xong thì xóa ô | Người dùng chọn cách này. Đánh đổi: mật khẩu còn trong lịch sử phiên bản của file | `feat/market-access` |
 | Nhà cung cấp và prompt dịch: một bản trên cloud cho mọi máy, mọi thành viên được sửa (`PATCH /markets/config` không cần quyền quản trị) | Người dùng chốt 2026-12-24: công cụ nội bộ, chỉnh một lần dùng cho mọi máy. Đánh đổi: một người sửa thì mọi máy đổi theo | `docs/prd` |
 | Khóa dịch vụ chỉ đọc từ `.env` của từng máy; cloud không còn cột chứa khóa | Người dùng chốt 2026-12-24. Đánh đổi: đổi khóa phải sửa từng máy. Giữ cột để không cần migration | `feat/shared-markets` |
 | Danh sách thị trường, thuật ngữ và thư viện giọng dùng chung cả nhóm; `user_id` chỉ ghi người tạo | Người dùng chốt 2026-12-24 | `feat/shared-markets` |
@@ -23,7 +28,7 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 | `with_machine_settings` trả về bản sao, không sửa đối tượng `Market` | Sửa thẳng thì lần commit kế tiếp sẽ ghi số của một máy lên cloud | `feat/shared-markets` |
 | Đã chọn giọng mà thiếu file thì dừng, không tự đổi giọng | Nghe nhầm giọng sau khi render tốn thời gian hơn một thông báo lỗi | `feat/shared-markets` |
 | Mỗi mã thị trường có một bản chuẩn: bản đang bật, rồi bản sửa gần nhất. Bộ quét chuyển video, bản đọc, file âm thanh và lượt render sang bản đó cùng lúc, và chờ nếu mã đó còn việc đang chạy | Bản trùng của nhiều tài khoản vẫn nằm trên cloud. Xóa đi sẽ mất lời đọc đã sửa tay | `feat/shared-markets` |
-| Chỉ quản trị viên được xóa thị trường | Xóa một thị trường ảnh hưởng video trên mọi máy | `feat/shared-markets` |
+| Chỉ quản trị viên được thêm và xóa thị trường, thành viên sửa thị trường được cấp | Người dùng chốt 2026-12-29, thay quy tắc "mọi thành viên thêm và sửa thị trường". Xóa một thị trường ảnh hưởng video trên mọi máy | `feat/market-access` |
 | Chọn giọng thư viện thì lưu đường dẫn thư viện, không chép file vào `data/` | Không nhân đôi file, và giọng luôn khớp bản đang có trong thư viện | `feat/shared-markets` |
 | Dựng project Supabase mới với một migration gốc, thay vì dọn project cũ | Người dùng chốt 2026-12-24. Bỏ được 7 bảng và các cột chết một lần, project cũ còn nguyên để quay lui. Đổi lại mọi máy phải đổi `.env` cùng đợt và đăng nhập lại | `feat/new-supabase` |
 | Chép tài khoản bằng SQL, giữ nguyên mã và mật khẩu đã băm | Mã tài khoản là một phần của khóa mã hóa token Drive và nằm trong SQLite của từng máy. Tạo lại tài khoản thì mất cả hai | `feat/new-supabase` |

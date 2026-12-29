@@ -7,6 +7,7 @@ import {
   updateGlossaryTerm,
 } from "../../../services/marketApi.ts";
 import type { GlossaryTerm, Market } from "../../../types/market.ts";
+import { MARKET_NOT_GRANTED } from "../../../utils/marketAccess.ts";
 
 interface GlossaryManagerPanelProps {
   getAccessToken: () => Promise<string | null>;
@@ -339,7 +340,7 @@ export function GlossaryManagerPanel({
                   className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs text-primary focus:outline-none focus:ring-2 focus:ring-accent"
                 >
                   <option value="">Toàn cục (mọi thị trường)</option>
-                  {markets.map((m) => (
+                  {markets.filter((m) => m.canUse).map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.code} — {m.name}
                     </option>
@@ -454,6 +455,7 @@ export function GlossaryManagerPanel({
                       ? marketMap.get(term.marketId)
                       : null;
                     const isBusy = busyId === term.id;
+                    const isLocked = Boolean(market && !market.canUse);
                     return (
                       <tr
                         key={term.id}
@@ -482,7 +484,8 @@ export function GlossaryManagerPanel({
                         <td className="px-3 py-2 text-center">
                           <button
                             type="button"
-                            disabled={isBusy}
+                            disabled={isBusy || isLocked}
+                            title={isLocked ? MARKET_NOT_GRANTED : undefined}
                             onClick={() => void handleToggleActive(term)}
                             className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
                               term.isActive
@@ -496,17 +499,19 @@ export function GlossaryManagerPanel({
                         <td className="px-3 py-2 text-right whitespace-nowrap space-x-2">
                           <button
                             type="button"
-                            disabled={isBusy}
+                            disabled={isBusy || isLocked}
+                            title={isLocked ? MARKET_NOT_GRANTED : undefined}
                             onClick={() => handleEdit(term)}
-                            className="text-accent hover:underline font-semibold"
+                            className="text-accent hover:underline font-semibold disabled:opacity-50"
                           >
                             Sửa
                           </button>
                           <button
                             type="button"
-                            disabled={isBusy}
+                            disabled={isBusy || isLocked}
+                            title={isLocked ? MARKET_NOT_GRANTED : undefined}
                             onClick={() => void handleDelete(term)}
-                            className="text-red-600 hover:underline font-semibold"
+                            className="text-red-600 hover:underline font-semibold disabled:opacity-50"
                           >
                             Xóa
                           </button>

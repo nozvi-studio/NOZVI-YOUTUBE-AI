@@ -21,6 +21,7 @@ from backend.app.modules.narration import narration
 from backend.app.modules.speakers import speaker_review
 from backend.app.modules.tts import tts_engines
 from backend.app.modules.speakers import voice_roles
+from backend.app.shared import market_access
 from backend.app.shared.market_machine_settings import with_machine_settings
 
 router = APIRouter(prefix="/tts")
@@ -135,6 +136,13 @@ async def context(
     return db, task, with_machine_settings(market)
 
 
+async def editable_context(ctx=Depends(context), profile=Depends(get_current_profile)):
+    """`context` for requests that start or change work on the market."""
+    _db, _task, market = ctx
+    market_access.ensure_can_use(profile, [market.id])
+    return ctx
+
+
 def view(row, task=None):
     if not row:
         return {"state": "new", "version": 0, "draft": {}, "message": None}
@@ -192,7 +200,7 @@ class VoiceChoice(BaseModel):
 
 
 @router.put("/{task_id}/{market_id}/voice")
-async def choose_voice(choice: VoiceChoice, ctx=Depends(context)):
+async def choose_voice(choice: VoiceChoice, ctx=Depends(editable_context)):
     db, task, market = ctx
     row = await db.get(Narration, (task.id, market.id), with_for_update=not local_db.is_sqlite_session(db))
     if not row or not row.draft or row.version != choice.version or row.state in ACTIVE_STATES:
@@ -214,7 +222,7 @@ async def choose_voice(choice: VoiceChoice, ctx=Depends(context)):
 
 
 @router.post("/{task_id}/{market_id}/prepare")
-async def prepare(version: int = Query(ge=0), ctx=Depends(context)):
+async def prepare(version: int = Query(ge=0), ctx=Depends(editable_context)):
     db, task, market = ctx
     if task.status != "completed":
         raise HTTPException(409, "Hãy chờ tách phụ đề hoàn tất.")
@@ -261,7 +269,7 @@ async def _attach_provider_config(db: AsyncSession, task, market, draft: dict) -
 
 
 @router.put("/{task_id}/{market_id}")
-async def save(payload: narration.Edits, ctx=Depends(context)):
+async def save(payload: narration.Edits, ctx=Depends(editable_context)):
     db, task, market = ctx
     row = await db.get(Narration, (task.id, market.id), with_for_update=not local_db.is_sqlite_session(db))
     if not row or row.version != payload.version or row.state in ACTIVE_STATES or not row.draft:
@@ -300,7 +308,7 @@ async def save(payload: narration.Edits, ctx=Depends(context)):
 @router.post("/{task_id}/{market_id}/generate")
 async def generate_from_saved(
     force: bool = Query(False),
-    ctx=Depends(context),
+    ctx=Depends(editable_context),
 ):
     """Queue TTS synthesis directly from the already-reviewed saved draft.
 

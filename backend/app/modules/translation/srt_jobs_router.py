@@ -18,6 +18,7 @@ from backend.app.models.profile import Profile
 from backend.app.models.srt_job import SrtJob, SrtJobMarket
 from backend.app.modules.translation import srt_jobs
 from backend.app.modules.translation.srt_upload import SrtUploadError, read_uploaded_srt
+from backend.app.shared import market_access
 from backend.app.schemas.srt_job import (
     RejectedSrtFile,
     SrtJobCreateResponse,
@@ -156,6 +157,7 @@ async def translate_srt_job(
 ) -> SrtJobResponse:
     """Translate to the given markets, again if needed; ones still running are left alone."""
     job = await _get_job(db, job_id)
+    market_access.ensure_can_use(current_profile, payload.market_ids)
     markets = await _active_markets(cloud_db, payload.market_ids)
     queued = await srt_jobs.queue_markets(db, job, markets)
     srt_jobs.start_markets(job.id, queued, actor_user_id=current_profile.id)

@@ -5,6 +5,10 @@ import type {
   TaskRenderOverrides,
 } from "../../../../types/render.ts";
 import type { DubTask, UpdateTaskPayload } from "../../../../types/transvoice.ts";
+import {
+  MARKET_NOT_GRANTED,
+  usableMarketIds,
+} from "../../../../utils/marketAccess.ts";
 import { getTaskMarketIds } from "../../../../utils/transvoiceLabels.ts";
 import {
   PipelineStepsCell,
@@ -116,12 +120,13 @@ export function RenderQueueRow({
     subtitleConfig.aspectFit ??
     "pad";
 
+  const runnableMarkets = usableMarketIds(activeMarkets, readyTtsMarkets);
   const allReadyTtsRendered =
-    readyTtsMarkets.length > 0 &&
-    readyTtsMarkets.every((mid) =>
+    runnableMarkets.length > 0 &&
+    runnableMarkets.every((mid) =>
       readyRenderMarkets.includes(mid)
     );
-  const canRunRender = readyTtsMarkets.length > 0;
+  const canRunRender = runnableMarkets.length > 0;
   const canOpenDetail = readyRenderMarkets.length > 0;
   const canDelete =
     Boolean(onDeleteTask) && !isSrtRunning && !hasAnyActive;
@@ -137,14 +142,14 @@ export function RenderQueueRow({
 
   const handleRun = () => {
     if (!canRunRender) return;
-    if (readyTtsMarkets.length > 1 && !allReadyTtsRendered) {
+    if (runnableMarkets.length > 1 && !allReadyTtsRendered) {
       onStartRenderAllForTask(task, subtitleConfig);
       return;
     }
     const targetMarketId =
-      readyTtsMarkets.find(
+      runnableMarkets.find(
         (mid) => !readyRenderMarkets.includes(mid)
-      ) || readyTtsMarkets[0];
+      ) || runnableMarkets[0];
     if (targetMarketId) {
       onStartRender(
         task,
@@ -235,6 +240,8 @@ export function RenderQueueRow({
         runTitle={
           canRunRender
             ? `${runLabel} ${task.fileName}`
+            : readyTtsMarkets.length > 0
+            ? MARKET_NOT_GRANTED
             : "Cần hoàn tất tạo giọng đọc ở Bước 3 trước khi render"
         }
         onRun={handleRun}

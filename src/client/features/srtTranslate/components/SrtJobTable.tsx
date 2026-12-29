@@ -19,6 +19,7 @@ import {
   TOOLBAR_CONTROL,
 } from "../../../components/ui/uiTokens.ts";
 import type { Market } from "../../../types/market.ts";
+import { MARKET_NOT_GRANTED, usableMarketIds } from "../../../utils/marketAccess.ts";
 import { formatUsd } from "../../markets/components/marketsWorkspace/helpers.ts";
 import { MarketCheckboxGroup } from "../../transvoice/components/MarketCheckboxGroup.tsx";
 import { MarketProgressRow } from "../../transvoice/components/VideoListShared.tsx";
@@ -171,7 +172,7 @@ export function SrtJobTable({
                 const known = job.markets.map((m) => m.marketId);
                 // A market switched off since then cannot be ticked or translated any more.
                 const selected = (drafts[job.id] ?? known).filter((id) => markets.some((m) => m.id === id));
-                const targets = marketsToTranslate(job, selected);
+                const targets = marketsToTranslate(job, usableMarketIds(markets, selected));
                 const isRetry = targets.every((id) => known.includes(id));
                 const canStop = job.markets.some((m) => m.status === "queued" || m.status === "translating");
                 return (
@@ -248,7 +249,13 @@ export function SrtJobTable({
                           <button
                             type="button"
                             disabled={isBusy || targets.length === 0}
-                            title={targets.length === 0 ? "Chọn thị trường trước khi dịch" : undefined}
+                            title={
+                              targets.length > 0
+                                ? undefined
+                                : selected.length > 0
+                                  ? MARKET_NOT_GRANTED
+                                  : "Chọn thị trường trước khi dịch"
+                            }
                             onClick={() => {
                               setDraft(job.id, null);
                               onTranslate(job, targets);

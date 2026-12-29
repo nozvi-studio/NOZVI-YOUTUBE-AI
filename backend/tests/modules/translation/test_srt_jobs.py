@@ -374,7 +374,9 @@ async def client(case):
 
     app.dependency_overrides[local_db.get_local_db] = local
     app.dependency_overrides[get_db] = lambda: None
-    app.dependency_overrides[get_current_profile] = lambda: SimpleNamespace(id=case.user_id, role="member")
+    app.dependency_overrides[get_current_profile] = lambda: SimpleNamespace(
+        id=case.user_id, role="member", allowed_market_ids=[str(m.id) for m in case.markets]
+    )
 
     async def translate(_market, _progress, _should_pause):
         return ["xin chào"]

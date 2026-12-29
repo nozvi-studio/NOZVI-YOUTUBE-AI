@@ -1,0 +1,267 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { handle, readEnv } from "../../supabase/functions/market-access/index.ts";
+
+const SECRET = "s".repeat(40);
+const KEY = "sb_secret_private";
+const env = { url: "https://db.test", secretKey: KEY, accessSecret: SECRET };
+
+/** A tiny Supabase: the two tables and the account API the function talks to. */
+function supabase({ fail } = {}) {
+  const profiles = [
+    { id: "u-admin", email: "boss@x.vn", full_name: "Sếp", role: "admin", is_active: true, allowed_market_ids: [], created_at: "2026-12-01T00:00:00Z" },
+    { id: "u-lan", email: "lan@x.vn", full_name: "Lan", role: "member", is_active: true, allowed_market_ids: ["kr", "new"], created_at: "2026-12-02T00:00:00Z" },
+  ];
+  const markets = ["kr", "jp", "th", "new"].map((id) => ({ id, code: id.toUpperCase(), name: id, target_language: id, is_active: true }));
+  const calls = [];
+  const fetchFn = async (input, init = {}) => {
+    const url = new URL(input);
+    const method = init.method ?? "GET";
+    const body = init.body ? JSON.parse(init.body) : null;
+    calls.push({ method, path: url.pathname, query: Object.fromEntries(url.searchParams), body, headers: init.headers });
+    const forced = fail?.({ method, path: url.pathname, body });
+    if (forced) return Response.json(forced.body ?? {}, { status: forced.status });
+    if (url.pathname === "/auth/v1/admin/users") {
+      profiles.push({ id: `u-${profiles.length}`, email: body.email, full_name: body.user_metadata.full_name || body.email.split("@")[0], role: "member", is_active: true, allowed_market_ids: [], created_at: "2026-12-29T00:00:00Z" });
+      return Response.json({ id: `u-${profiles.length - 1}` });
+    }
+    if (url.pathname.startsWith("/auth/v1/admin/users/")) return Response.json({});
+    const table = url.pathname.endsWith("/profiles") ? profiles : markets;
+    if (method === "GET") return Response.json(table);
+    const rows = table.filter((row) =>
+      [...url.searchParams].every(([name, value]) => name === "select" || `eq.${row[name]}` === value)
+    );
+    rows.forEach((row) => Object.assign(row, body));
+    return Response.json(rows);
+  };
+  return { profiles, markets, calls, fetchFn, find: (email) => profiles.find((p) => p.email === email) };
+}
+
+function post(body, { secret = SECRET, method = "POST" } = {}) {
+  return new Request("https://fn.test/market-access", {
+    method,
+    headers: { "content-type": "application/json", ...(secret === null ? {} : { "x-access-secret": secret }) },
+    body: method === "GET" ? undefined : JSON.stringify(body),
+  });
+}
+
+async function apply(db, body) {
+  const response = await handle(post({ action: "apply", ...body }), env, db.fetchFn);
+  assert.equal(response.status, 200);
+  return response.json();
+}
+
+test("a wrong, missing or unset secret is refused before anything is read", async () => {
+  const cases = [
+    [env, "x".repeat(40)],
+    [env, null],
+    [env, ""],
+    [{ ...env, accessSecret: "" }, ""],
+    [{ ...env, accessSecret: "" }, null],
+    // Too short to be safe on a public address.
+    [{ ...env, accessSecret: "short" }, "short"],
+  ];
+  for (const [used, secret] of cases) {
+    const db = supabase();
+    const response = await handle(post({ action: "list" }, { secret }), used, db.fetchFn);
+    assert.equal(response.status, 401);
+    assert.equal(db.calls.length, 0);
+  }
+});
+
+test("the new secret key is read, never the old service_role one", () => {
+  const values = {
+    SUPABASE_URL: "https://db.test",
+    SUPABASE_SECRET_KEYS: JSON.stringify({ default: KEY }),
+    SUPABASE_SERVICE_ROLE_KEY: "legacy",
+    MARKET_ACCESS_SECRET: SECRET,
+  };
+  assert.deepEqual(readEnv((name) => values[name]), env);
+  assert.equal(readEnv((name) => ({ ...values, SUPABASE_SECRET_KEYS: undefined })[name]).secretKey, "");
+});
+
+test("list gives every account and market", async () => {
+  const db = supabase();
+  const body = await (await handle(post({ action: "list" }), env, db.fetchFn)).json();
+  assert.deepEqual(body.accounts[1], {
+    email: "lan@x.vn", fullName: "Lan", role: "member", isActive: true,
+    createdAt: "2026-12-02T00:00:00Z", marketIds: ["kr", "new"],
+  });
+  assert.deepEqual(body.markets[0], { id: "kr", code: "KR", name: "kr", targetLanguage: "kr", isActive: true });
+});
+
+test("the key travels only where Supabase accepts it", async () => {
+  const db = supabase();
+  await handle(post({ action: "list" }), env, db.fetchFn);
+  for (const { headers } of db.calls) {
+    assert.equal(headers.apikey, KEY);
+    assert.equal("Authorization" in headers, false);
+  }
+});
+
+test("only columns the database lets the function use are named", async () => {
+  const db = supabase();
+  const migration = readFileSync(new URL("../../backend/alembic/versions/1002_market_access.py", import.meta.url), "utf8");
+  const allowed = {};
+  for (const [, action, columns, table] of migration.matchAll(/GRANT (\w+) \(([^)]+)\) ON public\.(\w+)/g)) {
+    allowed[`${action} ${table}`] = columns.split(/,\s*/);
+  }
+  await handle(post({ action: "list" }), env, db.fetchFn);
+  await apply(db, {
+    accounts: [{ email: "lan@x.vn", fullName: "L", isActive: false }],
+    grants: [{ email: "lan@x.vn", columns: ["kr"], granted: [] }],
+    markets: [{ id: "kr", isActive: false }],
+  });
+  const calls = db.calls.filter((c) => c.path.startsWith("/rest/"));
+  assert.ok(calls.some((c) => c.method === "PATCH"));
+  for (const { method, path, query, body } of calls) {
+    const table = path.split("/").at(-1);
+    // Without `select`, PostgREST returns every column, and the database refuses that.
+    const { select, order = "", ...filters } = query;
+    const read = [...select.split(","), ...order.split(",").filter(Boolean), ...Object.keys(filters)];
+    for (const column of read) assert.ok(allowed[`SELECT ${table}`].includes(column), `${table}.${column}`);
+    if (method === "PATCH") for (const column of Object.keys(body)) assert.ok(allowed[`UPDATE ${table}`].includes(column), column);
+  }
+});
+
+test("an account without a name is listed with an empty one", async () => {
+  const db = supabase();
+  db.profiles[1].full_name = null;
+  const body = await (await handle(post({ action: "list" }), env, db.fetchFn)).json();
+  assert.equal(body.accounts[1].fullName, "");
+});
+
+test("a new account is a confirmed member that can get its markets in the same call", async () => {
+  const db = supabase();
+  const result = await apply(db, {
+    accounts: [{ email: " Minh@X.vn ", fullName: "Minh", password: "matkhau1", role: "admin" }],
+    grants: [{ email: "minh@x.vn", columns: ["kr"], granted: ["kr"] }],
+  });
+  assert.deepEqual([result.accounts[0].ok, result.grants[0].ok], [true, true]);
+  const created = db.calls.find((c) => c.path === "/auth/v1/admin/users");
+  assert.deepEqual(created.body, {
+    email: "minh@x.vn", password: "matkhau1", email_confirm: true, user_metadata: { full_name: "Minh" },
+  });
+  assert.equal(db.find("minh@x.vn").role, "member");
+  assert.deepEqual(db.find("minh@x.vn").allowed_market_ids, ["kr"]);
+});
+
+test("a new account can start locked", async () => {
+  const db = supabase();
+  await apply(db, { accounts: [{ email: "minh@x.vn", password: "matkhau1", isActive: false }] });
+  assert.equal(db.find("minh@x.vn").is_active, false);
+});
+
+test("an account needs a real address and a long enough password", async () => {
+  const db = supabase();
+  const { accounts } = await apply(db, {
+    accounts: [{ email: "a@x.vn" }, { email: "b@x.vn", password: "1234567" }, { email: "khong-phai-email", password: "matkhau1" }, { email: "lan@x.vn", password: "1234567" }],
+  });
+  assert.deepEqual(accounts.map((r) => r.ok), [false, false, false, false]);
+  assert.match(accounts[1].message, /8 ký tự/);
+  assert.equal(db.calls.some((c) => c.path.startsWith("/auth/")), false);
+});
+
+test("a member can be renamed, locked and given a new password", async () => {
+  const db = supabase();
+  const { accounts } = await apply(db, {
+    accounts: [{ email: "lan@x.vn", fullName: "Lan Anh", isActive: false, password: "matkhaumoi" }],
+  });
+  assert.equal(accounts[0].ok, true);
+  assert.deepEqual([db.find("lan@x.vn").full_name, db.find("lan@x.vn").is_active], ["Lan Anh", false]);
+  const reset = db.calls.find((c) => c.path === "/auth/v1/admin/users/u-lan");
+  assert.deepEqual([reset.method, reset.body], ["PUT", { password: "matkhaumoi" }]);
+});
+
+test("an admin account cannot be changed in any way", async () => {
+  const db = supabase();
+  const before = structuredClone(db.profiles);
+  for (const change of [{ fullName: "x" }, { isActive: false }, { password: "matkhau1" }]) {
+    const { accounts } = await apply(db, { accounts: [{ email: "BOSS@x.vn", ...change }] });
+    assert.equal(accounts[0].ok, false);
+  }
+  const { grants } = await apply(db, { grants: [{ email: "boss@x.vn", columns: ["kr"], granted: ["kr"] }] });
+  assert.equal(grants[0].ok, false);
+  assert.deepEqual(db.profiles, before);
+  assert.equal(db.calls.some((c) => c.method !== "GET"), false);
+});
+
+test("grants change only the columns the sheet sent", async () => {
+  const db = supabase();
+  const { grants } = await apply(db, { grants: [{ email: "lan@x.vn", columns: ["kr", "jp"], granted: ["jp"] }] });
+  assert.equal(grants[0].ok, true);
+  // "new" was added after the sheet was loaded, so the sheet did not know about it.
+  assert.deepEqual([...db.find("lan@x.vn").allowed_market_ids].sort(), ["jp", "new"]);
+});
+
+test("a market that does not exist cannot be granted", async () => {
+  const db = supabase();
+  const { grants } = await apply(db, {
+    grants: [
+      { email: "lan@x.vn", columns: ["gone"], granted: ["gone"] },
+      { email: "lan@x.vn", columns: ["kr"], granted: ["jp"] },
+      { email: "nobody@x.vn", columns: ["kr"], granted: ["kr"] },
+    ],
+  });
+  assert.deepEqual(grants.map((r) => r.ok), [false, false, false]);
+  assert.deepEqual(db.find("lan@x.vn").allowed_market_ids, ["kr", "new"]);
+});
+
+test("a market can only be switched on and off", async () => {
+  const db = supabase();
+  const { markets } = await apply(db, { markets: [{ id: "kr", isActive: false, code: "XX" }, { id: "gone", isActive: true }] });
+  assert.deepEqual(markets.map((r) => r.ok), [true, false]);
+  assert.deepEqual([db.markets[0].is_active, db.markets[0].code], [false, "KR"]);
+});
+
+test("one bad row does not stop the others, and nothing private comes back", async () => {
+  const db = supabase({
+    fail: ({ path, body }) =>
+      path === "/auth/v1/admin/users" && body.email === "a@x.vn"
+        ? { status: 422, body: { error_code: "weak_password", msg: `bad matkhau1 ${KEY}` } }
+        : null,
+  });
+  const logged = [];
+  const saved = { log: console.log, error: console.error, warn: console.warn };
+  for (const name of Object.keys(saved)) console[name] = (...args) => logged.push(args.join(" "));
+  let text;
+  try {
+    const response = await handle(
+      post({ action: "apply", accounts: [{ email: "a@x.vn", password: "matkhau1" }, { email: "b@x.vn", password: "matkhau2" }] }),
+      env,
+      db.fetchFn
+    );
+    text = await response.text();
+  } finally {
+    Object.assign(console, saved);
+  }
+  assert.deepEqual(JSON.parse(text).accounts.map((r) => r.ok), [false, true]);
+  for (const secret of ["matkhau1", "matkhau2", KEY, SECRET]) {
+    assert.equal(text.includes(secret), false);
+    assert.equal(logged.join("\n").includes(secret), false);
+  }
+});
+
+test("a network failure is one row's error, not a crash", async () => {
+  const db = supabase();
+  const fetchFn = async (input, init) => {
+    if (init?.method === "PATCH" && String(input).includes("/markets")) throw new TypeError("network");
+    return db.fetchFn(input, init);
+  };
+  const response = await handle(
+    post({ action: "apply", markets: [{ id: "kr", isActive: false }], accounts: [{ email: "lan@x.vn", fullName: "L" }] }), env, fetchFn
+  );
+  const body = await response.json();
+  assert.deepEqual([body.accounts[0].ok, body.markets[0].ok], [true, false]);
+});
+
+test("a request it does not understand changes nothing", async () => {
+  for (const [body, method, status] of [[{}, "GET", 405], [{ action: "drop" }, "POST", 400], [{ action: "apply", accounts: "x" }, "POST", 400]]) {
+    const db = supabase();
+    assert.equal((await handle(post(body, { method }), env, db.fetchFn)).status, status);
+    assert.equal(db.calls.some((c) => c.method !== "GET"), false);
+  }
+  const db = supabase({ fail: () => ({ status: 401 }) });
+  assert.equal((await handle(post({ action: "list" }), env, db.fetchFn)).status, 502);
+});

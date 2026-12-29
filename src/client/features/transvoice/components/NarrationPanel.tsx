@@ -1,4 +1,5 @@
 import type { Market } from "../../../types/market.ts";
+import { MARKET_NOT_GRANTED } from "../../../utils/marketAccess.ts";
 import type { DubTask } from "../../../types/transvoice.ts";
 import { PaginationBar } from "../../../components/common/PaginationBar.tsx";
 import { useNarrationReview } from "../hooks/useNarrationReview.ts";
@@ -94,6 +95,8 @@ export function NarrationPanel({
     setPage,
   });
 
+  const locked = selectedMarket !== null && !selectedMarket.canUse;
+
   return (
     <div
       role="dialog"
@@ -118,6 +121,7 @@ export function NarrationPanel({
           review={review}
           setReview={setReview}
           busy={busy}
+          locked={locked}
           setBusy={setBusy}
           setError={setError}
           dirty={dirty}
@@ -210,7 +214,8 @@ export function NarrationPanel({
               <div>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || locked}
+                  title={locked ? MARKET_NOT_GRANTED : undefined}
                   onClick={() => void write("prepare")}
                   className="px-4 py-2 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition-colors disabled:opacity-50"
                 >
@@ -255,6 +260,7 @@ export function NarrationPanel({
                           l={l}
                           i={i}
                           lines={lines}
+                          locked={locked}
                           isEffectiveClimax={isEffectiveClimax}
                           updateLine={updateLine}
                           update={update}

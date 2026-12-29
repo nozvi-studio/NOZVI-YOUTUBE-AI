@@ -65,6 +65,20 @@ python -m scripts.copy_to_new_supabase reset --project-ref <mã project mới>  
 
 Việc cần làm trên từng máy: xem mục "Chuyển máy sang cơ sở dữ liệu mới" trong [SETUP.md](SETUP.md).
 
+### Phân quyền bằng Google Sheet
+
+Quản trị viên quản lý tài khoản, thị trường của từng người và bật tắt thị trường trong một file Google Sheet. Cài một lần:
+
+1. **Nâng cấp database:** đóng app trên mọi máy, chạy `alembic -c backend/alembic.ini upgrade head`, rồi cập nhật code trên các máy. Báo `lock timeout` nghĩa là còn máy đang mở app; chưa có gì thay đổi, đóng nốt rồi chạy lại. Thành viên đang có giữ nguyên mọi thị trường.
+2. **Tạo Sheet:** tạo file Google Sheet mới, mở `Tiện ích mở rộng > Apps Script`, xóa code mẫu, dán toàn bộ `scripts/market_access_sheet.gs`, lưu và tải lại file Sheet. Để file riêng tư, chỉ chia sẻ cho quản trị viên: ai sửa được file thì đổi được quyền và mật khẩu của thành viên.
+3. **Cài hàm trên Supabase:** mở `Edge Functions`, tạo hàm tên `market-access` bằng trình soạn thảo trên trang, dán toàn bộ `supabase/functions/market-access/index.ts` và deploy. Trong cài đặt của hàm, tắt mục kiểm tra JWT, vì hàm tự kiểm tra mã bí mật. Nếu trang không cho tắt, dùng CLI: `supabase functions deploy market-access --no-verify-jwt --project-ref <mã dự án>`.
+4. **Nối hai bên:** trong Sheet, chọn `Phân quyền > Thiết lập`, dán địa chỉ hàm. Sheet hiện một mã bí mật; thêm nó vào phần Secrets của Edge Functions với tên `MARKET_ACCESS_SECRET`.
+5. Chọn `Phân quyền > Tải danh sách`. Bỏ tick thị trường không muốn cấp rồi chọn `Áp dụng`.
+
+Lần đầu nên thử với một tài khoản tạo riêng để thử. Sheet báo lỗi 401 thì mã bí mật chưa khớp hoặc mục kiểm tra JWT chưa tắt; báo không đọc được dữ liệu thì khóa của hàm chưa có quyền trên bảng `profiles` và `markets`.
+
+Lộ mã bí mật: chạy lại `Thiết lập`, chọn tạo mã mới, dán mã mới lên Supabase.
+
 ## Chạy ứng dụng
 
 Chỉ chạy **1 chế độ** tại một thời điểm trên cùng máy để tránh xung đột cổng và hàng đợi job.

@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 
 # First migration of the current team database. The previous one stopped at "0029_...".
 BASELINE_REVISION = "1001_baseline"
+# The oldest database this version of the app can read.
+REQUIRED_REVISION = "1002_market_access"
 _REVISION_CHECK_TIMEOUT_SEC = 10.0
 _REVISION_RETRY_SEC = 30.0
 
@@ -119,6 +121,10 @@ async def check_database_connection() -> bool:
         return False
 
 
+class DatabaseNotUpgradedError(RuntimeError):
+    """The right database, but older than this version of the app needs."""
+
+
 async def _read_schema_revision() -> str | None:
     async with AsyncSessionLocal() as session:
         if await session.scalar(text("SELECT to_regclass('public.alembic_version')::text")) is None:
@@ -127,7 +133,7 @@ async def _read_schema_revision() -> str | None:
 
 
 async def ensure_schema_revision() -> bool:
-    """Refuse to run on the team's previous database, or on an empty one.
+    """Refuse to run on the team's previous database, an empty one, or one not upgraded yet.
 
     Later revisions are accepted, so a new migration does not stop machines that have not
     updated yet. An unreachable database is only logged and returns False: the app also
@@ -141,6 +147,10 @@ async def ensure_schema_revision() -> bool:
     if revision is None or revision < BASELINE_REVISION:
         raise RuntimeError(
             "Máy này đang kết nối cơ sở dữ liệu cũ. Hãy cập nhật file cấu hình theo hướng dẫn."
+        )
+    if revision < REQUIRED_REVISION:
+        raise DatabaseNotUpgradedError(
+            "Cơ sở dữ liệu chưa được nâng cấp cho phiên bản này. Hãy báo quản trị viên."
         )
     return True
 

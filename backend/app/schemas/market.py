@@ -276,6 +276,12 @@ class MarketResponse(BaseModel):
         serialization_alias="userId",
         validation_alias=AliasChoices("userId", "user_id"),
     )
+    # Whether the signed-in account may start or change work for this market.
+    can_use: bool = Field(
+        default=True,
+        serialization_alias="canUse",
+        validation_alias=AliasChoices("canUse", "can_use"),
+    )
     code: str
     name: str
     target_language: str = Field(

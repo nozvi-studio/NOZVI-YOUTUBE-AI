@@ -4,6 +4,7 @@ import {
   PaginationBar,
 } from "../../../../components/common/PaginationBar.tsx";
 import { useAuth } from "../../../../contexts/AuthContext.tsx";
+import { MARKET_NOT_GRANTED } from "../../../../utils/marketAccess.ts";
 import { MarketFormFields } from "./MarketFormModal.tsx";
 import type { MarketsWorkspaceViewModel } from "./types.ts";
 
@@ -93,7 +94,7 @@ export function MarketList({
   activeModelName,
 }: MarketListProps) {
   const { profile } = useAuth();
-  const canDelete = profile?.role === "admin";
+  const isAdmin = profile?.role === "admin";
 
   return isLoading ? (
     <div className="bg-surface border border-subtle rounded-2xl p-8 text-center text-xs sm:text-sm text-secondary shadow-card">
@@ -106,7 +107,7 @@ export function MarketList({
           ? "Chưa có thị trường nào"
           : "Không tìm thấy thị trường phù hợp"}
       </h3>
-      {markets.length === 0 && (
+      {isAdmin && markets.length === 0 && (
         <button
           type="button"
           onClick={openCreateModal}
@@ -126,8 +127,10 @@ export function MarketList({
               <button
                 type="button"
                 onClick={() => openEditModal(market)}
+                disabled={!market.canUse}
+                title={market.canUse ? undefined : MARKET_NOT_GRANTED}
                 aria-expanded={isOpen}
-                className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-canvas/60 transition-colors cursor-pointer"
+                className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left enabled:hover:bg-canvas/60 transition-colors enabled:cursor-pointer disabled:cursor-not-allowed"
               >
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -156,7 +159,7 @@ export function MarketList({
                   </p>
                 </div>
 
-                <ChevronIcon open={isOpen} />
+                {market.canUse && <ChevronIcon open={isOpen} />}
               </button>
 
               {isOpen && (
@@ -211,7 +214,7 @@ export function MarketList({
                         >
                           {market.isActive ? "Tạm tắt" : "Kích hoạt"}
                         </button>
-                        {canDelete && (
+                        {isAdmin && (
                           <button
                             type="button"
                             onClick={() => setDeletingMarket(market)}

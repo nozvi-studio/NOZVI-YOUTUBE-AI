@@ -7,6 +7,10 @@ import type {
   VideoSourceType,
 } from "../../../types/transvoice.ts";
 import {
+  MARKET_NOT_GRANTED,
+  usableMarketIds,
+} from "../../../utils/marketAccess.ts";
+import {
   getTaskMarketIds,
   getTaskStatusLabel,
 } from "../../../utils/transvoiceLabels.ts";
@@ -470,13 +474,18 @@ export function TranslateQueueTable({
                         }
                         runDisabled={
                           isPending ||
-                          (hasSrt && effectiveMarketIds.length === 0)
+                          (hasSrt &&
+                            usableMarketIds(activeMarkets, effectiveMarketIds)
+                              .length === 0)
                         }
                         runTitle={
                           !hasSrt
                             ? "Mở Bước 1 để tách phụ đề SRT"
                             : effectiveMarketIds.length === 0
                             ? "Chọn ít nhất một thị trường trước khi dịch"
+                            : usableMarketIds(activeMarkets, effectiveMarketIds)
+                                .length === 0
+                            ? MARKET_NOT_GRANTED
                             : `${runLabel} ${task.fileName}`
                         }
                         onRun={() => {
