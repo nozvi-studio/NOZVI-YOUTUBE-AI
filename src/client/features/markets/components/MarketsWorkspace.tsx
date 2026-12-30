@@ -13,10 +13,13 @@ import { MarketFormModal } from "./marketsWorkspace/MarketFormModal.tsx";
 import { MarketPromptPreviewModal } from "./marketsWorkspace/MarketPromptPreviewModal.tsx";
 
 export function MarketsWorkspace() {
-  const { getAccessToken, setActiveWorkspace, setActivePipelineStep } =
+  const { getAccessToken, profile, setActiveWorkspace, setActivePipelineStep } =
     useAuth();
 
-  const marketsState = useMarketsWorkspaceState(getAccessToken);
+  const marketsState = useMarketsWorkspaceState(
+    getAccessToken,
+    profile?.role === "admin"
+  );
   const {
     markets,
     setMarkets,
@@ -121,26 +124,28 @@ export function MarketsWorkspace() {
           Thị trường
         </h2>
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs sm:text-sm font-semibold shadow-xs transition-all self-start sm:self-auto"
-        >
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+        {profile?.role === "admin" && (
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs sm:text-sm font-semibold shadow-xs transition-all self-start sm:self-auto"
           >
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          Thêm thị trường
-        </button>
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            Thêm thị trường
+          </button>
+        )}
       </header>
 
       {/* Notices */}

@@ -15,12 +15,18 @@ from backend.app.worker.local_control import local_listener
 from backend.app.worker.machine import pair
 
 from backend.app.core.config import settings
-from backend.app.core.database import engine, ensure_schema_revision, watch_schema_revision
+from backend.app.core.database import (
+    DatabaseNotUpgradedError,
+    engine,
+    ensure_schema_revision,
+    watch_schema_revision,
+)
 from backend.app.worker.runner import run_worker_loop
 
 logger = logging.getLogger(__name__)
 # A crash exits with 1, so the launcher can tell the two apart.
 OLD_DATABASE_EXIT_CODE = 3
+NOT_UPGRADED_EXIT_CODE = 4
 
 
 async def run_single() -> None:
@@ -39,18 +45,20 @@ async def check_database() -> None:
         await ensure_schema_revision()
     except RuntimeError as err:
         sys.stderr.reconfigure(encoding="utf-8")
-        raise SystemExit(str(err)) from None
+        raise SystemExit(str(err)) from err
     finally:
         # The connections belong to this event loop; the worker starts a new one.
         await engine.dispose()
 
 
 def database_exit_code() -> int:
-    """For setup/launch.ps1: 3 = old database, 0 = current or unreachable. Prints nothing."""
+    """For setup/launch.ps1: 3 = old database, 4 = not upgraded yet, 0 = current or unreachable. Prints nothing."""
     logging.disable(logging.CRITICAL)
     try:
         asyncio.run(check_database())
-    except SystemExit:
+    except SystemExit as err:
+        if isinstance(err.__cause__, DatabaseNotUpgradedError):
+            return NOT_UPGRADED_EXIT_CODE
         return OLD_DATABASE_EXIT_CODE
     finally:
         logging.disable(logging.NOTSET)

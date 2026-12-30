@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Market } from "../../../types/market.ts";
+import {
+  clearSelection,
+  MARKET_NOT_GRANTED,
+  selectableMarkets,
+} from "../../../utils/marketAccess.ts";
 
 interface MarketCheckboxGroupProps {
   markets: Market[];
@@ -34,16 +39,21 @@ export function MarketCheckboxGroup({
     [markets, selectedIds]
   );
 
+  const listedMarkets = useMemo(
+    () => selectableMarkets(markets, selectedIds),
+    [markets, selectedIds]
+  );
+
   const filteredMarkets = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return markets;
-    return markets.filter(
+    if (!q) return listedMarkets;
+    return listedMarkets.filter(
       (m) =>
         m.code.toLowerCase().includes(q) ||
         m.name.toLowerCase().includes(q) ||
         m.targetLanguage.toLowerCase().includes(q)
     );
-  }, [markets, search]);
+  }, [listedMarkets, search]);
 
   useEffect(() => {
     if (!open) return;
@@ -109,9 +119,13 @@ export function MarketCheckboxGroup({
     };
   }, [open]);
 
-  if (markets.length === 0) {
+  if (listedMarkets.length === 0) {
     return (
-      <span className="text-muted text-[11px]">Chưa có thị trường</span>
+      <span className="text-muted text-[11px]">
+        {markets.length === 0
+          ? "Chưa có thị trường"
+          : "Bạn chưa được cấp thị trường nào."}
+      </span>
     );
   }
 
@@ -126,14 +140,19 @@ export function MarketCheckboxGroup({
   const handleSelectAllFiltered = () => {
     const nextSet = new Set(selectedIds);
     for (const m of filteredMarkets) {
-      nextSet.add(m.id);
+      if (m.canUse) nextSet.add(m.id);
     }
     onChange(markets.filter((m) => nextSet.has(m.id)).map((m) => m.id));
   };
 
   const handleClearFiltered = () => {
-    const filteredSet = new Set(filteredMarkets.map((m) => m.id));
-    onChange(selectedIds.filter((id) => !filteredSet.has(id)));
+    onChange(
+      clearSelection(
+        markets,
+        selectedIds,
+        filteredMarkets.map((m) => m.id)
+      )
+    );
   };
 
   const triggerLabel =
@@ -234,7 +253,7 @@ export function MarketCheckboxGroup({
               />
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="text-muted">
-                  Đã chọn {selectedIds.length}/{markets.length}
+                  Đã chọn {selectedIds.length}/{listedMarkets.length}
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -266,7 +285,10 @@ export function MarketCheckboxGroup({
                   return (
                     <label
                       key={m.id}
-                      className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs cursor-pointer transition-colors ${
+                      title={m.canUse ? undefined : MARKET_NOT_GRANTED}
+                      className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors ${
+                        m.canUse ? "cursor-pointer" : "opacity-60 cursor-not-allowed"
+                      } ${
                         checked
                           ? "bg-selected/80 text-primary font-semibold"
                           : "text-primary hover:bg-canvas"
@@ -275,6 +297,7 @@ export function MarketCheckboxGroup({
                       <input
                         type="checkbox"
                         checked={checked}
+                        disabled={!m.canUse}
                         onChange={() => toggle(m.id)}
                         className="w-3.5 h-3.5 rounded border-subtle text-accent focus:ring-accent shrink-0"
                       />

@@ -178,6 +178,11 @@ if ($LASTEXITCODE -eq 3) {
     Write-Line "LOI" "Cap nhat file .env theo SETUP.md, muc 'Chuyen may sang co so du lieu moi', roi mo lai." Red
     exit 1
 }
+if ($LASTEXITCODE -eq 4) {
+    Write-Line "LOI" "Co so du lieu chua duoc nang cap cho phien ban nay. App chua duoc mo." Red
+    Write-Line "LOI" "Hay bao quan tri vien, roi mo lai sau khi nang cap." Red
+    exit 1
+}
 
 if (-not $Check) {
     if (-not (Enable-KillChildrenOnExit)) {

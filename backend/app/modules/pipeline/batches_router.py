@@ -19,8 +19,18 @@ from backend.app.schemas.transvoice import (
 )
 from backend.app.modules.pipeline import local_data_scanner
 from backend.app.modules.pipeline import transvoice_service
+from backend.app.shared import market_access
 
 router = APIRouter()
+
+
+def _ensure_markets_granted(
+    profile: Profile, payload: CreateDriveBatchRequest | InitUploadBatchRequest
+) -> None:
+    for file in payload.files:
+        market_access.ensure_can_use(profile, file.target_market_ids)
+        if file.target_market_id is not None:
+            market_access.ensure_can_use(profile, [file.target_market_id])
 
 
 @router.post("/batches/drive", response_model=DubBatchResponse, status_code=202)
@@ -30,6 +40,7 @@ async def create_drive_batch(
     db: AsyncSession = Depends(get_local_db),
 ) -> DubBatchResponse:
     """Accept Google Drive Picker batch immediately (202 Accepted) into local queue."""
+    _ensure_markets_granted(current_profile, payload)
     return await transvoice_service.create_drive_batch(current_profile.id, payload, db, asr_provider=current_profile.asr_provider)
 
 
@@ -40,6 +51,7 @@ async def init_local_upload_batch(
     db: AsyncSession = Depends(get_local_db),
 ) -> InitUploadBatchResponse:
     """Initialize local TUS upload batch storing into local data/<video-name>/."""
+    _ensure_markets_granted(current_profile, payload)
     return await transvoice_service.init_local_upload_batch(current_profile.id, payload, db, asr_provider=current_profile.asr_provider)
 
 

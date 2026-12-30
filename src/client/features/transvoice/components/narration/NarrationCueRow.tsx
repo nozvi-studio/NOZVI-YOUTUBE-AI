@@ -19,6 +19,7 @@ interface NarrationCueRowProps {
   l: Line;
   i: number;
   lines: Line[];
+  locked: boolean;
   isEffectiveClimax: (line: Line) => boolean;
   updateLine: (i: number, changes: Partial<Line>) => void;
   update: (changes: Partial<Draft>) => void;
@@ -35,6 +36,7 @@ export function NarrationCueRow({
   l,
   i,
   lines,
+  locked,
   isEffectiveClimax,
   updateLine,
   update,
@@ -128,6 +130,7 @@ export function NarrationCueRow({
         <textarea
           aria-label={`Lời đọc câu ${l.index || i + 1}`}
           rows={2}
+          disabled={locked}
           value={l.text}
           onChange={(e) =>
             updateLine(i, {
@@ -155,6 +158,7 @@ export function NarrationCueRow({
         <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label={`Chọn giọng đọc câu ${l.index || i + 1}`}
+            disabled={locked}
             value={l.speaker}
             onChange={(e) =>
               updateLine(i, {
@@ -171,6 +175,7 @@ export function NarrationCueRow({
 
           <select
             aria-label={`Chế độ cao trào câu ${l.index || i + 1}`}
+            disabled={locked}
             value={
               l.climaxManual
                 ? l.climax
@@ -220,6 +225,7 @@ export function NarrationCueRow({
 
           <button
             type="button"
+            disabled={locked}
             onClick={() =>
               setSplitAt({
                 index: i,
@@ -227,7 +233,7 @@ export function NarrationCueRow({
                 second: "",
               })
             }
-            className="px-2.5 py-1 rounded-lg bg-surface hover:bg-canvas border border-subtle text-xs font-medium text-secondary hover:text-primary transition-colors"
+            className="px-2.5 py-1 rounded-lg bg-surface hover:bg-canvas border border-subtle text-xs font-medium text-secondary hover:text-primary transition-colors disabled:opacity-50"
           >
             Tách câu
           </button>
@@ -236,6 +242,7 @@ export function NarrationCueRow({
             <label className="inline-flex items-center gap-1.5 text-xs text-amber-800 font-medium cursor-pointer select-none whitespace-nowrap">
               <input
                 type="checkbox"
+                disabled={locked}
                 checked={l.confirmed}
                 onChange={(e) =>
                   updateLine(i, {

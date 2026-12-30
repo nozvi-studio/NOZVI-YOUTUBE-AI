@@ -18,7 +18,7 @@ export function GlossaryManagerPanel({
   markets,
 }: GlossaryManagerPanelProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [terms, setTerms] = useState<GlossaryTerm[]>([]);
+  const [loadedTerms, setTerms] = useState<GlossaryTerm[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -40,6 +40,11 @@ export function GlossaryManagerPanel({
   const marketMap = useMemo(
     () => new Map(markets.map((m) => [m.id, m])),
     [markets]
+  );
+  // Terms of a market that is not listed on this page are left out with it.
+  const terms = useMemo(
+    () => loadedTerms.filter((t) => t.marketId === null || marketMap.has(t.marketId)),
+    [loadedTerms, marketMap]
   );
 
   const loadTerms = useCallback(async () => {
@@ -498,7 +503,7 @@ export function GlossaryManagerPanel({
                             type="button"
                             disabled={isBusy}
                             onClick={() => handleEdit(term)}
-                            className="text-accent hover:underline font-semibold"
+                            className="text-accent hover:underline font-semibold disabled:opacity-50"
                           >
                             Sửa
                           </button>
@@ -506,7 +511,7 @@ export function GlossaryManagerPanel({
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleDelete(term)}
-                            className="text-red-600 hover:underline font-semibold"
+                            className="text-red-600 hover:underline font-semibold disabled:opacity-50"
                           >
                             Xóa
                           </button>

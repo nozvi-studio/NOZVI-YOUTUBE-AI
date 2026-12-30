@@ -18,6 +18,23 @@ Mẫu:
 
 ---
 
+## feat/market-access
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-30
+- **Mục tiêu:** mỗi thành viên chỉ làm được phần việc của thị trường quản trị viên cấp, quản lý bằng một file Google Sheet.
+- **Đã xong:**
+  - Thành viên chỉ chọn, dịch, duyệt lời đọc, tạo giọng, render, dịch file SRT và sửa được thị trường đã cấp. Xem, nghe, tải và dừng thì không chặn.
+  - Video có sẵn thị trường không được cấp: thị trường đó vẫn hiện, bị khóa và không mất khi thành viên đổi danh sách.
+  - Chỉ quản trị viên thêm, bật và tắt được thị trường. Thành viên vẫn sửa các cấu hình khác của thị trường được cấp.
+  - Trang Thị trường và bảng thuật ngữ: thành viên chỉ thấy thị trường được cấp và đang bật, quản trị viên thấy hết.
+  - Thị trường đang tắt thì app báo đúng lý do, không báo nhầm là chưa được cấp quyền.
+  - Google Sheet có 4 trang: Tài khoản, Phân quyền, Thị trường, Nhật ký. Thêm tài khoản trong Sheet thì tài khoản đăng nhập được tạo luôn.
+  - Máy cập nhật code trước khi database được nâng cấp thì app không mở và báo rõ lý do.
+- **Còn lại:**
+  - Cập nhật code trên các máy. Máy chưa cập nhật vẫn chạy bình thường, nhưng chưa bị chặn quyền.
+  - Sheet và hàm đã cài, người dùng đã thử trên Supabase thật: tạo tài khoản, cấp thị trường, tắt thị trường, đăng nhập.
+- **Phạm vi:** 36 file code, 8 file test. Có 1 migration: thêm một cột, cho khóa `service_role` dùng một số cột của `profiles` và `markets`. Đã chạy trên database chung ngày 2026-12-29 và kiểm tra lại: 2 thành viên có đủ 13 thị trường. Ảnh hưởng 4 bước, Dịch SRT, Thị trường, Cài đặt.
+- **Kiểm tra:** 732 test backend (mọi phần trừ `asr`, `ocr`, `research`, `system`, `tts`), 136 test frontend (gồm script Sheet và hàm Supabase), `lint-imports` và build đạt. Review độc lập tìm ra 3 lỗi quan trọng (nâng cấp database có thể treo cả nhóm, Sheet mất khóa sau hộp thoại xác nhận, mất ô vừa gõ lúc đang lưu) và 7 lỗi nhỏ: đã sửa 3 lỗi quan trọng và 5 lỗi nhỏ kèm test, 2 lỗi còn lại ghi trong STATUS. Kiểm tra database thật trước khi nâng cấp tìm thêm 1 lỗi: khóa của hàm Supabase chưa có quyền trên `profiles` và `markets`, đã sửa trong migration. Các số trên là lần chạy sau khi sửa hết. 3 test không chạy được trên máy này vì thiếu font và OpenCV của phần xóa chữ, code trước nhánh này cũng vậy. Lúc merge chạy toàn bộ và đạt: 825 test backend, 136 test frontend, 9 E2E, `lint-imports`, build. Kèm sửa một test dịch SRT lúc đạt lúc không: test chờ quá ngắn trên Windows, app không lỗi.
+
 ## feat/srt-folder
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-28
 - **Mục tiêu:** tìm được file SRT đã dịch ngay trong folder `data`.

@@ -13,6 +13,7 @@ test("review a flagged cue before submitting narration from /tts", async ({
           code: "VI",
           name: "Việt Nam",
           targetLanguage: "Tiếng Việt",
+          canUse: true,
           ttsSpeakingRate: 1,
           ttsVoiceMale: "Puck",
           ttsVoiceFemale: "Kore",

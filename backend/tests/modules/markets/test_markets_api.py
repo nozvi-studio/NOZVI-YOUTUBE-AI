@@ -21,13 +21,16 @@ from backend.app.modules.tts import tts_engines
 from backend.app.shared import machine_settings
 
 
-def _make_profile(email: str = "member@nozvi.test", role: str = "member") -> Profile:
+def _make_profile(
+    email: str = "member@nozvi.test", role: str = "member", markets: tuple[str, ...] = ()
+) -> Profile:
     return Profile(
         id=uuid.uuid4(),
         email=email,
         full_name="Test User",
         role=role,
         is_active=True,
+        allowed_market_ids=list(markets),
     )
 
 
@@ -293,7 +296,7 @@ def test_markets_global_config_and_daily_usage():
 
 
 def test_markets_crud_lifecycle_and_duplicate_code():
-    profile = _make_profile("owner@nozvi.test")
+    profile = _make_profile("owner@nozvi.test", role="admin")
     other_profile = _make_profile("other@nozvi.test")
     fake_db = _InMemoryMarketSession()
     current_user = {"profile": profile}
@@ -418,8 +421,9 @@ def _korean(**overrides) -> dict:
 
 
 def test_members_share_markets(market_api):
-    owner, other = _make_profile("a@nozvi.test"), _make_profile("b@nozvi.test")
+    owner = _make_profile("a@nozvi.test", role="admin")
     market_id = market_api(owner).post("/api/v1/markets", json=_korean()).json()["id"]
+    other = _make_profile("b@nozvi.test", markets=(market_id,))
 
     assert [m["code"] for m in market_api(other).get("/api/v1/markets").json()] == ["KR"]
     res = market_api(other).patch(f"/api/v1/markets/{market_id}", json={"name": "Hàn Quốc 2"})
@@ -428,18 +432,18 @@ def test_members_share_markets(market_api):
 
 
 def test_only_admin_deletes_market(market_api):
-    owner = _make_profile("a@nozvi.test")
     admin = _make_profile("admin@nozvi.test", role="admin")
-    market_id = market_api(owner).post("/api/v1/markets", json=_korean()).json()["id"]
+    market_id = market_api(admin).post("/api/v1/markets", json=_korean()).json()["id"]
 
-    assert market_api(owner).delete(f"/api/v1/markets/{market_id}").status_code == 403
+    member = _make_profile("a@nozvi.test", markets=(market_id,))
+    assert market_api(member).delete(f"/api/v1/markets/{market_id}").status_code == 403
     assert market_api(admin).delete(f"/api/v1/markets/{market_id}").status_code == 200
 
 
 @pytest.mark.parametrize("creator", ["a", "b"])
 def test_a_code_can_only_be_created_once(market_api, creator):
-    owner = _make_profile("a@nozvi.test")
-    caller = owner if creator == "a" else _make_profile("b@nozvi.test")
+    owner = _make_profile("a@nozvi.test", role="admin")
+    caller = owner if creator == "a" else _make_profile("b@nozvi.test", role="admin")
     url = f"/api/v1/markets/{market_api(owner).post('/api/v1/markets', json=_korean()).json()['id']}"
 
     used = market_api(caller).post("/api/v1/markets", json=_korean(isActive=False))
@@ -452,14 +456,14 @@ def test_a_code_can_only_be_created_once(market_api, creator):
 
 
 def test_a_market_cannot_take_the_code_of_a_paused_one(market_api):
-    client = market_api(_make_profile())
+    client = market_api(_make_profile(role="admin"))
     client.post("/api/v1/markets", json=_korean(isActive=False))
     other = client.post("/api/v1/markets", json=_korean(code="PH")).json()["id"]
     assert client.patch(f"/api/v1/markets/{other}", json={"code": "KR"}).status_code == 409
 
 
 def test_voices_entered_at_creation_stay_on_this_machine(market_api, monkeypatch, tmp_path):
-    client = market_api(_make_profile())
+    client = market_api(_make_profile(role="admin"))
     created = client.post("/api/v1/markets", json=_korean(ttsVoiceMale=" Puck ")).json()
     assert created["ttsVoiceMale"] == "Puck"
     monkeypatch.setattr(settings, "MEDIA_DATA_DIR", str(tmp_path / "other-machine"))
@@ -467,7 +471,7 @@ def test_voices_entered_at_creation_stay_on_this_machine(market_api, monkeypatch
 
 
 def test_library_voice_is_stored_as_a_library_path_on_this_machine(market_api):
-    owner = _make_profile("a@nozvi.test")
+    owner = _make_profile("a@nozvi.test", role="admin")
     market_id = market_api(owner).post("/api/v1/markets", json=_korean()).json()["id"]
     res = market_api(owner).post(
         f"/api/v1/markets/{market_id}/voice-sample/male/preset",
@@ -486,7 +490,7 @@ def _reading(body: dict) -> dict:
 
 
 def test_reading_settings_do_not_change_the_shared_market(market_api, monkeypatch, tmp_path):
-    client = market_api(_make_profile())
+    client = market_api(_make_profile(role="admin"))
     created = client.post("/api/v1/markets", json=_korean()).json()
     row = market_api.db.markets[0]
     before = (row.updated_at, row.tts_speaking_rate, row.chars_per_second)
@@ -509,7 +513,7 @@ def test_reading_settings_do_not_change_the_shared_market(market_api, monkeypatc
 
 
 def test_shared_fields_still_reach_every_machine(market_api, monkeypatch, tmp_path):
-    client = market_api(_make_profile())
+    client = market_api(_make_profile(role="admin"))
     market_id = client.post("/api/v1/markets", json=_korean()).json()["id"]
     client.patch(f"/api/v1/markets/{market_id}", json={"name": "Seoul", "langNotes": "Kính ngữ"})
     monkeypatch.setattr(settings, "MEDIA_DATA_DIR", str(tmp_path / "other-machine"))
@@ -518,7 +522,7 @@ def test_shared_fields_still_reach_every_machine(market_api, monkeypatch, tmp_pa
 
 
 def test_cleared_voice_stays_cleared(market_api):
-    client = market_api(_make_profile())
+    client = market_api(_make_profile(role="admin"))
     market_id = client.post("/api/v1/markets", json=_korean()).json()["id"]
     machine_settings.save_market_settings("KR", {"tts_ref_audio_male": "catalog/omnivoice/ko/vxM1_d4.wav"})
     url = f"/api/v1/markets/{market_id}/voice-sample/male"
@@ -529,7 +533,7 @@ def test_cleared_voice_stays_cleared(market_api):
 
 
 def test_settings_follow_a_renamed_code(market_api):
-    client = market_api(_make_profile())
+    client = market_api(_make_profile(role="admin"))
     url = f"/api/v1/markets/{client.post('/api/v1/markets', json=_korean()).json()['id']}"
     client.patch(url, json={"ttsSpeakingRate": 1.3})
     assert client.patch(url, json={"code": "KO"}).json()["ttsSpeakingRate"] == 1.3

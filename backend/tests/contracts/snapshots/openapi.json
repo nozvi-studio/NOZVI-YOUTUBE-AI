@@ -2031,6 +2031,11 @@
       },
       "MarketResponse": {
         "properties": {
+          "canUse": {
+            "default": true,
+            "title": "Canuse",
+            "type": "boolean"
+          },
           "charsPerSecond": {
             "title": "Charspersecond",
             "type": "number"
@@ -4597,7 +4602,7 @@
     },
     "/api/v1/markets": {
       "get": {
-        "description": "List configured target markets for translation and TTS.",
+        "description": "List every market; `canUse` tells which ones this account may work with.",
         "operationId": "list_markets_api_v1_markets_get",
         "parameters": [
           {
@@ -4670,7 +4675,7 @@
         ]
       },
       "post": {
-        "description": "Create a target market configuration.",
+        "description": "Create a target market (admins only: members work with the markets they were granted).",
         "operationId": "create_market_api_v1_markets_post",
         "requestBody": {
           "content": {

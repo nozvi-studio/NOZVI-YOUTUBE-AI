@@ -33,7 +33,7 @@ from backend.app.schemas.render import (
 )
 from backend.app.modules.render import audio_separator_3stem
 from backend.app.modules.pipeline import batch_state
-from backend.app.shared import hardware_policy
+from backend.app.shared import hardware_policy, market_access
 from backend.app.modules.render import render_fonts
 from backend.app.modules.render import video_inpaint
 from backend.app.modules.render import video_renderer
@@ -114,6 +114,13 @@ async def _load_context(
     ):
         raise HTTPException(404, "Không tìm thấy video hoặc thị trường.")
     return db, task, market
+
+
+async def _load_editable_context(ctx=Depends(_load_context), profile=Depends(get_current_profile)):
+    """`_load_context` for requests that start or change work on the market."""
+    _db, _task, market = ctx
+    market_access.ensure_can_use(profile, [market.id])
+    return ctx
 
 
 def _to_summary(job: RenderJob, task: DubTask) -> RenderJobSummary:
@@ -224,7 +231,7 @@ async def list_render_jobs(
 async def start_render_job(
     force: bool = Query(False),
     payload: StartRenderRequest | None = Body(default=None),
-    ctx=Depends(_load_context),
+    ctx=Depends(_load_editable_context),
 ):
     db, task, market = ctx
     narr = await db.get(Narration, (task.id, market.id))
@@ -293,6 +300,10 @@ async def start_render_batch_for_task(
             422,
             "Chưa có thị trường nào hoàn tất giọng đọc (Bước 3) để render.",
         )
+    allowed_ids = market_access.usable(profile, [market.id for _narr, market in ready_rows])
+    if not allowed_ids:
+        raise HTTPException(403, market_access.MARKET_NOT_GRANTED_DETAIL)
+    ready_rows = [(narr, market) for narr, market in ready_rows if market.id in allowed_ids]
 
     sub_cfg_dict = (
         payload.subtitle_config.model_dump(by_alias=True)
@@ -504,7 +515,7 @@ async def download_rendered_video(ctx=Depends(_load_context)):
 
 
 @router.delete("/tasks/{task_id}/markets/{market_id}", status_code=204)
-async def reset_render_job(ctx=Depends(_load_context)):
+async def reset_render_job(ctx=Depends(_load_editable_context)):
     db, task, market = ctx
     job = await db.get(RenderJob, (task.id, market.id))
     if job is None:

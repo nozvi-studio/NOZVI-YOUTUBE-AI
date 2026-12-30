@@ -641,7 +641,7 @@ export function SettingsWorkspace() {
                           ? "Chưa có thị trường đang bật"
                           : "Tự động chọn thị trường đầu tiên"}
                     </option>
-                    {activeMarkets.map((market) => (
+                    {activeMarkets.filter((market) => market.canUse).map((market) => (
                       <option key={market.id} value={market.id}>
                         [{market.code}] {market.name} — {market.targetLanguage}
                       </option>

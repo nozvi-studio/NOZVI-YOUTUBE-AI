@@ -9,7 +9,10 @@ import type {
   MarketGlobalConfig,
 } from "../../../types/market.ts";
 import type { TaskSrtCompareResponse } from "../../../types/transvoice.ts";
-import { getDefaultMarketId } from "../../../utils/userSettings.ts";
+import {
+  getDefaultMarketId,
+  setDefaultMarketId,
+} from "../../../utils/userSettings.ts";
 import type { StagedItem } from "../components/StagedVideoList.tsx";
 
 interface UseTransVoiceWorkspaceDataOptions {
@@ -68,12 +71,17 @@ export function useTransVoiceWorkspaceData({
         if (cancelled) return;
         setActiveMarkets(items);
         if (globalCfg) setMarketConfig(globalCfg);
+        // New videos start with the default market; one taken back would get them all refused.
+        const defaultId = getDefaultMarketId();
+        if (items.some((m) => m.id === defaultId && !m.canUse)) {
+          setDefaultMarketId(null);
+        }
         setSelectedMarketId((prev) => {
           const preferred = prev || getDefaultMarketId() || "";
-          if (preferred && items.some((m) => m.id === preferred)) {
+          if (items.some((m) => m.id === preferred && m.canUse)) {
             return preferred;
           }
-          return items[0]?.id || "";
+          return (items.find((m) => m.canUse) ?? items[0])?.id || "";
         });
       } catch {
         // Keep empty market list on transient error

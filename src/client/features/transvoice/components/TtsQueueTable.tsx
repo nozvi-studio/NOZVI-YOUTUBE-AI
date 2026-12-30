@@ -1,5 +1,10 @@
 import { useMemo, useState } from "react";
 import type { Market } from "../../../types/market.ts";
+import {
+  canUseMarket,
+  lockedReason,
+  usableMarketIds,
+} from "../../../utils/marketAccess.ts";
 import type {
   DubBatch,
   DubTask,
@@ -169,7 +174,8 @@ export function TtsQueueTable({
       selectedMarketId,
       marketById
     );
-    const primaryMarketId = marketIds[0] || "";
+    const primaryMarketId =
+      usableMarketIds(activeMarkets, marketIds)[0] || marketIds[0] || "";
     const primarySummary = primaryMarketId
       ? narrationStates[`${task.id}:${primaryMarketId}`]
       : undefined;
@@ -640,7 +646,17 @@ export function TtsQueueTable({
                         runVariant={runVariant}
                         runDisabled={
                           isPending ||
-                          (hasSrt && hasTranslation && !primaryMarketId)
+                          (hasSrt &&
+                            hasTranslation &&
+                            !canUseMarket(activeMarkets, primaryMarketId))
+                        }
+                        runTitle={
+                          hasSrt &&
+                          hasTranslation &&
+                          primaryMarketId &&
+                          !canUseMarket(activeMarkets, primaryMarketId)
+                            ? lockedReason(activeMarkets, [primaryMarketId])
+                            : undefined
                         }
                         onRun={handleRun}
                         cancelDisabled={isPending}

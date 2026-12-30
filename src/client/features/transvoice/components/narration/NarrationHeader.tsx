@@ -5,6 +5,7 @@ import {
 } from "../../../../services/httpClient.ts";
 import type { Market } from "../../../../types/market.ts";
 import type { DubTask } from "../../../../types/transvoice.ts";
+import { MARKET_NOT_GRANTED } from "../../../../utils/marketAccess.ts";
 import {
   getReviewStateBadge,
   pending,
@@ -24,6 +25,8 @@ interface NarrationHeaderProps {
   review: Review | undefined;
   setReview: React.Dispatch<React.SetStateAction<Review | undefined>>;
   busy: boolean;
+  /** The market was not granted: everything can be read and heard, nothing changed. */
+  locked: boolean;
   setBusy: React.Dispatch<React.SetStateAction<boolean>>;
   setError: React.Dispatch<React.SetStateAction<string>>;
   dirty: boolean;
@@ -58,6 +61,7 @@ export function NarrationHeader({
   review,
   setReview,
   busy,
+  locked,
   setBusy,
   setError,
   dirty,
@@ -77,6 +81,9 @@ export function NarrationHeader({
   counts,
   blocked,
 }: NarrationHeaderProps) {
+  const editDisabled = busy || locked;
+  const editTitle = locked ? MARKET_NOT_GRANTED : undefined;
+
   return (
     <header className="px-5 py-4 border-b border-subtle bg-canvas/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
       <div className="min-w-0">
@@ -151,7 +158,8 @@ export function NarrationHeader({
             return (
               <button
                 type="button"
-                disabled={busy}
+                title={editTitle}
+                disabled={editDisabled}
                 onClick={() => {
                   void (async () => {
                     setBusy(true);
@@ -195,7 +203,8 @@ export function NarrationHeader({
           <>
             <button
               type="button"
-              disabled={busy}
+              title={editTitle}
+              disabled={editDisabled}
               onClick={() => void write("prepare")}
               className="px-3 py-1.5 rounded-lg bg-surface hover:bg-canvas border border-subtle text-xs font-semibold text-primary transition-colors disabled:opacity-50"
             >
@@ -212,7 +221,8 @@ export function NarrationHeader({
                 {counts.unknownCount > 0 && (
                   <button
                     type="button"
-                    disabled={busy}
+                    title={editTitle}
+                    disabled={editDisabled}
                     onClick={handleAutoAssignUnknown}
                     className="px-3 py-1.5 rounded-lg bg-selected hover:bg-indigo-100 border border-indigo-200 text-xs font-semibold text-accent transition-colors disabled:opacity-50"
                   >
@@ -221,7 +231,8 @@ export function NarrationHeader({
                 )}
                 <button
                   type="button"
-                  disabled={busy || !dirty}
+                  title={editTitle}
+                  disabled={editDisabled || !dirty}
                   onClick={() => void write("save")}
                   className="px-3 py-1.5 rounded-lg bg-surface hover:bg-canvas border border-subtle text-xs font-semibold text-primary transition-colors disabled:opacity-50"
                 >
@@ -229,7 +240,8 @@ export function NarrationHeader({
                 </button>
                 <button
                   type="button"
-                  disabled={busy || (blocked && review.state !== "failed")}
+                  title={editTitle}
+                  disabled={editDisabled || (blocked && review.state !== "failed")}
                   onClick={() => {
                     if (
                       (review.state === "failed" ||

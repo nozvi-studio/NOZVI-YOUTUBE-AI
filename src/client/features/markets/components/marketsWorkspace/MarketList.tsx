@@ -93,7 +93,7 @@ export function MarketList({
   activeModelName,
 }: MarketListProps) {
   const { profile } = useAuth();
-  const canDelete = profile?.role === "admin";
+  const isAdmin = profile?.role === "admin";
 
   return isLoading ? (
     <div className="bg-surface border border-subtle rounded-2xl p-8 text-center text-xs sm:text-sm text-secondary shadow-card">
@@ -103,10 +103,12 @@ export function MarketList({
     <div className="bg-surface border border-subtle rounded-2xl p-10 text-center space-y-3 shadow-card">
       <h3 className="text-sm sm:text-base font-bold text-primary">
         {markets.length === 0
-          ? "Chưa có thị trường nào"
+          ? isAdmin
+            ? "Chưa có thị trường nào"
+            : "Bạn chưa có thị trường nào để làm việc. Hãy liên hệ quản trị viên."
           : "Không tìm thấy thị trường phù hợp"}
       </h3>
-      {markets.length === 0 && (
+      {isAdmin && markets.length === 0 && (
         <button
           type="button"
           onClick={openCreateModal}
@@ -156,7 +158,7 @@ export function MarketList({
                   </p>
                 </div>
 
-                <ChevronIcon open={isOpen} />
+                {market.canUse && <ChevronIcon open={isOpen} />}
               </button>
 
               {isOpen && (
@@ -203,15 +205,17 @@ export function MarketList({
                         >
                           Qua TTS
                         </button>
-                        <button
-                          type="button"
-                          disabled={togglingId === market.id}
-                          onClick={() => void handleToggleActive(market)}
-                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-secondary hover:text-primary hover:bg-surface transition-colors disabled:opacity-50 cursor-pointer"
-                        >
-                          {market.isActive ? "Tạm tắt" : "Kích hoạt"}
-                        </button>
-                        {canDelete && (
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            disabled={togglingId === market.id}
+                            onClick={() => void handleToggleActive(market)}
+                            className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-secondary hover:text-primary hover:bg-surface transition-colors disabled:opacity-50 cursor-pointer"
+                          >
+                            {market.isActive ? "Tạm tắt" : "Kích hoạt"}
+                          </button>
+                        )}
+                        {isAdmin && (
                           <button
                             type="button"
                             onClick={() => setDeletingMarket(market)}

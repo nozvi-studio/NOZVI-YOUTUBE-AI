@@ -2,6 +2,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+import time
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -131,7 +132,9 @@ async def case(tmp_path, monkeypatch):
 
 
 async def _until(condition):
-    for _ in range(300):
+    # By the clock: on Windows a 10 ms sleep can return at once, so counting sleeps gives up early.
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
         if condition():
             return
         await asyncio.sleep(0.01)
@@ -374,7 +377,9 @@ async def client(case):
 
     app.dependency_overrides[local_db.get_local_db] = local
     app.dependency_overrides[get_db] = lambda: None
-    app.dependency_overrides[get_current_profile] = lambda: SimpleNamespace(id=case.user_id, role="member")
+    app.dependency_overrides[get_current_profile] = lambda: SimpleNamespace(
+        id=case.user_id, role="member", allowed_market_ids=[str(m.id) for m in case.markets]
+    )
 
     async def translate(_market, _progress, _should_pause):
         return ["xin chào"]

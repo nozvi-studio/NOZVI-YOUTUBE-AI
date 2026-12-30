@@ -98,6 +98,8 @@ export interface UpdateMarketTtsClimaxConfigPayload {
 export interface Market {
   id: string;
   userId: string;
+  /** Whether the signed-in account may start or change work for this market. */
+  canUse: boolean;
   code: string;
   name: string;
   targetLanguage: string;

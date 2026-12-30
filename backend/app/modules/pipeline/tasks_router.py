@@ -52,7 +52,7 @@ async def update_task(
 ) -> DubTaskResponse:
     """Update task name, pipeline steps (with auto-trigger/pause), and/or target market."""
     return await transvoice_service.update_task(
-        current_profile.id,
+        current_profile,
         task_id,
         payload,
         db,
