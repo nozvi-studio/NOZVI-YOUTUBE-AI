@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from decimal import Decimal
 import logging
-import socket
 from typing import Any
 from uuid import UUID
 
@@ -16,17 +15,11 @@ from backend.app.core import database
 from backend.app.models.job_run import JobRun
 from backend.app.models.profile import Profile
 from backend.app.modules.speakers import speaker_review
+from backend.app.shared.machine_identity import machine_name
 
 logger = logging.getLogger(__name__)
 
 _VALID_STATUSES: frozenset[str] = frozenset({"running", "completed", "failed", "cancelled"})
-
-
-def _hostname() -> str:
-    try:
-        return (socket.gethostname() or "local-machine")[:255]
-    except Exception:
-        return "local-machine"
 
 
 async def record_job_run_milestone(
@@ -76,7 +69,7 @@ async def record_job_run_milestone(
                     id=task_id,
                     user_id=user_id,
                     actor_email=resolved_email,
-                    machine_name=_hostname(),
+                    machine_name=machine_name(),
                     volume=speaker_review.volume_id(),
                     video_name=(video_name or "video")[:512],
                     folder_name=folder_name,
@@ -139,7 +132,7 @@ async def record_job_run_milestone(
                     merged_timings = dict(row.stage_timings or {})
                     merged_timings.update(stage_timings_update)
                     row.stage_timings = merged_timings
-                row.machine_name = row.machine_name or _hostname()
+                row.machine_name = row.machine_name or machine_name()
                 row.volume = row.volume or speaker_review.volume_id()
                 row.updated_at = now
 

@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 # First migration of the current team database. The previous one stopped at "0029_...".
 BASELINE_REVISION = "1001_baseline"
 # The oldest database this version of the app can read.
-REQUIRED_REVISION = "1002_market_access"
+REQUIRED_REVISION = "1003_activity_log"
 _REVISION_CHECK_TIMEOUT_SEC = 10.0
 _REVISION_RETRY_SEC = 30.0
 

@@ -16,10 +16,13 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
+| Trình duyệt chỉ báo sự kiện, app trên máy tự điền mã máy; ghi xong hay không cũng không ai phải chờ | Mã máy không trùng như tên Windows. Theo dõi hỏng thì không được làm hỏng đăng nhập. Đánh đổi: nhật ký có thể thiếu vài lần | `feat/activity-log` |
+| Tên gọi của máy chỉ nằm trong Sheet, không lưu trên cloud | Hàm trên Supabase chỉ được đọc phần theo dõi. Đánh đổi: tạo Sheet mới thì phải đặt tên lại, app không hiện tên này | `feat/activity-log` |
+| Khóa của hàm được đọc thêm việc đang chạy và lịch sử đăng nhập, không mở cột chi phí và lỗi | Người dùng muốn xem hết trong Sheet (2026-12-30). Đánh đổi: lộ mã của Sheet thì lộ thêm tên video và tên máy | `feat/activity-log` |
 | Quyền thị trường theo tài khoản: chặn thao tác, không ẩn dữ liệu trên máy, không chặn việc đang chạy | Người dùng chốt 2026-12-29. Mỗi người một máy, nên không cần quy tắc cho video của người khác | `feat/market-access` |
 | Quyền là một cột danh sách id trong `profiles`, không phải bảng riêng | Hồ sơ đã được đọc ở mỗi yêu cầu, nên quyền mới có hiệu lực ngay mà không thêm truy vấn. Đánh đổi: id của thị trường đã xóa còn sót trong danh sách, vô hại | `feat/market-access` |
 | Quản lý tài khoản và quyền bằng Google Sheet, không làm trang quản trị | Người dùng chốt 2026-12-29. Sheet ghi vào Supabase, app chỉ đọc Supabase, nên Google hỏng thì app vẫn chạy | `feat/market-access` |
-| Sheet gọi một Edge Function, không giữ khóa toàn quyền | Lộ mã của Sheet chỉ sửa được tài khoản thành viên và quyền, không đọc được dữ liệu khác, không vào được tài khoản quản trị viên. Migration `1002` chỉ mở cho khóa của hàm những cột nó cần trong `profiles` và `markets` | `feat/market-access` |
+| Sheet gọi một Edge Function, không giữ khóa toàn quyền | Lộ mã của Sheet chỉ sửa được tài khoản thành viên và quyền, không vào được tài khoản quản trị viên. Migration `1002` chỉ mở cho khóa của hàm những cột nó cần trong `profiles` và `markets` | `feat/market-access` |
 | Mật khẩu ban đầu gõ trong Sheet, áp dụng xong thì xóa ô | Người dùng chọn cách này. Đánh đổi: mật khẩu còn trong lịch sử phiên bản của file | `feat/market-access` |
 | Nhà cung cấp và prompt dịch: một bản trên cloud cho mọi máy, mọi thành viên được sửa (`PATCH /markets/config` không cần quyền quản trị) | Người dùng chốt 2026-12-24: công cụ nội bộ, chỉnh một lần dùng cho mọi máy. Đánh đổi: một người sửa thì mọi máy đổi theo | `docs/prd` |
 | Khóa dịch vụ chỉ đọc từ `.env` của từng máy; cloud không còn cột chứa khóa | Người dùng chốt 2026-12-24. Đánh đổi: đổi khóa phải sửa từng máy. Giữ cột để không cần migration | `feat/shared-markets` |

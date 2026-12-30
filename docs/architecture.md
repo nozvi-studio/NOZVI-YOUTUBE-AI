@@ -89,6 +89,7 @@ Tất cả realtime dùng **một** kết nối SSE trong `TransVoiceUploadConte
 | Thêm cài đặt đọc riêng từng máy | `shared/market_machine_settings.py`. Nơi nào dịch hoặc tạo giọng phải đọc thị trường qua `with_machine_settings` |
 | Thêm API khởi chạy hoặc sửa việc của một thị trường | `shared/market_access.py` ở router, `utils/marketAccess.ts` ở giao diện để khóa nút |
 | Đổi cách quản lý tài khoản, quyền bằng Google Sheet | `scripts/market_access_sheet.gs` (chạy trong Google), `supabase/functions/market-access/index.ts` (chạy trên Supabase, giữ khóa toàn quyền). App không gọi hai file này |
+| Đổi cách ghi đăng nhập, máy đang dùng | `modules/auth/activity.py`, `src/client/services/activityApi.ts`. Bảng `user_activity` trên cloud, một dòng cho mỗi người trên mỗi máy |
 | Đổi cách nối video cũ với thị trường đã gộp | `shared/market_lookup.py` (cột `markets.previous_ids`), dùng ở `pipeline/local_data_scanner.py` và `translation/srt_compare.py` |
 | Đổi bộ lọc hoặc mã hóa video | `render/render_filters.py`, `render/render_encoders.py` |
 | Thêm biến cấu hình | `core/config_defaults.py`, `core/config.py`, `.env.example` |

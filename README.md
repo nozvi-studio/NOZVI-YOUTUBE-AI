@@ -77,6 +77,10 @@ Quản trị viên quản lý tài khoản, thị trường của từng ngườ
 
 Lần đầu nên thử với một tài khoản tạo riêng để thử. Sheet báo lỗi 401 thì mã bí mật chưa khớp hoặc mục kiểm tra JWT chưa tắt; báo không đọc được dữ liệu thì khóa của hàm chưa có quyền trên bảng `profiles` và `markets`.
 
+**Theo dõi ai đang dùng máy nào:** chọn `Phân quyền > Tải theo dõi`, hoặc mở lại file. Trang `Máy` cho biết tài khoản nào đang đăng nhập trên máy nào; gõ tên dễ nhớ vào cột `Tên gọi`, không cần Áp dụng. Vừa mở file thì chờ tải xong rồi hãy gõ. Muốn sắp xếp thì chọn cả bảng, đừng sắp riêng cột `Tên gọi`. Trang `Công việc` và `Đăng nhập` chỉ để xem. Phần này cần database ở bản `1003_activity_log`. Nâng cấp từ bản trước thì dán lại cả `market_access_sheet.gs` và `index.ts`; địa chỉ hàm và mã bí mật giữ nguyên.
+
+Báo cho nhóm biết app có ghi lại đăng nhập và máy đang dùng.
+
 Lộ mã bí mật: chạy lại `Thiết lập`, chọn tạo mã mới, dán mã mới lên Supabase.
 
 ## Chạy ứng dụng

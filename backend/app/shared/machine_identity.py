@@ -1,11 +1,20 @@
-"""The id of the machine running the app, kept in a small file in its data folder."""
+"""The id of the machine running the app, kept in a small file in its data folder, and its name."""
 
 from __future__ import annotations
 
 from pathlib import Path
+import socket
 from uuid import UUID, uuid4
 
 from backend.app.core.config import settings
+
+
+def machine_name() -> str:
+    """The Windows name, for people to read. It is not unique."""
+    try:
+        return (socket.gethostname() or "local-machine")[:255]
+    except Exception:
+        return "local-machine"
 
 
 def machine_identity_path() -> Path:

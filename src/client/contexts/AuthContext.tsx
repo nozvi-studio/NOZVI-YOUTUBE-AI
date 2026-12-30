@@ -6,6 +6,7 @@ import {
   type LoginCredentials,
 } from "../services/authService.ts";
 import { profileApi } from "../services/profileApi.ts";
+import { reportActivity, startActivityReports } from "../services/activityApi.ts";
 import {
   AuthSessionController,
   deriveIsProfileVerified,
@@ -163,6 +164,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsProfileLoading,
       setAuthNotice,
       showToast,
+      reportActivity: (event, accessToken) => void reportActivity(event, accessToken),
     });
   }
 
@@ -229,6 +231,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const isProfileVerified = deriveIsProfileVerified(session, profile);
+
+  const activeUserId = isProfileVerified ? profile?.id : undefined;
+  React.useEffect(() => {
+    if (!activeUserId) return;
+    return startActivityReports(() => {
+      void getAccessToken()
+        .then((token) => (token ? reportActivity("active", token) : undefined))
+        .catch(() => undefined);
+    });
+  }, [activeUserId, getAccessToken]);
 
   const value = React.useMemo<AuthContextValue>(
     () => ({

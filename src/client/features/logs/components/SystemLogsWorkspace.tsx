@@ -17,7 +17,7 @@ import {
   TOOLBAR_CONTROL,
 } from "../../../components/ui/uiTokens.ts";
 
-type LogStepFilter = "all" | "srt" | "translate" | "tts" | "render" | "srt_file";
+type LogStepFilter = "all" | "srt" | "translate" | "tts" | "render" | "srt_file" | "auth";
 type LogsViewTab = "jobs" | "events";
 
 const JOB_STATUS_TABS: Array<{ id: "all" | JobRunStatus; label: string }> = [
@@ -84,6 +84,7 @@ const STEP_FILTER_OPTIONS: Array<{ id: LogStepFilter; label: string }> = [
   { id: "tts", label: "Bước 3: Giọng đọc TTS" },
   { id: "render", label: "Bước 4: Render Video" },
   { id: "srt_file", label: "Dịch file SRT" },
+  { id: "auth", label: "Đăng nhập" },
 ];
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
@@ -113,6 +114,8 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   srt_job_translate_failed: "Lỗi dịch file SRT",
   srt_job_stopped: "Dừng dịch file SRT",
   srt_job_deleted: "Xóa file SRT",
+  auth_login: "Đăng nhập",
+  auth_logout: "Đăng xuất",
 };
 
 function getEventTypeLabel(eventType: string): string {

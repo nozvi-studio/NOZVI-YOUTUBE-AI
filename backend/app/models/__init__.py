@@ -11,6 +11,7 @@ from backend.app.models.transvoice import (
     TransvoiceEventLog,
     UserDriveCredential,
 )
+from backend.app.models.user_activity import UserActivity
 
 __all__ = [
     "Base",
@@ -24,4 +25,5 @@ __all__ = [
     "DubTask",
     "DubTaskChunk",
     "TransvoiceEventLog",
+    "UserActivity",
 ]

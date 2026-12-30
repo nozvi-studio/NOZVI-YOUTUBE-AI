@@ -300,3 +300,39 @@ async def test_update_render_config_endpoint(machine_db):
         with pytest.raises(HTTPException) as err:
             await api.update_render_config(api.RenderConfigRequest(encoder="invalid_codec"), user, db)
         assert err.value.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_a_machine_nobody_checked_rarely_asks_the_cloud(machine_db, on_machine, tmp_path, monkeypatch):
+    """Every machine has an id now, but only a checked one has something to follow."""
+    monkeypatch.setattr(machine.MachineMonitor, "recheck", False, raising=False)
+    on_machine("a")
+    local_machine_id(create=True)
+    monitor = machine.MachineMonitor(tmp_path, uuid4())
+    now = asyncio.get_running_loop().time()
+    assert await monitor.poll(True) is False
+    assert monitor.next_poll - now >= 29
+
+    # Asking for the first check is noticed at once, not half a minute later.
+    await machine.accept_code(await _new_code(machine_db, SimpleNamespace(id=uuid4())))
+    await monitor.poll(True)
+    async with machine_db() as db:
+        assert (await db.get(WorkerMachine, local_machine_id())).process_id == monitor.process_id
+    assert monitor.next_poll - asyncio.get_running_loop().time() < 3
+
+
+@pytest.mark.asyncio
+async def test_a_cloud_that_does_not_answer_does_not_hold_up_jobs(on_machine, tmp_path, monkeypatch):
+    monkeypatch.setattr(machine.MachineMonitor, "recheck", False, raising=False)
+    monkeypatch.setattr(machine, "SYNC_TIMEOUT_SEC", 0.05, raising=False)
+    on_machine("a")
+    local_machine_id(create=True)
+    monitor = machine.MachineMonitor(tmp_path, uuid4())
+
+    async def no_answer(idle):
+        await asyncio.sleep(60)
+
+    monitor.sync = no_answer
+    assert await asyncio.wait_for(monitor.poll(True), 5) is False
+    # The next jobs are not held up either.
+    assert monitor.next_poll - asyncio.get_running_loop().time() >= 29
