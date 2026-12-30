@@ -27,6 +27,7 @@ Mẫu:
   - Tách lại phụ đề thì lần dịch sau chỉ thêm tên mới, không sửa dòng đã có.
   - Không đọc hoặc lưu được bảng thì vẫn dịch, và ghi vào Nhật ký.
   - Đổi tên video khi một file của nó đang mở thì báo đóng file, không còn báo lỗi chung chung.
+  - Sửa lỗi: ô lọc thị trường ở 4 bước TransVoice và ô chọn thị trường trong cửa sổ Giọng đọc hiện cả thị trường chưa được cấp.
   - Sửa lỗi có từ trước: một video dịch nhiều thị trường cùng lúc có thể mất trạng thái của một thị trường, vì hai lần ghi đè lên nhau.
 - **Đã bỏ trong nhánh:** bảng dùng chung theo bộ phim, có duyệt (commit `264c770`), theo yêu cầu người dùng ngày 2026-12-30.
 - **Còn lại:** thử với AI thật (tốn tiền API).
