@@ -16,7 +16,10 @@ export function MarketsWorkspace() {
   const { getAccessToken, profile, setActiveWorkspace, setActivePipelineStep } =
     useAuth();
 
-  const marketsState = useMarketsWorkspaceState(getAccessToken);
+  const marketsState = useMarketsWorkspaceState(
+    getAccessToken,
+    profile?.role === "admin"
+  );
   const {
     markets,
     setMarkets,

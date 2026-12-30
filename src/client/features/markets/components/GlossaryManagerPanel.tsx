@@ -7,7 +7,6 @@ import {
   updateGlossaryTerm,
 } from "../../../services/marketApi.ts";
 import type { GlossaryTerm, Market } from "../../../types/market.ts";
-import { MARKET_NOT_GRANTED } from "../../../utils/marketAccess.ts";
 
 interface GlossaryManagerPanelProps {
   getAccessToken: () => Promise<string | null>;
@@ -19,7 +18,7 @@ export function GlossaryManagerPanel({
   markets,
 }: GlossaryManagerPanelProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [terms, setTerms] = useState<GlossaryTerm[]>([]);
+  const [loadedTerms, setTerms] = useState<GlossaryTerm[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -41,6 +40,11 @@ export function GlossaryManagerPanel({
   const marketMap = useMemo(
     () => new Map(markets.map((m) => [m.id, m])),
     [markets]
+  );
+  // Terms of a market that is not listed on this page are left out with it.
+  const terms = useMemo(
+    () => loadedTerms.filter((t) => t.marketId === null || marketMap.has(t.marketId)),
+    [loadedTerms, marketMap]
   );
 
   const loadTerms = useCallback(async () => {
@@ -340,7 +344,7 @@ export function GlossaryManagerPanel({
                   className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs text-primary focus:outline-none focus:ring-2 focus:ring-accent"
                 >
                   <option value="">Toàn cục (mọi thị trường)</option>
-                  {markets.filter((m) => m.canUse).map((m) => (
+                  {markets.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.code} — {m.name}
                     </option>
@@ -455,7 +459,6 @@ export function GlossaryManagerPanel({
                       ? marketMap.get(term.marketId)
                       : null;
                     const isBusy = busyId === term.id;
-                    const isLocked = Boolean(market && !market.canUse);
                     return (
                       <tr
                         key={term.id}
@@ -484,8 +487,7 @@ export function GlossaryManagerPanel({
                         <td className="px-3 py-2 text-center">
                           <button
                             type="button"
-                            disabled={isBusy || isLocked}
-                            title={isLocked ? MARKET_NOT_GRANTED : undefined}
+                            disabled={isBusy}
                             onClick={() => void handleToggleActive(term)}
                             className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
                               term.isActive
@@ -499,8 +501,7 @@ export function GlossaryManagerPanel({
                         <td className="px-3 py-2 text-right whitespace-nowrap space-x-2">
                           <button
                             type="button"
-                            disabled={isBusy || isLocked}
-                            title={isLocked ? MARKET_NOT_GRANTED : undefined}
+                            disabled={isBusy}
                             onClick={() => handleEdit(term)}
                             className="text-accent hover:underline font-semibold disabled:opacity-50"
                           >
@@ -508,8 +509,7 @@ export function GlossaryManagerPanel({
                           </button>
                           <button
                             type="button"
-                            disabled={isBusy || isLocked}
-                            title={isLocked ? MARKET_NOT_GRANTED : undefined}
+                            disabled={isBusy}
                             onClick={() => void handleDelete(term)}
                             className="text-red-600 hover:underline font-semibold disabled:opacity-50"
                           >

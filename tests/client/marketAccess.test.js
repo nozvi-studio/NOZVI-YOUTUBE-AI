@@ -8,6 +8,7 @@ import {
   MARKET_OFF,
   selectableMarkets,
   usableMarketIds,
+  visibleMarkets,
 } from "../../src/client/utils/marketAccess.ts";
 import { marketsToTranslate } from "../../src/client/features/srtTranslate/srtJobs.ts";
 
@@ -43,6 +44,17 @@ test("a list that could not be loaded is not a missing grant", () => {
 test("a market not granted is listed only while the video holds it", () => {
   assert.deepEqual(selectableMarkets(markets, []).map((m) => m.id), ["kr", "th"]);
   assert.deepEqual(selectableMarkets(markets, ["jp"]).map((m) => m.id), ["kr", "jp", "th"]);
+});
+
+test("the markets page lists what a member can work with, and everything for an admin", () => {
+  const all = [
+    { id: "kr", canUse: true, isActive: true },
+    { id: "jp", canUse: false, isActive: true },
+    { id: "th", canUse: true, isActive: false },
+  ];
+  assert.deepEqual(visibleMarkets(all, false).map((m) => m.id), ["kr"]);
+  // An admin needs the ones that are off, to switch them on again.
+  assert.deepEqual(visibleMarkets(all, true), all);
 });
 
 test("clearing the selection keeps the markets that are locked", () => {

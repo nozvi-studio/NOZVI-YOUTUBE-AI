@@ -26,6 +26,14 @@ export function usableMarketIds(markets: readonly MarketGrant[], ids: readonly s
   return ids.filter((id) => canUseMarket(markets, id));
 }
 
+/** What the markets page lists: a member has no use for markets that are off or not granted. */
+export function visibleMarkets<T extends Pick<Market, "canUse" | "isActive">>(
+  markets: readonly T[],
+  isAdmin: boolean
+): T[] {
+  return markets.filter((market) => isAdmin || (market.canUse && market.isActive));
+}
+
 /** What a picker lists: granted markets, and locked ones the item already holds. */
 export function selectableMarkets<T extends MarketGrant>(
   markets: readonly T[],

@@ -4,7 +4,6 @@ import {
   PaginationBar,
 } from "../../../../components/common/PaginationBar.tsx";
 import { useAuth } from "../../../../contexts/AuthContext.tsx";
-import { MARKET_NOT_GRANTED } from "../../../../utils/marketAccess.ts";
 import { MarketFormFields } from "./MarketFormModal.tsx";
 import type { MarketsWorkspaceViewModel } from "./types.ts";
 
@@ -104,7 +103,9 @@ export function MarketList({
     <div className="bg-surface border border-subtle rounded-2xl p-10 text-center space-y-3 shadow-card">
       <h3 className="text-sm sm:text-base font-bold text-primary">
         {markets.length === 0
-          ? "Chưa có thị trường nào"
+          ? isAdmin
+            ? "Chưa có thị trường nào"
+            : "Bạn chưa có thị trường nào để làm việc. Hãy liên hệ quản trị viên."
           : "Không tìm thấy thị trường phù hợp"}
       </h3>
       {isAdmin && markets.length === 0 && (
@@ -127,10 +128,8 @@ export function MarketList({
               <button
                 type="button"
                 onClick={() => openEditModal(market)}
-                disabled={!market.canUse}
-                title={market.canUse ? undefined : MARKET_NOT_GRANTED}
                 aria-expanded={isOpen}
-                className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left enabled:hover:bg-canvas/60 transition-colors enabled:cursor-pointer disabled:cursor-not-allowed"
+                className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-canvas/60 transition-colors cursor-pointer"
               >
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-2 flex-wrap">

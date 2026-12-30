@@ -13,6 +13,7 @@ import type {
   TranslationProviderId,
   TtsHealthResponse,
 } from "../../../types/market.ts";
+import { visibleMarkets } from "../../../utils/marketAccess.ts";
 import { DEFAULT_LIST_PAGE_SIZE } from "../../../components/common/PaginationBar.tsx";
 import {
   EMPTY_FORM,
@@ -20,10 +21,15 @@ import {
 } from "../components/marketsWorkspace/helpers.ts";
 
 export function useMarketsWorkspaceState(
-  getAccessToken: ReturnType<typeof useAuth>["getAccessToken"]
+  getAccessToken: ReturnType<typeof useAuth>["getAccessToken"],
+  isAdmin: boolean
 ) {
   // Markets list state
-  const [markets, setMarkets] = useState<Market[]>([]);
+  const [loadedMarkets, setMarkets] = useState<Market[]>([]);
+  const markets = useMemo(
+    () => visibleMarkets(loadedMarkets, isAdmin),
+    [loadedMarkets, isAdmin]
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [noticeMessage, setNoticeMessage] = useState("");
