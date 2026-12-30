@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-30**, sau khi merge `feat/market-access` vào `dev`.
+Cập nhật: **2026-12-30**, sau khi merge `feat/activity-log` vào `dev`.
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -33,7 +33,7 @@ Con số này là mốc so sánh: thay đổi mới không được làm giảm.
 | Bước 4, render: tách nhạc nền, che chữ gốc, ghi phụ đề | `/render` | Có |
 | Dịch file SRT không cần video: một hoặc nhiều thị trường, tiến độ, so sánh, tải về | `/translate-srt` | Có. Đã dịch thật TT012410 (2523 câu) sang 3 thị trường ngày 2026-12-28 |
 | Phân quyền thị trường theo tài khoản, quản lý bằng Google Sheet | `scripts/market_access_sheet.gs`, `supabase/functions/market-access` | Có. Đã cài và thử trên Supabase thật (2026-12-30) |
-| Theo dõi đăng nhập theo máy và việc đang chạy, xem trong Google Sheet và trang Nhật ký | `modules/auth/activity.py`, `scripts/market_access_sheet.gs` | Có code, **chưa thử thật**: chờ dán lại hàm Supabase và script Sheet |
+| Theo dõi đăng nhập theo máy và việc đang chạy, xem trong Google Sheet và trang Nhật ký | `modules/auth/activity.py`, `scripts/market_access_sheet.gs` | Có. Người dùng đã thử thật (2026-12-30) |
 | Thị trường, nhật ký, cài đặt, dọn ổ đĩa | `/markets`, `/logs`, `/settings` | Có |
 | Xóa từng file của video, nút "Dọn cache" | Nút "Xóa" ở 4 bước, `/settings` | Có, xóa hẳn không qua thùng rác. Xóa video gốc thì không tách lại phụ đề hay render lại được |
 | Giao diện tối (mặc định) và sáng, chọn trong Cài đặt > Tùy chọn vận hành, lưu theo máy | `src/client/utils/theme.ts` | Có. Mở `/` vào thẳng bước 1 TransVoice |
@@ -45,7 +45,7 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 ## Việc cần chú ý
 
 **Trước khi triển khai**
-- Theo dõi hoạt động: database chung đã ở bản `1003_activity_log`, code cũ vẫn chạy được. Việc còn lại: dán lại hàm Supabase và script Sheet, cập nhật code trên các máy.
+- Theo dõi hoạt động: database chung đã ở bản `1003_activity_log`, code cũ vẫn chạy được. Việc còn lại: cập nhật code trên các máy.
 - Phân quyền thị trường: việc còn lại: cập nhật code trên các máy. Cách cài Sheet: [README](../README.md), mục "Phân quyền bằng Google Sheet".
 - Khóa `anon` kiểu cũ của Supabase ngừng hoạt động đầu năm 2027. Cần kiểm tra app đang dùng khóa nào trong `.env` và đổi sang khóa mới. Chưa làm.
 - Từ 2026-12-25 nhóm dùng project Supabase mới (`1001_baseline`). Project cũ không còn ai dùng, giữ đến ít nhất 2027-01-24 để phòng khi cần quay lại. **Không chạy lệnh `reset`:** nó xóa sạch project đang dùng.
