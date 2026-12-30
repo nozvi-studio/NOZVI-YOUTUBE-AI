@@ -267,7 +267,9 @@ def test_markets_global_config_and_daily_usage():
         assert "{budget_table}" in cfg["translationPromptTemplate"]
         assert cfg["defaultTranslationPromptTemplate"] == DEFAULT_TRANSLATION_PROMPT_TEMPLATE
 
-        # 2. Update shared TTS provider & prompt
+        # 2. Update shared TTS provider & prompt (admins only)
+        member = current_user["profile"]
+        current_user["profile"] = _make_profile("admin@nozvi.test", role="admin")
         patch_cfg = client.patch(
             "/api/v1/markets/config",
             json={
@@ -279,6 +281,7 @@ def test_markets_global_config_and_daily_usage():
         updated_cfg = patch_cfg.json()
         assert updated_cfg["ttsProvider"] == "elevenlabs"
         assert updated_cfg["translationPromptTemplate"].startswith("Prompt chung")
+        current_user["profile"] = member
 
         # 3. Daily API usage summary (isolated to owner)
         usage_res = client.get("/api/v1/markets/usage/daily?days=7")
@@ -426,9 +429,11 @@ def test_members_share_markets(market_api):
     other = _make_profile("b@nozvi.test", markets=(market_id,))
 
     assert [m["code"] for m in market_api(other).get("/api/v1/markets").json()] == ["KR"]
-    res = market_api(other).patch(f"/api/v1/markets/{market_id}", json={"name": "Hàn Quốc 2"})
+    res = market_api(owner).patch(f"/api/v1/markets/{market_id}", json={"name": "Hàn Quốc 2"})
     assert res.status_code == 200
-    assert market_api(owner).get("/api/v1/markets").json()[0]["name"] == "Hàn Quốc 2"
+    assert market_api(other).get("/api/v1/markets").json()[0]["name"] == "Hàn Quốc 2"
+    tuned = market_api(other).patch(f"/api/v1/markets/{market_id}", json={"ttsSpeakingRate": 1.2})
+    assert (tuned.status_code, tuned.json()["ttsSpeakingRate"]) == (200, 1.2)
 
 
 def test_only_admin_deletes_market(market_api):
@@ -594,7 +599,7 @@ def test_keys_come_from_this_machine(market_api, monkeypatch):
 
 
 def test_saving_shared_config_never_stores_keys(market_api):
-    client = market_api(_make_profile())
+    client = market_api(_make_profile(role="admin"))
     res = client.patch(
         "/api/v1/markets/config",
         json={"omnivoiceApiKey": "x", "geminiApiKey": "y", "openaiApiKey": "z", "ttsProvider": "omnivoice"},

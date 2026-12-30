@@ -80,6 +80,7 @@ export function MarketFormFields({
             </label>
             <input
               id={`${idPrefix}-code`}
+              disabled={!isAdmin}
               type="text"
               required
               maxLength={16}
@@ -91,7 +92,7 @@ export function MarketFormFields({
                 }))
               }
               placeholder="VD: VI, US, TH"
-              className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs sm:text-sm text-primary focus:outline-none focus:ring-2 focus:ring-accent"
+              className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs sm:text-sm text-primary focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-60 disabled:cursor-not-allowed"
             />
           </div>
 
@@ -104,6 +105,7 @@ export function MarketFormFields({
             </label>
             <input
               id={`${idPrefix}-name`}
+              disabled={!isAdmin}
               type="text"
               required
               maxLength={100}
@@ -112,7 +114,7 @@ export function MarketFormFields({
                 setFormState((prev) => ({ ...prev, name: e.target.value }))
               }
               placeholder="VD: Việt Nam, Hoa Kỳ, Thái Lan"
-              className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs sm:text-sm text-primary focus:outline-none focus:ring-2 focus:ring-accent"
+              className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs sm:text-sm text-primary focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-60 disabled:cursor-not-allowed"
             />
           </div>
         </div>
@@ -127,6 +129,7 @@ export function MarketFormFields({
             </label>
             <input
               id={`${idPrefix}-language`}
+              disabled={!isAdmin}
               type="text"
               required
               maxLength={64}
@@ -138,7 +141,7 @@ export function MarketFormFields({
                 }))
               }
               placeholder="VD: Tiếng Việt, Tiếng Anh, Tiếng Thái"
-              className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs sm:text-sm text-primary focus:outline-none focus:ring-2 focus:ring-accent"
+              className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs sm:text-sm text-primary focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-60 disabled:cursor-not-allowed"
             />
           </div>
 
@@ -154,7 +157,7 @@ export function MarketFormFields({
               type="number"
               min={1}
               max={50}
-              step={0.5}
+              step="any"
               required
               value={formState.charsPerSecond}
               onChange={(e) =>
@@ -182,6 +185,7 @@ export function MarketFormFields({
           </label>
           <textarea
             id={`${idPrefix}-lang-notes`}
+            readOnly={!isAdmin}
             rows={4}
             maxLength={4000}
             value={formState.langNotes}
@@ -192,7 +196,7 @@ export function MarketFormFields({
               }))
             }
             placeholder="VD: Lưu ý xưng hô đặc thù, từ fan phim Trung của ngôn ngữ đích, quy ước tên nhân vật..."
-            className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs sm:text-sm text-primary focus:outline-none focus:ring-2 focus:ring-accent resize-y"
+            className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs sm:text-sm text-primary focus:outline-none focus:ring-2 focus:ring-accent resize-y read-only:opacity-60"
           />
         </div>
 

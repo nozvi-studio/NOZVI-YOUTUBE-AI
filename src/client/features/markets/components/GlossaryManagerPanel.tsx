@@ -11,11 +11,13 @@ import type { GlossaryTerm, Market } from "../../../types/market.ts";
 interface GlossaryManagerPanelProps {
   getAccessToken: () => Promise<string | null>;
   markets: Market[];
+  isAdmin: boolean;
 }
 
 export function GlossaryManagerPanel({
   getAccessToken,
   markets,
+  isAdmin,
 }: GlossaryManagerPanelProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [loadedTerms, setTerms] = useState<GlossaryTerm[]>([]);
@@ -243,7 +245,11 @@ export function GlossaryManagerPanel({
           onClick={() => setIsOpen((prev) => !prev)}
           className="px-3.5 py-2 rounded-xl border border-subtle bg-canvas hover:bg-surface text-xs font-semibold text-primary transition-colors self-start sm:self-auto shrink-0"
         >
-          {isOpen ? "Thu gọn bảng thuật ngữ" : "Quản lý bảng thuật ngữ"}
+          {isOpen
+            ? "Thu gọn bảng thuật ngữ"
+            : isAdmin
+              ? "Quản lý bảng thuật ngữ"
+              : "Xem bảng thuật ngữ"}
         </button>
       </div>
 
@@ -274,127 +280,129 @@ export function GlossaryManagerPanel({
           )}
 
           {/* Create / Edit form */}
-          <form
-            onSubmit={handleSubmit}
-            className="p-3.5 rounded-xl bg-canvas border border-subtle space-y-3"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-bold text-primary">
-                {editingId ? "Chỉnh sửa thuật ngữ" : "Thêm thuật ngữ mới"}
-              </p>
-              {editingId && (
+          {isAdmin && (
+            <form
+              onSubmit={handleSubmit}
+              className="p-3.5 rounded-xl bg-canvas border border-subtle space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-primary">
+                  {editingId ? "Chỉnh sửa thuật ngữ" : "Thêm thuật ngữ mới"}
+                </p>
+                {editingId && (
+                  <button
+                    type="button"
+                    onClick={resetForm}
+                    className="text-xs font-semibold text-secondary hover:text-primary"
+                  >
+                    Hủy chỉnh sửa
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="glossary-source-term"
+                    className="block text-[11px] font-semibold text-secondary"
+                  >
+                    Từ gốc (trong SRT gốc)
+                  </label>
+                  <input
+                    id="glossary-source-term"
+                    type="text"
+                    maxLength={160}
+                    value={sourceTerm}
+                    onChange={(e) => setSourceTerm(e.target.value)}
+                    placeholder="VD: 萧炎 hoặc Tiểu Viêm"
+                    className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs text-primary focus:outline-none focus:ring-2 focus:ring-accent"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="glossary-target-term"
+                    className="block text-[11px] font-semibold text-secondary"
+                  >
+                    Bản dịch bắt buộc
+                  </label>
+                  <input
+                    id="glossary-target-term"
+                    type="text"
+                    maxLength={240}
+                    value={targetTerm}
+                    onChange={(e) => setTargetTerm(e.target.value)}
+                    placeholder="VD: Tiêu Viêm"
+                    className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs text-primary focus:outline-none focus:ring-2 focus:ring-accent"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="glossary-scope-select"
+                    className="block text-[11px] font-semibold text-secondary"
+                  >
+                    Phạm vi áp dụng
+                  </label>
+                  <select
+                    id="glossary-scope-select"
+                    value={marketId}
+                    onChange={(e) => setMarketId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs text-primary focus:outline-none focus:ring-2 focus:ring-accent"
+                  >
+                    <option value="">Toàn cục (mọi thị trường)</option>
+                    {markets.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.code} — {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="glossary-note"
+                    className="block text-[11px] font-semibold text-secondary"
+                  >
+                    Ghi chú ngữ cảnh (tùy chọn)
+                  </label>
+                  <input
+                    id="glossary-note"
+                    type="text"
+                    maxLength={300}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="VD: Tên nam chính, xưng hô huynh"
+                    className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs text-primary focus:outline-none focus:ring-2 focus:ring-accent"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="inline-flex items-center gap-2 text-xs text-secondary cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={caseSensitive}
+                    onChange={(e) => setCaseSensitive(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded border-subtle accent-indigo-600"
+                  />
+                  <span>Phân biệt chữ hoa / chữ thường</span>
+                </label>
+
                 <button
-                  type="button"
-                  onClick={resetForm}
-                  className="text-xs font-semibold text-secondary hover:text-primary"
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="px-4 py-2 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition-colors disabled:opacity-60"
                 >
-                  Hủy chỉnh sửa
+                  {isSubmitting
+                    ? "Đang lưu..."
+                    : editingId
+                      ? "Cập nhật thuật ngữ"
+                      : "Thêm thuật ngữ"}
                 </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="space-y-1">
-                <label
-                  htmlFor="glossary-source-term"
-                  className="block text-[11px] font-semibold text-secondary"
-                >
-                  Từ gốc (trong SRT gốc)
-                </label>
-                <input
-                  id="glossary-source-term"
-                  type="text"
-                  maxLength={160}
-                  value={sourceTerm}
-                  onChange={(e) => setSourceTerm(e.target.value)}
-                  placeholder="VD: 萧炎 hoặc Tiểu Viêm"
-                  className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs text-primary focus:outline-none focus:ring-2 focus:ring-accent"
-                />
               </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="glossary-target-term"
-                  className="block text-[11px] font-semibold text-secondary"
-                >
-                  Bản dịch bắt buộc
-                </label>
-                <input
-                  id="glossary-target-term"
-                  type="text"
-                  maxLength={240}
-                  value={targetTerm}
-                  onChange={(e) => setTargetTerm(e.target.value)}
-                  placeholder="VD: Tiêu Viêm"
-                  className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs text-primary focus:outline-none focus:ring-2 focus:ring-accent"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="glossary-scope-select"
-                  className="block text-[11px] font-semibold text-secondary"
-                >
-                  Phạm vi áp dụng
-                </label>
-                <select
-                  id="glossary-scope-select"
-                  value={marketId}
-                  onChange={(e) => setMarketId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs text-primary focus:outline-none focus:ring-2 focus:ring-accent"
-                >
-                  <option value="">Toàn cục (mọi thị trường)</option>
-                  {markets.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.code} — {m.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="glossary-note"
-                  className="block text-[11px] font-semibold text-secondary"
-                >
-                  Ghi chú ngữ cảnh (tùy chọn)
-                </label>
-                <input
-                  id="glossary-note"
-                  type="text"
-                  maxLength={300}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="VD: Tên nam chính, xưng hô huynh"
-                  className="w-full px-3 py-2 rounded-xl bg-surface border border-subtle text-xs text-primary focus:outline-none focus:ring-2 focus:ring-accent"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <label className="inline-flex items-center gap-2 text-xs text-secondary cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={caseSensitive}
-                  onChange={(e) => setCaseSensitive(e.target.checked)}
-                  className="w-3.5 h-3.5 rounded border-subtle accent-indigo-600"
-                />
-                <span>Phân biệt chữ hoa / chữ thường</span>
-              </label>
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="px-4 py-2 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition-colors disabled:opacity-60"
-              >
-                {isSubmitting
-                  ? "Đang lưu..."
-                  : editingId
-                    ? "Cập nhật thuật ngữ"
-                    : "Thêm thuật ngữ"}
-              </button>
-            </div>
-          </form>
+            </form>
+          )}
 
           {/* Filter & Search */}
           <div className="flex flex-wrap items-center gap-2.5">
@@ -450,7 +458,9 @@ export function GlossaryManagerPanel({
                     <th className="px-3 py-2 font-semibold">Phạm vi</th>
                     <th className="px-3 py-2 font-semibold">Ghi chú</th>
                     <th className="px-3 py-2 font-semibold text-center">Trạng thái</th>
-                    <th className="px-3 py-2 font-semibold text-right">Thao tác</th>
+                    {isAdmin && (
+                      <th className="px-3 py-2 font-semibold text-right">Thao tác</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-subtle">
@@ -481,41 +491,53 @@ export function GlossaryManagerPanel({
                         <td className="px-3 py-2 text-secondary">
                           {market ? `${market.code} (${market.name})` : "Toàn cục"}
                         </td>
-                        <td className="px-3 py-2 text-secondary max-w-[220px] truncate">
+                        <td
+                          className={`px-3 py-2 text-secondary max-w-[220px] ${
+                            isAdmin ? "truncate" : "break-words"
+                          }`}
+                        >
                           {term.note || "—"}
                         </td>
                         <td className="px-3 py-2 text-center">
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleToggleActive(term)}
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
-                              term.isActive
-                                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                                : "bg-canvas border-subtle text-secondary"
-                            }`}
-                          >
-                            {term.isActive ? "Đang bật" : "Đang tắt"}
-                          </button>
+                          {isAdmin ? (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleToggleActive(term)}
+                              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                                term.isActive
+                                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                                  : "bg-canvas border-subtle text-secondary"
+                              }`}
+                            >
+                              {term.isActive ? "Đang bật" : "Đang tắt"}
+                            </button>
+                          ) : term.isActive ? (
+                            "Đang bật"
+                          ) : (
+                            "Đang tắt"
+                          )}
                         </td>
-                        <td className="px-3 py-2 text-right whitespace-nowrap space-x-2">
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleEdit(term)}
-                            className="text-accent hover:underline font-semibold disabled:opacity-50"
-                          >
-                            Sửa
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleDelete(term)}
-                            className="text-red-600 hover:underline font-semibold disabled:opacity-50"
-                          >
-                            Xóa
-                          </button>
-                        </td>
+                        {isAdmin && (
+                          <td className="px-3 py-2 text-right whitespace-nowrap space-x-2">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleEdit(term)}
+                              className="text-accent hover:underline font-semibold disabled:opacity-50"
+                            >
+                              Sửa
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleDelete(term)}
+                              className="text-red-600 hover:underline font-semibold disabled:opacity-50"
+                            >
+                              Xóa
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}

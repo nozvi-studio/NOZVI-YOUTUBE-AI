@@ -18,6 +18,18 @@ Mẫu:
 
 ---
 
+## feat/shared-config-lock
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-30
+- **Mục tiêu:** thành viên không sửa nhầm cấu hình của cả nhóm, vẫn tự chỉnh được giọng và tốc độ đọc.
+- **Đã xong:**
+  - Chỉ quản trị viên sửa được nhà cung cấp, prompt dịch, bảng thuật ngữ, và mã, tên, ngôn ngữ đích, ghi chú dịch của thị trường.
+  - Thành viên vẫn chỉnh giọng, lời thoại mẫu, tốc độ, hệ số độ dài và câu cao trào của thị trường được cấp.
+  - Sửa lỗi có từ trước: chọn giọng thư viện xong thì không lưu được thị trường, vì ô hệ số độ dài không nhận số lẻ như 10,8.
+  - Trang Thị trường với thành viên: không hiện khung cấu hình chung, bảng thuật ngữ chỉ để xem, các ô bị khóa mờ đi.
+- **Còn lại:** cập nhật code trên các máy. Chưa thử trên máy chạy app thật.
+- **Phạm vi:** 5 file code, 2 file test. Không có migration, không đổi Google Sheet và hàm Supabase. Ảnh hưởng trang Thị trường của thành viên.
+- **Kiểm tra:** 99 test backend (`markets`, `contracts`, phần thuật ngữ của `integration`), 13 test frontend, `lint-imports` và build đạt. Đã xem trang trên trình duyệt với API giả lập bằng 3 loại tài khoản: quản trị viên, thành viên có và chưa có thị trường. Review độc lập: không có lỗi nghiêm trọng, 1 lỗi quan trọng có từ trước (nêu trên, đã tái hiện rồi sửa), 4 lỗi nhỏ: đã sửa 3, 1 ghi trong STATUS. Lúc merge chạy toàn bộ và đạt: 850 test backend, 154 test frontend, 9 E2E, `lint-imports`, build.
+
 ## feat/activity-log
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-30
 - **Mục tiêu:** quản trị viên biết tài khoản nào đang đăng nhập trên máy nào, ai đang làm video gì.

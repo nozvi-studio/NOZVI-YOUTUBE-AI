@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-30**, sau khi merge `feat/activity-log` vào `dev`.
+Cập nhật: **2026-12-30**, sau khi merge `feat/shared-config-lock` vào `dev`.
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -46,6 +46,7 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 
 **Trước khi triển khai**
 - Theo dõi hoạt động: database chung đã ở bản `1003_activity_log`, code cũ vẫn chạy được. Việc còn lại: cập nhật code trên các máy.
+- Khóa cấu hình dùng chung: app trên từng máy tự kiểm tra quyền, nên máy chưa cập nhật code thì thành viên ở máy đó vẫn sửa được cấu hình chung và thuật ngữ.
 - Phân quyền thị trường: việc còn lại: cập nhật code trên các máy. Cách cài Sheet: [README](../README.md), mục "Phân quyền bằng Google Sheet".
 - Khóa `anon` kiểu cũ của Supabase ngừng hoạt động đầu năm 2027. Cần kiểm tra app đang dùng khóa nào trong `.env` và đổi sang khóa mới. Chưa làm.
 - Từ 2026-12-25 nhóm dùng project Supabase mới (`1001_baseline`). Project cũ không còn ai dùng, giữ đến ít nhất 2027-01-24 để phòng khi cần quay lại. **Không chạy lệnh `reset`:** nó xóa sạch project đang dùng.
@@ -80,7 +81,7 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 - Nhiều máy: giọng, tốc độ đọc, số ký tự/giây và câu cao trào lưu ở `data/.nozvi_machine.json` theo mã thị trường, không tự sang máy khác. Cùng một video, hai máy có thể ra giọng và độ dài bản dịch khác nhau. Mất thư mục `data/` thì phải chỉnh lại. Đã chọn giọng mà máy thiếu file thì tạo giọng dừng và báo lỗi. Riêng giọng mẫu cao trào thiếu file thì vẫn dùng giọng thường mà không báo.
 - Chạy kiểm tra máy chỉ áp dụng cho máy đang chạy app. Mở trang web từ máy khác thì bị từ chối kèm thông báo.
 - Thị trường trùng mã: project cũ có 7 bản cho 3 mã (KR 3, PH 3, VI 1). Khi chép sang project mới, mỗi mã giữ một bản, video trên máy tự nối theo khi mở danh sách. Nếu hai bản cùng mã đều có lời đọc sửa tay thì app dùng bản của thị trường đang dùng, bản kia vẫn nằm trong SQLite nhưng không hiện.
-- Câu báo thiếu khóa ở `tts/tts_gemini.py` còn bảo nhập khóa trong mục Thị trường. `token_crypto.encrypt_secret` và `decrypt_secret` không còn nơi dùng trong app. Chưa sửa.
+- Câu báo thiếu khóa ở `tts/tts_gemini.py` còn bảo nhập khóa trong mục Thị trường. Câu báo lỗi ở `tts/tts_omnivoice_local.py` và `narration/narration_render.py` bảo vào mục Thị trường đổi nhà cung cấp giọng đọc, nhưng thành viên không còn thấy phần đó. `token_crypto.encrypt_secret` và `decrypt_secret` không còn nơi dùng trong app. Chưa sửa.
 - Nghiên cứu kênh: backend chỉ trả 10 video có view/giờ cao nhất (`max_videos=10` trong `research/router.py`), trong khi giao diện cho chọn Top 20 và 50. Xếp theo tổng view, tương tác hoặc mới nhất cũng chỉ sắp trong 10 video này. Chưa sửa.
 - Tách 3 lớp: AI chỉ gỡ lời thoại. Tách nhạc với tiếng động vẫn là bộ lọc, vì chưa có model nào làm việc này. Không có DeepFilterNet trên Windows (cần Rust). Cổng tiếng nói PANNs chạy trên video 88 phút nhưng không giảm âm đoạn nào, chưa kiểm chứng là nó bắt được tiếng nói lọt vào nhạc.
 - Tách 3 lớp giữ lượt GPU suốt quá trình (khoảng 40 giây cho mỗi phút video), giọng đọc phải chờ. Sidecar ở máy khác vẫn dùng đường tải lên cũ, chưa chia đoạn phía backend.

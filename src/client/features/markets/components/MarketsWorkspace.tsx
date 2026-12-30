@@ -15,10 +15,11 @@ import { MarketPromptPreviewModal } from "./marketsWorkspace/MarketPromptPreview
 export function MarketsWorkspace() {
   const { getAccessToken, profile, setActiveWorkspace, setActivePipelineStep } =
     useAuth();
+  const isAdmin = profile?.role === "admin";
 
   const marketsState = useMarketsWorkspaceState(
     getAccessToken,
-    profile?.role === "admin"
+    isAdmin
   );
   const {
     markets,
@@ -200,35 +201,38 @@ export function MarketsWorkspace() {
       />
 
       {/* Shared Configuration Panel (1 TTS Provider + 1 Shared Dubbing Prompt) */}
-      <SharedConfigSection
-        globalConfig={globalConfig}
-        draftTtsProvider={draftTtsProvider}
-        setDraftTtsProvider={setDraftTtsProvider}
-        draftOmnivoiceUrl={draftOmnivoiceUrl}
-        setDraftOmnivoiceUrl={setDraftOmnivoiceUrl}
-        draftProviderChain={draftProviderChain}
-        draftGeminiModel={draftGeminiModel}
-        setDraftGeminiModel={setDraftGeminiModel}
-        ttsHealth={ttsHealth}
-        setTtsHealth={setTtsHealth}
-        isCheckingTts={isCheckingTts}
-        draftPromptTemplate={draftPromptTemplate}
-        setDraftPromptTemplate={setDraftPromptTemplate}
-        isSharedConfigOpen={isSharedConfigOpen}
-        setIsSharedConfigOpen={setIsSharedConfigOpen}
-        isSavingGlobalConfig={isSavingGlobalConfig}
-        isGlobalConfigDirty={isGlobalConfigDirty}
-        toggleProviderInChain={toggleProviderInChain}
-        moveProviderInChain={moveProviderInChain}
-        handleSaveGlobalConfig={handleSaveGlobalConfig}
-        handleCheckTts={handleCheckTts}
-        handleResetDefaultPrompt={handleResetDefaultPrompt}
-        activeModelName={activeModelName}
-      />
+      {isAdmin && (
+        <SharedConfigSection
+          globalConfig={globalConfig}
+          draftTtsProvider={draftTtsProvider}
+          setDraftTtsProvider={setDraftTtsProvider}
+          draftOmnivoiceUrl={draftOmnivoiceUrl}
+          setDraftOmnivoiceUrl={setDraftOmnivoiceUrl}
+          draftProviderChain={draftProviderChain}
+          draftGeminiModel={draftGeminiModel}
+          setDraftGeminiModel={setDraftGeminiModel}
+          ttsHealth={ttsHealth}
+          setTtsHealth={setTtsHealth}
+          isCheckingTts={isCheckingTts}
+          draftPromptTemplate={draftPromptTemplate}
+          setDraftPromptTemplate={setDraftPromptTemplate}
+          isSharedConfigOpen={isSharedConfigOpen}
+          setIsSharedConfigOpen={setIsSharedConfigOpen}
+          isSavingGlobalConfig={isSavingGlobalConfig}
+          isGlobalConfigDirty={isGlobalConfigDirty}
+          toggleProviderInChain={toggleProviderInChain}
+          moveProviderInChain={moveProviderInChain}
+          handleSaveGlobalConfig={handleSaveGlobalConfig}
+          handleCheckTts={handleCheckTts}
+          handleResetDefaultPrompt={handleResetDefaultPrompt}
+          activeModelName={activeModelName}
+        />
+      )}
 
       <GlossaryManagerPanel
         getAccessToken={getAccessToken}
         markets={markets}
+        isAdmin={isAdmin}
       />
 
       {/* Filters & Stats */}
