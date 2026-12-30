@@ -29,7 +29,7 @@ Ví dụ: API là quầy nhận đơn, worker là bếp. Quầy ghi đơn vào s
 | Nơi | Nội dung |
 | --- | --- |
 | SQLite trên máy | `dub_batches`, `dub_tasks`, `dub_task_chunks`, `narrations`, `render_jobs`, `srt_jobs`, `srt_job_markets` |
-| Supabase | `profiles`, `user_drive_credentials`, `markets`, `market_global_config`, glossary, `api_usage_logs`, `transvoice_event_logs`, `worker_machines`, `job_runs` |
+| Supabase | `profiles`, `user_drive_credentials`, `markets`, `market_global_config`, glossary, `api_usage_logs`, `transvoice_event_logs`, `worker_machines`, `job_runs`, `user_activity` |
 | `data/<video>/` | `<video>.mp4`, `<video>.srt`, `<video>.<MARKET>.srt`, `.mp3`, `.mp4` |
 | `data/.nozvi_machine.json` | Chế độ phần cứng, giọng và tốc độ đọc của máy này (`shared/machine_settings.py`) |
 | `data/.worker-machine-id` | Mã của máy này, khóa chính của `worker_machines` (`shared/machine_identity.py`) |
