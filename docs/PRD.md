@@ -104,7 +104,7 @@ Tiêu chí nghiệm thu mô tả hành vi app phải giữ. Mã trong cột "Ch�
 | --- | --- | --- | --- | --- |
 | US-09 | Là người làm video, tôi muốn dịch một video sang nhiều thị trường. | Mỗi thị trường có một SRT riêng, giữ mốc giờ gốc. | P0 | F-06 |
 | US-10 | Là người làm video, tôi muốn bản dịch vừa thời lượng câu nói để giọng đọc không bị dồn. | Độ dài mỗi câu dựa trên thời lượng câu và số ký tự/giây của thị trường. Câu quá dài có thể được rút gọn. | P1 | F-06 |
-| US-11 | Là người làm video, tôi muốn tên nhân vật và địa danh luôn được dịch giống nhau. | Quản trị viên thêm được thuật ngữ cho mọi thị trường hoặc một thị trường. Quy tắc của thị trường được ưu tiên. | P1 | F-07 |
+| US-11 | Là người làm video, tôi muốn tên nhân vật và địa danh luôn được dịch giống nhau. | Quản trị viên thêm được thuật ngữ cho mọi thị trường hoặc một thị trường. Quy tắc của thị trường được ưu tiên. Với video thuộc một bộ phim, app tự lập bảng nhân vật ở tập đầu và dùng cho mọi tập. Tôi sửa được bảng. | P1 | F-07 |
 | US-12 | Là người làm video, tôi muốn đối chiếu bản gốc với các bản dịch. | Xem từng thị trường hoặc nhiều thị trường cạnh nhau. Tải được SRT gốc, SRT có nhãn người nói và SRT dịch. | P1 | F-08 |
 | US-13 | Là người làm video, tôi muốn việc dịch vẫn tiếp tục khi một nhà cung cấp lỗi. | App chuyển sang nhà cung cấp kế tiếp đã cấu hình. Đoạn trả về sai ngôn ngữ được dịch lại một lần, vẫn sai thì báo lỗi và không lưu. | P1 | F-06 |
 

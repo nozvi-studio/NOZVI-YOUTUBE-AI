@@ -66,6 +66,12 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
+| Bảng nhân vật lưu theo bộ phim, AI lập xong dùng luôn, không chờ duyệt | Người dùng đổi 2026-12-30, thay quyết định cùng ngày "phải duyệt ở tập đầu". Đánh đổi: tên sai ở tập đầu sẽ lặp lại cho tới khi có người sửa bảng, và tập đã dịch phải bấm "Dịch lại". Muốn chờ duyệt lại thì đặt `REVIEW_FIRST_TABLE = True` trong `translation/film_characters.py` | `feat/film-characters` |
+| Bảng nằm trong SQLite của máy, không lên cloud | Một người làm hết một bộ phim. Không cần nâng cấp database chung. Đánh đổi: đổi máy phải nhập lại bằng file CSV | `feat/film-characters` |
+| Bản sao là CSV trong thư mục của từng video, bảng trong app là bản chính | Người dùng chốt 2026-12-30: mở được bằng Excel, không thêm thư mục. File bị sửa không âm thầm đổi bản dịch | `feat/film-characters` |
+| AI chỉ thêm dòng vào bảng đã có | Không ghi đè phần người dùng đã sửa. Đánh đổi: tên AI đặt sai ở tập sau thì người dùng phải tự sửa | `feat/film-characters` |
+| Trước khi đọc để sửa trạng thái dịch của một video thì giữ quyền ghi SQLite (`local_db.begin_write`) | Trạng thái mọi thị trường nằm chung một cột. Hai nơi cùng đọc rồi cùng ghi thì xóa mất của nhau. Đánh đổi: các lần ghi xếp hàng, mỗi lần vài mili giây | `feat/film-characters` |
+| Quyền lập bảng là một dòng có hạn 5 phút trong SQLite, không phải khóa trong bộ nhớ | API và worker là hai tiến trình cùng dịch. Tiến trình bị tắt giữa chừng thì hết hạn, tập khác làm tiếp | `feat/film-characters` |
 | Bỏ chú thích trong ngoặc, nốt nhạc và dấu kéo dài `ー` trước khi đọc | Không phải lời nói. Với giọng nhân bản, OmniVoice trả 0 byte cho các dòng này và cả video bị dừng | `fix/narration-empty-audio` |
 | Câu không có âm thanh sau khi thử lại thì để im lặng và gắn cảnh báo, không dừng cả video | Seed cố định theo giọng nên thử lại vẫn lỗi y nguyên. Một câu không được làm hỏng cả nghìn câu | `fix/narration-empty-audio` |
 | Báo cáo cảnh báo giọng đọc được giữ lại khi dọn bộ nhớ đệm sau khi render | Trước đây bị xóa cùng bộ nhớ đệm nên màn hình duyệt không thấy cảnh báo nào | `fix/narration-empty-audio` |

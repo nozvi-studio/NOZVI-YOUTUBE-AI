@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core import config as config_module
 from backend.app.core import database as cloud_database
 from backend.app.core import local_db
+from backend.app.models.film import Film
 from backend.app.models.profile import Profile
 from backend.app.models.transvoice import DubBatch, DubTask, UserDriveCredential
 from backend.app.schemas.transvoice import (
@@ -34,6 +35,15 @@ from backend.app.shared import market_access, media_processor, video_activity
 from backend.app.modules.pipeline import monitoring_service
 from backend.app.modules.speakers import speaker_review
 from backend.app.modules.pipeline import transvoice_logs
+
+
+_STOPPABLE_TRANSLATIONS = ("queued", "translating", "waiting_names")
+
+
+async def _ensure_films_exist(db: AsyncSession, film_ids: set[UUID | None]) -> None:
+    for film_id in film_ids - {None}:
+        if await db.get(Film, film_id) is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy phim này.")
 
 
 async def require_active_drive_connection(
@@ -146,6 +156,7 @@ async def create_drive_batch(
 ) -> DubBatchResponse:
     """Create persistent queued batch from Google Drive Picker selection."""
     await require_active_drive_connection(user_id, db)
+    await _ensure_films_exist(db, {item.film_id for item in payload.files})
 
     now = datetime.now(timezone.utc)
     batch = DubBatch(
@@ -183,6 +194,7 @@ async def create_drive_batch(
                 pipeline_steps=list(item.pipeline_steps),
                 target_market_id=primary_mid,
                 target_market_ids=mids,
+                film_id=item.film_id,
                 ocr_config=(
                     ocr_quality.normalize_ocr_config(item.ocr_config)
                     if item.ocr_config is not None
@@ -251,6 +263,8 @@ async def init_local_upload_batch(
             ),
         )
 
+    await _ensure_films_exist(db, {item.film_id for item in payload.files})
+
     now = datetime.now(timezone.utc)
     batch = DubBatch(
         user_id=user_id,
@@ -288,6 +302,7 @@ async def init_local_upload_batch(
                     pipeline_steps=list(item.pipeline_steps),
                     target_market_id=primary_mid,
                     target_market_ids=mids,
+                    film_id=item.film_id,
                     ocr_config=(
                         ocr_quality.normalize_ocr_config(item.ocr_config)
                         if item.ocr_config is not None
@@ -632,12 +647,24 @@ async def update_task(
 ) -> DubTaskResponse:
     """Update task name (when non-active), pipeline_steps (auto-trigger/pause), and/or target_market_id."""
     user_id = profile.id
+    if payload.model_fields_set - {"file_name"}:
+        # Not for a rename: it may wait for the network, and leaves the translations alone.
+        await local_db.begin_write(db)
     task = await _find_owned_task(user_id, task_id, db)
     old_steps = list(task.pipeline_steps or ["srt"])
     old_markets = list(task.target_market_ids or (
         [str(task.target_market_id)] if task.target_market_id else []
     ))
     chosen_markets = _chosen_markets(profile, payload, old_markets)
+    film_changed = "film_id" in payload.model_fields_set and payload.film_id != task.film_id
+    if film_changed:
+        await _ensure_films_exist(db, {payload.film_id})
+        entries = [e for e in (task.market_translations or {}).values() if isinstance(e, dict)]
+        if any(entry.get("status") in video_activity.ACTIVE_TRANSLATION_STATES for entry in entries):
+            raise HTTPException(
+                status_code=409,
+                detail="Video đang được dịch. Vui lòng chờ xong hoặc dừng dịch trước khi đổi phim.",
+            )
 
     if payload.file_name is not None:
         if task.status in _ACTIVE_PROCESSING_STATUSES:
@@ -673,7 +700,13 @@ async def update_task(
                     status_code=409,
                     detail="Đã tồn tại folder dữ liệu trùng tên video này. Vui lòng chọn tên khác.",
                 )
-            old_dir.rename(new_dir)
+            try:
+                old_dir.rename(new_dir)
+            except PermissionError as exc:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Không đổi được tên vì một file của video đang mở. Hãy đóng file rồi thử lại.",
+                ) from exc
             old_video_in_new = new_dir / f"{old_basename}{old_ext}"
             new_video_in_new = new_dir / f"{new_basename}{new_ext}"
             if old_video_in_new.is_file() and old_video_in_new != new_video_in_new:
@@ -682,6 +715,9 @@ async def update_task(
             new_srt_in_new = new_dir / f"{new_basename}.srt"
             if old_srt_in_new.is_file() and old_srt_in_new != new_srt_in_new:
                 old_srt_in_new.rename(new_srt_in_new)
+            from backend.app.modules.translation import film_files
+
+            film_files.rename_copies(new_dir, old_basename, new_basename)
 
         task.file_name = normalized_new_name
         task.target_output_folder_id = new_basename
@@ -723,14 +759,14 @@ async def update_task(
             srt_translator.request_pause_translation(task.id)
             mt = dict(task.market_translations or {})
             for mkey, entry in list(mt.items()):
-                if isinstance(entry, dict) and entry.get("status") in ("queued", "translating"):
+                if isinstance(entry, dict) and entry.get("status") in _STOPPABLE_TRANSLATIONS:
                     mt[mkey] = {
                         **entry,
                         "status": "idle",
                         "errorMessage": "Đã tạm dừng dịch theo yêu cầu người dùng.",
                     }
             task.market_translations = mt
-            if task.translate_status in ("queued", "translating"):
+            if task.translate_status in _STOPPABLE_TRANSLATIONS:
                 task.translate_status = "idle"
                 task.translate_error_message = "Đã tạm dừng dịch theo yêu cầu người dùng."
         elif removed_markets:
@@ -739,7 +775,7 @@ async def update_task(
                 mid_uuid = UUID(mstr)
                 srt_translator.request_pause_translation(task.id, mid_uuid)
                 entry = mt.get(mstr)
-                if isinstance(entry, dict) and entry.get("status") in ("queued", "translating"):
+                if isinstance(entry, dict) and entry.get("status") in _STOPPABLE_TRANSLATIONS:
                     mt[mstr] = {
                         **entry,
                         "status": "idle",
@@ -781,8 +817,20 @@ async def update_task(
                     progress=(nrow.draft or {}).get("progress") if isinstance(nrow.draft, dict) else None,
                 )
 
-    # Auto-trigger newly ticked steps or newly ticked markets on already-completed tasks
     markets_to_translate: list[UUID] = []
+    if film_changed:
+        task.film_id = payload.film_id
+        # What waited for the old table starts over: with the new film, or without one.
+        mt = dict(task.market_translations or {})
+        for mkey, entry in mt.items():
+            if isinstance(entry, dict) and entry.get("status") == "waiting_names":
+                markets_to_translate.append(UUID(mkey))
+                mt[mkey] = {**entry, "status": "queued", "progressPct": 0}
+        if markets_to_translate:
+            task.market_translations = mt
+            task.translate_status = "queued"
+
+    # Auto-trigger newly ticked steps or newly ticked markets on already-completed tasks
     if (
         (added_steps or added_markets)
         and task.status == "completed"
@@ -894,6 +942,11 @@ async def update_task(
             markets_to_translate,
             actor_user_id=user_id,
         )
+    if task.film_id is not None and (film_changed or added_markets) and background_tasks is not None:
+        from backend.app.modules.translation import film_files
+
+        for mstr in new_markets:
+            background_tasks.add_task(film_files.write_film_copies, task.film_id, UUID(mstr))
     return serialize_task(task)
 
 

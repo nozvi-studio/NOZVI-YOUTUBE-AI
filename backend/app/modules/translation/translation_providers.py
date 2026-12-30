@@ -70,6 +70,19 @@ TOOL_PARAMETERS: dict[str, Any] = {
     "required": ["items"],
 }
 
+
+
+@dataclass(frozen=True, slots=True)
+class ToolSpec:
+    """The structured answer a call must give: `parameters` always hold one `items` list."""
+
+    name: str
+    description: str
+    parameters: dict[str, Any]
+
+
+TRANSLATION_TOOL = ToolSpec(TOOL_NAME, TOOL_DESCRIPTION, TOOL_PARAMETERS)
+
 _RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504, 529}
 _MAX_ATTEMPTS = 3
 _JSON_ARRAY_RE = re.compile(r"\[.*\]", re.DOTALL)
@@ -172,6 +185,7 @@ async def call_openai_chat(
     model_name: str,
     system_prompt: str,
     user_payload: str,
+    tool: ToolSpec = TRANSLATION_TOOL,
 ) -> CallResult:
     """OpenAI Chat Completions with a forced named function call."""
     body = {
@@ -184,13 +198,13 @@ async def call_openai_chat(
             {
                 "type": "function",
                 "function": {
-                    "name": TOOL_NAME,
-                    "description": TOOL_DESCRIPTION,
-                    "parameters": TOOL_PARAMETERS,
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.parameters,
                 },
             }
         ],
-        "tool_choice": {"type": "function", "function": {"name": TOOL_NAME}},
+        "tool_choice": {"type": "function", "function": {"name": tool.name}},
         "max_completion_tokens": 16384,
     }
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
@@ -212,7 +226,7 @@ async def call_openai_chat(
         message = (choices[0].get("message") or {}) if choices else {}
         for call in message.get("tool_calls") or []:
             fn = (call or {}).get("function") or {}
-            if fn.get("name") == TOOL_NAME:
+            if fn.get("name") == tool.name:
                 items = _coerce_items(fn.get("arguments"))
                 if items is not None:
                     return items, *usage_tuple
@@ -232,6 +246,7 @@ async def call_gemini_generate(
     model_name: str,
     system_prompt: str,
     user_payload: str,
+    tool: ToolSpec = TRANSLATION_TOOL,
 ) -> CallResult:
     """Gemini generateContent with function calling forced (`mode: ANY`)."""
     body = {
@@ -241,15 +256,15 @@ async def call_gemini_generate(
             {
                 "functionDeclarations": [
                     {
-                        "name": TOOL_NAME,
-                        "description": TOOL_DESCRIPTION,
-                        "parameters": TOOL_PARAMETERS,
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": tool.parameters,
                     }
                 ]
             }
         ],
         "toolConfig": {
-            "functionCallingConfig": {"mode": "ANY", "allowedFunctionNames": [TOOL_NAME]}
+            "functionCallingConfig": {"mode": "ANY", "allowedFunctionNames": [tool.name]}
         },
         "generationConfig": {"maxOutputTokens": 16384},
     }
@@ -271,7 +286,7 @@ async def call_gemini_generate(
         for candidate in data.get("candidates") or []:
             for part in ((candidate or {}).get("content") or {}).get("parts") or []:
                 fn = (part or {}).get("functionCall")
-                if isinstance(fn, dict) and fn.get("name") == TOOL_NAME:
+                if isinstance(fn, dict) and fn.get("name") == tool.name:
                     items = _coerce_items(fn.get("args"))
                     if items is not None:
                         return items, *usage_tuple
@@ -344,7 +359,10 @@ class TranslationProviderChain:
         *,
         system_prompt: str,
         user_payload: str,
+        tool: ToolSpec = TRANSLATION_TOOL,
     ) -> CallResult:
+        # Callers written before there was a second tool do not know the argument.
+        extra = {} if tool is TRANSLATION_TOOL else {"tool": tool}
         errors: list[str] = []
         for provider in self.usable_providers:
             if provider.name in self._disabled:
@@ -357,6 +375,7 @@ class TranslationProviderChain:
                     model_name=provider.model,
                     system_prompt=system_prompt,
                     user_payload=user_payload,
+                    **extra,
                 )
             except Exception as exc:  # noqa: BLE001 - any provider failure triggers fallback
                 errors.append(f"{PROVIDER_LABELS.get(provider.name, provider.name)}: {exc}")

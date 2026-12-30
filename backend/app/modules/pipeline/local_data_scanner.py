@@ -47,6 +47,8 @@ logger = logging.getLogger(__name__)
 
 _MARKET_CODE_RE = re.compile(r"^[A-Z0-9_-]{1,32}$")
 
+# A subtitle file on the disk does not finish these: it is from an earlier translation.
+_UNFINISHED_TRANSLATIONS = ACTIVE_TRANSLATION_STATES | {"waiting_names"}
 SCAN_TTL_SECONDS = 3.0
 # Held while files and their rows change together, so a scan never writes back a file being deleted.
 files_lock = asyncio.Lock()
@@ -722,7 +724,7 @@ async def reconcile_local_data_for_user(
                             if k in kept_market_ids
                             or (
                                 isinstance(v, dict)
-                                and v.get("status") in {"queued", "translating"}
+                                and v.get("status") in _UNFINISHED_TRANSLATIONS
                             )
                         }
                         if len(pruned_mtrans) != len(existing_mtrans):
@@ -741,7 +743,7 @@ async def reconcile_local_data_for_user(
 
                     for mid_str, entry in detected_translations.items():
                         cur = existing_mtrans.get(mid_str)
-                        if isinstance(cur, dict) and cur.get("status") in {"queued", "translating"}:
+                        if isinstance(cur, dict) and cur.get("status") in _UNFINISHED_TRANSLATIONS:
                             continue
                         if not isinstance(cur, dict) or cur.get("status") != "completed":
                             existing_mtrans[mid_str] = entry
@@ -768,7 +770,7 @@ async def reconcile_local_data_for_user(
                     if mtrans_updated:
                         task.market_translations = existing_mtrans
                         task.target_market_ids = existing_mids
-                        if task.translate_status not in {"queued", "translating"} and detected_translations:
+                        if task.translate_status not in _UNFINISHED_TRANSLATIONS and detected_translations:
                             task.translate_status = "completed"
                             task.translate_progress_pct = 100
                             if not task.translated_srt_path and first_translated_rel:

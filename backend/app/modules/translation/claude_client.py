@@ -18,13 +18,6 @@ ANTHROPIC_API_VERSION = "2023-06-01"
 _JSON_ARRAY_RE = re.compile(r"\[.*\]", re.DOTALL)
 
 
-SUBMIT_TRANSLATIONS_TOOL = {
-    "name": translation_providers.TOOL_NAME,
-    "description": translation_providers.TOOL_DESCRIPTION,
-    "input_schema": translation_providers.TOOL_PARAMETERS,
-}
-
-
 class SrtTranslationError(RuntimeError):
     """Raised when Claude SRT translation fails."""
 
@@ -65,6 +58,7 @@ async def _call_claude_messages(
     model_name: str,
     system_prompt: str,
     user_payload: str,
+    tool: translation_providers.ToolSpec = translation_providers.TRANSLATION_TOOL,
 ) -> tuple[list[dict], int, int]:
     headers = {
         "x-api-key": api_key,
@@ -81,8 +75,10 @@ async def _call_claude_messages(
                 "cache_control": {"type": "ephemeral"},
             }
         ],
-        "tools": [SUBMIT_TRANSLATIONS_TOOL],
-        "tool_choice": {"type": "tool", "name": "submit_srt_translations"},
+        "tools": [
+            {"name": tool.name, "description": tool.description, "input_schema": tool.parameters}
+        ],
+        "tool_choice": {"type": "tool", "name": tool.name},
         "messages": [{"role": "user", "content": user_payload}],
     }
 
@@ -131,7 +127,7 @@ async def _call_claude_messages(
             if (
                 isinstance(block, dict)
                 and block.get("type") == "tool_use"
-                and block.get("name") == "submit_srt_translations"
+                and block.get("name") == tool.name
             ):
                 tool_input = block.get("input") or {}
                 items = tool_input.get("items") if isinstance(tool_input, dict) else None

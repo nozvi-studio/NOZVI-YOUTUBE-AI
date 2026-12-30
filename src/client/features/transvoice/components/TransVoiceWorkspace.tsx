@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth, type PipelineStepId } from "../../../contexts/AuthContext.tsx";
 import {
   useTransVoiceActions,
@@ -21,6 +21,10 @@ import { useTaskPipelineActions } from "../hooks/useTaskPipelineActions.ts";
 import { PipelineStepper } from "./transVoiceWorkspace/PipelineStepper.tsx";
 import { SrtSourceModeBar } from "./transVoiceWorkspace/SrtSourceModeBar.tsx";
 import { TtsProviderBar } from "./transVoiceWorkspace/TtsProviderBar.tsx";
+import { FilmCharactersModal } from "./FilmCharactersModal.tsx";
+import type { FilmControls } from "./FilmPicker.tsx";
+import { filmApi } from "../../../services/filmApi.ts";
+import type { Film } from "../../../types/transvoice.ts";
 import { TranslationCostPanel } from "./TranslationCostPanel.tsx";
 
 export function TransVoiceWorkspace() {
@@ -138,6 +142,62 @@ export function TransVoiceWorkspace() {
     clearNotice();
   };
 
+  const [films, setFilms] = useState<Film[]>([]);
+  const [openTable, setOpenTable] = useState<{
+    filmId: string;
+    marketIds: string[];
+    marketId: string;
+  } | null>(null);
+
+  const keepFilm = useCallback(
+    (film: Film) =>
+      setFilms((prev) =>
+        [...prev.filter((item) => item.id !== film.id), film].sort((a, b) =>
+          a.name.localeCompare(b.name, "vi")
+        )
+      ),
+    []
+  );
+
+  useEffect(() => {
+    if (!isProfileVerified) return;
+    let isCurrent = true;
+    void (async () => {
+      try {
+        const token = await getAccessToken();
+        const loaded = token ? await filmApi.list(token) : [];
+        if (isCurrent) setFilms(loaded);
+      } catch (err) {
+        if (isCurrent) setLocalNotice((err as Error).message);
+      }
+    })();
+    return () => {
+      isCurrent = false;
+    };
+  }, [getAccessToken, isProfileVerified, setLocalNotice]);
+
+  const filmControls = useMemo<FilmControls>(
+    () => ({
+      films,
+      onCreate: async (name) => {
+        try {
+          const token = await getAccessToken();
+          if (!token) return null;
+          const film = await filmApi.create(token, name);
+          keepFilm(film);
+          return film;
+        } catch (err) {
+          setLocalNotice((err as Error).message);
+          return null;
+        }
+      },
+      onOpenCharacters: (filmId, marketIds, marketId = marketIds[0]) =>
+        setOpenTable({ filmId, marketIds, marketId }),
+    }),
+    [films, getAccessToken, keepFilm, setLocalNotice]
+  );
+  const openFilm = films.find((film) => film.id === openTable?.filmId);
+
   const [compareInitialTab, setCompareInitialTab] = useState<
     "subtitles" | "ocr"
   >("subtitles");
@@ -149,6 +209,7 @@ export function TransVoiceWorkspace() {
     handleUpdateStagedSteps,
     handleUpdateStagedMarkets,
     handleBulkApplyStagedSteps,
+    handleUpdateStagedFilm,
     handleUpdateStagedOcrBand,
     handleBulkApplyStagedOcrBand,
     submitStagedSubset,
@@ -266,6 +327,8 @@ export function TransVoiceWorkspace() {
             onUpdateStagedSteps={handleUpdateStagedSteps}
             onUpdateStagedMarkets={handleUpdateStagedMarkets}
             onBulkApplyStagedSteps={handleBulkApplyStagedSteps}
+            filmControls={filmControls}
+            onUpdateStagedFilm={handleUpdateStagedFilm}
             onUpdateStagedOcrBand={handleUpdateStagedOcrBand}
             onBulkApplyStagedOcrBand={handleBulkApplyStagedOcrBand}
             onRemoveStagedItem={handleRemoveStagedItem}
@@ -306,6 +369,7 @@ export function TransVoiceWorkspace() {
               selectedMarketId={selectedMarketId}
               pendingTaskIds={pendingTaskIds}
               translatingTaskIds={translatingTaskIds}
+              filmControls={filmControls}
               onUpdateTask={updateTask}
               onTranslateTask={(task) => void handleTranslateTask(task)}
               onCancelTranslate={(task) => void handleCancelTranslate(task)}
@@ -447,6 +511,17 @@ export function TransVoiceWorkspace() {
             );
           })() : null}
         </div>
+      )}
+
+      {openTable && openFilm && (
+        <FilmCharactersModal
+          key={openFilm.id}
+          film={openFilm}
+          markets={activeMarkets.filter((m) => openTable.marketIds.includes(m.id))}
+          initialMarketId={openTable.marketId}
+          onRenamed={keepFilm}
+          onClose={() => setOpenTable(null)}
+        />
       )}
 
       <SrtCompareModal

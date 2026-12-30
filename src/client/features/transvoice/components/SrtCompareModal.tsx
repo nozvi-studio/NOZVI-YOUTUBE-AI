@@ -70,6 +70,9 @@ function getTranslateBadge(status: string | undefined, pct: number) {
   if (status === "queued") {
     return { label: "Chờ dịch", cls: BADGE_AMBER };
   }
+  if (status === "waiting_names") {
+    return { label: "Chờ bảng nhân vật", cls: BADGE_AMBER };
+  }
   if (status === "failed") {
     return { label: "Lỗi dịch", cls: BADGE_ROSE };
   }
@@ -92,6 +95,9 @@ function getMarketStatusDot(item: AvailableTranslationItem): {
   }
   if (status === "queued") {
     return { dotClass: "bg-amber-500", suffix: " · Chờ" };
+  }
+  if (status === "waiting_names") {
+    return { dotClass: "bg-amber-500", suffix: " · Chờ bảng" };
   }
   if (status === "failed") {
     return { dotClass: "bg-rose-500", suffix: " · Lỗi" };
@@ -292,6 +298,7 @@ export function SrtCompareModal({
       data?.marketName ||
       data?.translateStatus === "queued" ||
       data?.translateStatus === "translating" ||
+      data?.translateStatus === "waiting_names" ||
       data?.translateStatus === "failed"
   );
 
@@ -410,6 +417,7 @@ export function SrtCompareModal({
     Boolean(data?.hasOriginalSrt) &&
     data?.translateStatus !== "queued" &&
     data?.translateStatus !== "translating" &&
+    data?.translateStatus !== "waiting_names" &&
     !isTranslatingAction;
 
   const hasDownloadOptions = Boolean(

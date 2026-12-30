@@ -154,6 +154,7 @@ def create_app(
         if not sse_hub._is_test_runtime():
             try:
                 await srt_translator.recover_orphaned_translations()
+                await srt_translator.resume_all_waiting()
             except Exception as exc:
                 logger.warning("Failed to recover orphaned Step 2 translations: %s", exc)
             try:

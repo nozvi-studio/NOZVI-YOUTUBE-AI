@@ -16,6 +16,7 @@ export type StagedItem =
       targetMarketId?: string | null;
       targetMarketIds?: string[];
       ocrBand?: OcrBand | null;
+      filmId?: string | null;
     }
   | {
       key: string;
@@ -27,6 +28,7 @@ export type StagedItem =
       targetMarketId?: string | null;
       targetMarketIds?: string[];
       ocrBand?: OcrBand | null;
+      filmId?: string | null;
     };
 
 interface StagedVideoListProps {

@@ -106,6 +106,15 @@ npm run dev
 - Giao diện: `http://localhost:5173`
 - Swagger API Docs (`APP_ENV=development`): `http://127.0.0.1:8000/api/v1/docs`
 
+#### Dịch phim nhiều tập với bảng nhân vật
+
+1. Ở bước 1, chọn hoặc thêm **bộ phim** cho video, rồi gửi như bình thường.
+2. Tập đầu: app tự lập bảng nhân vật cho từng thị trường rồi dịch luôn. Các tập gửi cùng lúc hiện "Chờ bảng nhân vật" cho tới khi có bảng.
+3. Tập sau: nhân vật mới tự được thêm vào bảng và đánh dấu "Mới".
+4. Bấm **Nhân vật** cạnh tên bộ phim để xem và sửa bảng. Nên xem sau tập đầu, vì tên sai sẽ lặp lại ở các tập sau.
+
+Mỗi thư mục video có bản sao `<video>.<mã thị trường>.csv` để mở bằng Excel. Sửa file xong phải bấm **Nhập bảng** rồi **Lưu** thì app mới dùng. Sửa bảng không đổi các tập đã dịch, muốn áp dụng thì bấm **Dịch lại**.
+
 #### Phân biệt người nói và tạo bản đọc
 
 Worker tự phân biệt người nói bằng 3D-Speaker CAM++ sau khi cài `backend/requirements.txt`. Lần đầu cần mạng để tải mô hình vào `data/.models/3dspeaker`. Worker kiểm tra SHA-256 trước khi sử dụng. Có thể cài thêm `backend/requirements-diarization.txt` trong môi trường riêng, đặt `DIARIZATION_PYTHON` và cấu hình quyền truy cập [Community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) qua `HF_TOKEN` hoặc `DIARIZATION_MODEL`. Worker ưu tiên Community-1 khi có cấu hình và dùng CAM++ nếu Community-1 gặp lỗi.

@@ -14,6 +14,7 @@ import {
   getTaskMarketIds,
   getTaskStatusLabel,
 } from "../../../utils/transvoiceLabels.ts";
+import { FilmPicker, type FilmControls } from "./FilmPicker.tsx";
 import { DeleteVideoModal } from "./DeleteVideoModal.tsx";
 import {
   DEFAULT_LIST_PAGE_SIZE,
@@ -83,6 +84,7 @@ interface TranslateQueueTableProps {
   selectedMarketId: string;
   pendingTaskIds?: Record<string, boolean>;
   translatingTaskIds?: Record<string, boolean>;
+  filmControls: FilmControls;
   onUpdateTask?: (
     taskId: string,
     payload: string | UpdateTaskPayload
@@ -100,6 +102,7 @@ export function TranslateQueueTable({
   selectedMarketId,
   pendingTaskIds = {},
   translatingTaskIds = {},
+  filmControls,
   onUpdateTask,
   onTranslateTask,
   onCancelTranslate,
@@ -288,8 +291,23 @@ export function TranslateQueueTable({
                     task.translateProgressPct ?? 0
                   );
 
+                  // The first table that waits for this account's approval.
+                  const isWaiting =
+                    !isTranslating && task.translateStatus === "waiting_names";
+                  const tableMarketIds = usableMarketIds(activeMarkets, marketIds);
+                  const waitingMarketId = tableMarketIds.find(
+                    (id) => task.marketTranslations?.[id]?.status === "waiting_names"
+                  );
+                  const openCharacters = (marketId?: string) => {
+                    if (task.filmId) {
+                      filmControls.onOpenCharacters(task.filmId, tableMarketIds, marketId);
+                    }
+                  };
+
                   const runLabel = !hasSrt
                     ? "Mở SRT"
+                    : isWaiting
+                    ? "Xem bảng"
                     : task.translateStatus === "completed"
                     ? "Dịch lại"
                     : task.translateStatus === "failed"
@@ -337,6 +355,15 @@ export function TranslateQueueTable({
                             targetMarketId: nextIds[0] ?? null,
                           });
                         }}
+                        extraControls={
+                          <FilmPicker
+                            filmId={task.filmId ?? null}
+                            controls={filmControls}
+                            marketIds={tableMarketIds}
+                            disabled={isPending || isTranslating || !onUpdateTask}
+                            onChange={(filmId) => void onUpdateTask?.(task.id, { filmId })}
+                          />
+                        }
                       />
 
                       <td className="py-3 px-3 align-middle">
@@ -395,6 +422,11 @@ export function TranslateQueueTable({
                                   barColor = "bg-amber-500";
                                   rightText = "Chờ dịch";
                                   rightCls = "text-amber-700";
+                                } else if (mStatus === "waiting_names") {
+                                  barPct = 8;
+                                  barColor = "bg-amber-500";
+                                  rightText = "Chờ bảng";
+                                  rightCls = "text-amber-700";
                                 } else if (mStatus === "failed") {
                                   barPct = 100;
                                   barColor = "bg-rose-500";
@@ -411,12 +443,16 @@ export function TranslateQueueTable({
                                     rightText={rightText}
                                     rightTextClass={rightCls}
                                     title={
-                                      m?.code
+                                      mStatus === "waiting_names"
+                                        ? "Mở bảng nhân vật"
+                                        : m?.code
                                         ? `Xem chi tiết bản dịch [${m.code}]`
                                         : undefined
                                     }
                                     onClick={
-                                      onOpenSrtCompare && m?.code
+                                      mStatus === "waiting_names" && tableMarketIds.includes(mid)
+                                        ? () => openCharacters(mid)
+                                        : onOpenSrtCompare && m?.code
                                         ? () => onOpenSrtCompare(task, m.code)
                                         : undefined
                                     }
@@ -452,6 +488,20 @@ export function TranslateQueueTable({
                               </div>
                             )}
 
+                          {isWaiting && (
+                            <button
+                              type="button"
+                              disabled={isPending}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onCancelTranslate?.(task);
+                              }}
+                              className="text-[11px] font-semibold text-secondary hover:text-primary hover:underline cursor-pointer disabled:opacity-50"
+                            >
+                              Dừng dịch
+                            </button>
+                          )}
+
                           {task.translateErrorMessage && (
                             <p
                               className={ERROR_TEXT_SM}
@@ -474,6 +524,7 @@ export function TranslateQueueTable({
                         }
                         runDisabled={
                           isPending ||
+                          (isWaiting && !waitingMarketId) ||
                           (hasSrt &&
                             usableMarketIds(activeMarkets, effectiveMarketIds)
                               .length === 0)
@@ -491,6 +542,10 @@ export function TranslateQueueTable({
                         onRun={() => {
                           if (!hasSrt) {
                             onGoToSrtStep();
+                            return;
+                          }
+                          if (isWaiting) {
+                            openCharacters(waitingMarketId);
                             return;
                           }
                           onTranslateTask?.(task);

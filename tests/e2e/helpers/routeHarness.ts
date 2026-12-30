@@ -370,6 +370,7 @@ export async function installApiRouteHarness(page: Page) {
       updatedAt: "2026-11-22T09:00:00Z",
     },
     "/api/v1/markets/usage/daily": { days: [] },
+    "/api/v1/films": [],
     "/api/v1/tts/states": { states: {} },
     "/api/v1/render/jobs": { jobs: {} },
     "/api/v1/render/capabilities": { bundledFonts: [] },

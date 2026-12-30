@@ -362,6 +362,11 @@ async def run_worker_loop(*, stop_event: asyncio.Event | None = None) -> None:
             logger.info("Reclaimed %d expired render lease(s)", reclaimed_renders)
     except Exception as err:
         logger.warning("Render startup lease recovery error: %s", type(err).__name__)
+    try:
+        # The API does this too, but the worker can restart alone.
+        await srt_translator.resume_all_waiting()
+    except Exception as err:
+        logger.warning("Waiting episodes were not resumed: %s", type(err).__name__)
 
     async def _run_managed_task(
         target_task_id: UUID,

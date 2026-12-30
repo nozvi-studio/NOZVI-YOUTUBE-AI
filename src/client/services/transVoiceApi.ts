@@ -115,6 +115,12 @@ function parseSseChunk(rawEvent: string): TransVoiceSseEvent | null {
         targetMarketIds: Array.isArray(payload.targetMarketIds)
           ? payload.targetMarketIds.map((v) => String(v))
           : undefined,
+        filmId:
+          typeof payload.filmId === "string"
+            ? payload.filmId
+            : payload.filmId === null
+            ? null
+            : undefined,
         marketTranslations:
           payload.marketTranslations &&
           typeof payload.marketTranslations === "object"

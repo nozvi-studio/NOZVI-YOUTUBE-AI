@@ -18,6 +18,20 @@ Mẫu:
 
 ---
 
+## feat/film-characters
+- **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2026-12-30
+- **Mục tiêu:** tên nhân vật và cách xưng hô giống nhau trong mọi tập của một bộ phim.
+- **Đã xong:**
+  - Chọn bộ phim cho từng video hoặc cả nhóm đang chờ gửi, ở bước 1 và bước 2.
+  - Tập đầu: AI lập bảng nhân vật cho từng thị trường rồi dịch luôn, không chờ duyệt (người dùng đổi ngày 2026-12-30). Các tập gửi cùng lúc chờ bảng lập xong rồi tự dịch.
+  - Tập sau: AI chỉ thêm nhân vật mới, đánh dấu "Mới", không sửa dòng đã có và không thêm lại dòng đã xóa.
+  - Sửa bảng trong app. Mỗi thư mục video có một bản sao `<video>.<mã thị trường>.csv`, sửa bằng Excel rồi nhập lại được.
+  - Đổi tên video khi một file của nó đang mở thì báo đóng file, không còn báo lỗi chung chung.
+  - Sửa lỗi có từ trước: một video dịch nhiều thị trường cùng lúc có thể mất trạng thái của một thị trường, vì hai lần ghi đè lên nhau.
+- **Còn lại:** thử thật một bộ phim, hai tập, một thị trường (tốn tiền API). Chưa có nút xóa bộ phim.
+- **Phạm vi:** bước 1 và 2 của video. Bảng mới chỉ nằm trên máy, không có migration. Video không chọn bộ phim được dịch như trước.
+- **Kiểm tra:** 336 test backend (`translation`, `pipeline`, `contracts`, `worker`), 15 test frontend, `lint-imports` và build đạt. Đã đi hết luồng trên trình duyệt với API giả lập. Review độc lập: 1 lỗi nặng, 2 lỗi quan trọng, 4 lỗi nhỏ. Đã sửa 4 (có test tái hiện hoặc xem trên trình duyệt), 3 ghi trong STATUS. Đã chạy 1 kịch bản E2E của TransVoice. Chưa chạy các E2E còn lại và test toàn bộ.
+
 ## feat/shared-config-lock
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-30
 - **Mục tiêu:** thành viên không sửa nhầm cấu hình của cả nhóm, vẫn tự chỉnh được giọng và tốc độ đọc.

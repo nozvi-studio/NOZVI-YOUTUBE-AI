@@ -20,6 +20,7 @@ export interface LocalUploadSubmitOptions {
   perVideoPipelineStepsByIndex?: Array<PipelineStepKey[] | undefined>;
   perVideoTargetMarketIdsByIndex?: Array<string | null | undefined>;
   perVideoTargetMarketIdsListByIndex?: Array<string[] | undefined>;
+  perVideoFilmIdByIndex?: Array<string | null | undefined>;
   perVideoOcrConfigByIndex?: Array<Partial<OcrConfig> | null | undefined>;
 }
 

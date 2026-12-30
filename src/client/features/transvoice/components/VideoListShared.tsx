@@ -157,6 +157,9 @@ export function getUnifiedTranslateStatusBadge(
   if (status === "queued") {
     return { label: "Chờ dịch", className: BADGE_AMBER };
   }
+  if (status === "waiting_names") {
+    return { label: "Chờ bảng nhân vật", className: BADGE_AMBER };
+  }
   if (status === "failed") {
     return { label: "Lỗi dịch", className: BADGE_ROSE };
   }

@@ -533,3 +533,24 @@ async def test_files_stay_when_removing_the_row_fails(case, monkeypatch):
     with pytest.raises(RuntimeError):
         await _delete_video(case)
     assert len(list(case.folder.iterdir())) == 7 and case.dub.exists()
+
+
+@pytest.mark.asyncio
+async def test_a_scan_does_not_end_the_wait_for_the_character_table(case):
+    # Translated before, then put into a film: the old subtitle file is still on the disk.
+    mid = str(case.market.id)
+    await case.update(
+        DubTask, translate_status="waiting_names", market_translations={mid: {"status": "waiting_names"}}
+    )
+    await case.scan()
+    task, _narration, _render = await case.rows()
+    assert (task.translate_status, task.market_translations[mid]["status"]) == ("waiting_names", "waiting_names")
+
+
+@pytest.mark.asyncio
+async def test_the_character_file_is_listed_and_can_be_deleted(case):
+    name = f"{STEM}.KR.csv"
+    (case.folder / name).write_text("x", encoding="utf-8")
+    assert name in [item.name for item in (await case.list()).files]
+    await case.delete(name)
+    assert not (case.folder / name).exists()

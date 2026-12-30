@@ -229,6 +229,7 @@ export function applyTransVoiceSseEvent(
                 event.targetMarketIds !== undefined
                   ? event.targetMarketIds
                   : task.targetMarketIds,
+              filmId: event.filmId !== undefined ? event.filmId : task.filmId,
               marketTranslations:
                 event.marketTranslations !== undefined
                   ? event.marketTranslations
