@@ -48,11 +48,6 @@ async def _get_term(db: AsyncSession, term_id: UUID) -> TranslationGlossaryTerm:
     return term
 
 
-async def term_market_id(db: AsyncSession, term_id: UUID) -> UUID | None:
-    """The market a term belongs to, or None for a term shared by all markets."""
-    return (await _get_term(db, term_id)).market_id
-
-
 async def _ensure_unique(
     db: AsyncSession,
     *,

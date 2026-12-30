@@ -29,6 +29,9 @@ from backend.app.shared import market_access
 router = APIRouter()
 
 SWITCH_ADMIN_ONLY_DETAIL = "Chỉ quản trị viên được bật hoặc tắt thị trường."
+SHARED_FIELDS_ADMIN_ONLY_DETAIL = (
+    "Chỉ quản trị viên được đổi mã, tên, ngôn ngữ đích và ghi chú dịch của thị trường."
+)
 
 
 async def _editable_market(
@@ -36,16 +39,6 @@ async def _editable_market(
     current_profile: Profile = Depends(get_current_profile),
 ) -> None:
     market_access.ensure_can_use(current_profile, [market_id])
-
-
-async def _editable_term(
-    term_id: UUID,
-    current_profile: Profile = Depends(get_current_profile),
-    db: AsyncSession = Depends(get_db),
-) -> None:
-    market_id = await glossary_service.term_market_id(db, term_id)
-    if market_id is not None:
-        market_access.ensure_can_use(current_profile, [market_id])
 
 
 class ApplyVoiceCatalogPresetRequest(BaseModel):
@@ -112,15 +105,13 @@ async def list_glossary_terms(
 @router.post("/glossary", response_model=GlossaryTermResponse, status_code=201)
 async def create_glossary_term(
     payload: CreateGlossaryTermRequest,
-    current_profile: Profile = Depends(get_current_profile),
+    admin: Profile = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> GlossaryTermResponse:
     """Create a glossary term (omit marketId for a global term)."""
-    if payload.market_id is not None:
-        market_access.ensure_can_use(current_profile, [payload.market_id])
     return await glossary_service.create_term(
         db,
-        current_profile.id,
+        admin.id,
         payload,
     )
 
@@ -129,7 +120,7 @@ async def create_glossary_term(
 async def update_glossary_term(
     term_id: UUID,
     payload: UpdateGlossaryTermRequest,
-    _access: None = Depends(_editable_term),
+    _admin: Profile = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> GlossaryTermResponse:
     return await glossary_service.update_term(
@@ -142,7 +133,7 @@ async def update_glossary_term(
 @router.delete("/glossary/{term_id}", response_model=DeleteGlossaryTermResponse)
 async def delete_glossary_term(
     term_id: UUID,
-    _access: None = Depends(_editable_term),
+    _admin: Profile = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> DeleteGlossaryTermResponse:
     return await glossary_service.delete_term(
@@ -163,7 +154,7 @@ async def get_market_global_config(
 @router.patch("/config", response_model=MarketGlobalConfigResponse)
 async def update_market_global_config(
     payload: UpdateMarketGlobalConfigRequest,
-    _current_profile: Profile = Depends(get_current_profile),
+    _admin: Profile = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> MarketGlobalConfigResponse:
     """Update shared TTS provider and/or shared translation prompt template."""
@@ -280,9 +271,13 @@ async def update_market(
     db: AsyncSession = Depends(get_db),
 ) -> MarketResponse:
     """Update an existing target market configuration."""
-    # Switching it off takes it away from the whole team, so a grant is not enough.
-    if payload.is_active is not None and current_profile.role != "admin":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, SWITCH_ADMIN_ONLY_DETAIL)
+    # These change the market for the whole team, so a grant is not enough.
+    if current_profile.role != "admin":
+        if payload.is_active is not None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, SWITCH_ADMIN_ONLY_DETAIL)
+        shared = (payload.code, payload.name, payload.target_language, payload.lang_notes)
+        if any(value is not None for value in shared):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, SHARED_FIELDS_ADMIN_ONLY_DETAIL)
     return await market_service.update_market(
         market_id,
         payload,

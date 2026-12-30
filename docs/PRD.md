@@ -66,12 +66,12 @@ Hai vai khớp với hai quyền trong app. Quản trị viên cũng làm đư�
 **Quy tắc đã chốt (2026-12-24):**
 
 - Mỗi người một tài khoản riêng, không dùng chung.
-- Nhà cung cấp và prompt dịch chung: một bản cho mọi máy, mọi thành viên được sửa.
+- Nhà cung cấp và prompt dịch chung: một bản cho mọi máy, chỉ quản trị viên được sửa (đổi ngày 2026-12-30).
 - Khóa dịch vụ chỉ nằm trong file cấu hình của từng máy, không nhập hay xem được trong app.
 - Danh sách thị trường, bảng thuật ngữ và thư viện giọng dùng chung cho cả nhóm.
 - Giọng, tốc độ đọc, số ký tự/giây và câu cao trào do từng máy tự chỉnh, không ảnh hưởng máy khác. Giao diện không ghi chú mục nào chung, mục nào riêng.
 - Mỗi mã thị trường chỉ có một bản đang bật. Chỉ quản trị viên được thêm, xóa, bật và tắt thị trường.
-- Thành viên chỉ làm việc và sửa cấu hình của thị trường được quản trị viên cấp (chốt 2026-12-29). Quản trị viên dùng được mọi thị trường. Quyền và tài khoản quản lý bằng Google Sheet.
+- Thành viên chỉ làm việc với thị trường được quản trị viên cấp (chốt 2026-12-29), và chỉ chỉnh giọng, tốc độ đọc, hệ số độ dài, câu cao trào của thị trường đó. Mã, tên, ngôn ngữ, ghi chú dịch và bảng thuật ngữ do quản trị viên sửa (chốt 2026-12-30). Quản trị viên dùng được mọi thị trường. Quyền và tài khoản quản lý bằng Google Sheet.
 - Quản trị viên xem được tài khoản nào đăng nhập trên máy nào và ai đang làm video gì, trong Google Sheet và trang Nhật ký. Thành viên chỉ xem được của mình (chốt 2026-12-30).
 - Các tài khoản dùng chung một máy được thấy video của nhau.
 
@@ -104,7 +104,7 @@ Tiêu chí nghiệm thu mô tả hành vi app phải giữ. Mã trong cột "Ch�
 | --- | --- | --- | --- | --- |
 | US-09 | Là người làm video, tôi muốn dịch một video sang nhiều thị trường. | Mỗi thị trường có một SRT riêng, giữ mốc giờ gốc. | P0 | F-06 |
 | US-10 | Là người làm video, tôi muốn bản dịch vừa thời lượng câu nói để giọng đọc không bị dồn. | Độ dài mỗi câu dựa trên thời lượng câu và số ký tự/giây của thị trường. Câu quá dài có thể được rút gọn. | P1 | F-06 |
-| US-11 | Là người làm video, tôi muốn tên nhân vật và địa danh luôn được dịch giống nhau. | Thêm được thuật ngữ cho mọi thị trường hoặc một thị trường. Quy tắc của thị trường được ưu tiên. | P1 | F-07 |
+| US-11 | Là người làm video, tôi muốn tên nhân vật và địa danh luôn được dịch giống nhau. | Quản trị viên thêm được thuật ngữ cho mọi thị trường hoặc một thị trường. Quy tắc của thị trường được ưu tiên. | P1 | F-07 |
 | US-12 | Là người làm video, tôi muốn đối chiếu bản gốc với các bản dịch. | Xem từng thị trường hoặc nhiều thị trường cạnh nhau. Tải được SRT gốc, SRT có nhãn người nói và SRT dịch. | P1 | F-08 |
 | US-13 | Là người làm video, tôi muốn việc dịch vẫn tiếp tục khi một nhà cung cấp lỗi. | App chuyển sang nhà cung cấp kế tiếp đã cấu hình. Đoạn trả về sai ngôn ngữ được dịch lại một lần, vẫn sai thì báo lỗi và không lưu. | P1 | F-06 |
 
@@ -135,7 +135,7 @@ Tiêu chí nghiệm thu mô tả hành vi app phải giữ. Mã trong cột "Ch�
 | --- | --- | --- | --- | --- |
 | US-25 | Là người làm video, tôi muốn biết video nào của một kênh đang lên nhanh. | Quét nhiều kênh một lượt. Xếp hạng theo view/giờ, tổng view, tương tác hoặc mới nhất. | P2 | F-16 |
 | US-26 | Là người làm video, tôi muốn đọc và tải kịch bản của các video đó. | Đọc, tìm từ khóa, sao chép, tải TXT từng video hoặc ZIP cả danh sách. | P2 | F-16 |
-| US-27 | Là người làm video, tôi muốn cấu hình mỗi thị trường một lần rồi dùng lại. | Lưu được ngôn ngữ, tốc độ đọc, ghi chú dịch và giọng nam/nữ. | P0 | F-17 |
+| US-27 | Là người làm video, tôi muốn cấu hình mỗi thị trường một lần rồi dùng lại. | Người làm video lưu được tốc độ đọc, hệ số độ dài, câu cao trào và giọng nam/nữ. Quản trị viên lưu ngôn ngữ và ghi chú dịch. | P0 | F-17 |
 | US-28 | Là người làm video, tôi muốn biết chi phí dịch vụ mỗi ngày. | Xem được chi phí và số lượt gọi trong 7, 14 hoặc 30 ngày. | P1 | F-18 |
 | US-29 | Là người làm video, tôi muốn biết việc nào đang chạy, xong hay lỗi. | Tiến độ tự cập nhật. Nhật ký lọc được theo bước và trạng thái, có chi tiết lỗi. Hủy và thử lại được. | P0 | F-19 |
 | US-30 | Là người làm video, tôi muốn vẫn dùng được máy trong lúc app xử lý. | Có ba chế độ Tối đa, Cân bằng, Nhẹ; lựa chọn chỉ áp dụng cho máy đó. | P1 | F-20 |
@@ -176,7 +176,7 @@ Tình trạng: **Có** là đang dùng được. **Cần kiểm chứng** là đ
 | Mã | Chức năng | Mô tả | Tình trạng |
 | --- | --- | --- | --- |
 | F-16 | Nghiên cứu kênh YouTube | Tối đa 20 kênh mỗi lượt, 200 video mỗi kênh; giữ lại tối đa 10 video dài từ 60 giây. Đọc và tải kịch bản. | Có, **chưa đạt US-25** (xem mục 8) |
-| F-17 | Thị trường | Ngôn ngữ, ký tự/giây, tốc độ đọc (0,5 đến 2 lần), ghi chú dịch, giọng mẫu nam/nữ từ thư viện hoặc tự tải lên. Prompt dịch dùng chung và xem trước. Cả nhóm dùng chung, chỉ quản trị viên được xóa. | Có |
+| F-17 | Thị trường | Ngôn ngữ, ký tự/giây, tốc độ đọc (0,5 đến 2 lần), ghi chú dịch, giọng mẫu nam/nữ từ thư viện hoặc tự tải lên. Prompt dịch dùng chung và xem trước. Cả nhóm dùng chung, chỉ quản trị viên được thêm, xóa và sửa mã, tên, ngôn ngữ, ghi chú, prompt chung. | Có |
 | F-18 | Chi phí | Thống kê theo ngày và theo model. Số tiền là ước tính theo đơn giá trong cấu hình. | Có, đơn giá OpenAI và Gemini cần đối chiếu |
 | F-19 | Tiến độ và nhật ký | Trạng thái tự cập nhật, bảng giám sát CPU, ổ đĩa và việc đang chạy, lịch sử và chi tiết lỗi. | Có |
 | F-20 | Phần cứng và kiểm tra máy | Ba chế độ sử dụng máy. Đo máy để gợi ý bộ mã hóa và số video chạy cùng lúc. | Có |
@@ -221,7 +221,7 @@ App chưa đặt mục tiêu bằng số. Nên theo dõi các chỉ số sau r�
 
 Danh sách đầy đủ ở [STATUS.md](STATUS.md).
 
-- **Cấu hình chung do mọi thành viên sửa** (đã chốt). Một người sửa thì mọi máy đổi theo, nên cần báo nhau trước khi đổi.
+- **Cấu hình chung áp dụng cho mọi máy.** Quản trị viên sửa thì mọi máy đổi theo, nên cần báo nhau trước khi đổi.
 - **"Kiểm tra máy" luôn áp dụng cho máy đang chạy app.** Mỗi máy giữ kết quả và bộ mã hóa riêng, các tài khoản dùng chung máy thấy cùng kết quả.
 - **Các máy có thể chạy khác phiên bản.** Mỗi máy phải tự cập nhật code. Quên cập nhật thì kết quả có thể khác nhau, và giọng mới thêm vào thư viện chưa có trên máy đó. Đã chọn giọng mà máy thiếu file thì app dừng và báo.
 - **Cùng một video, hai máy có thể ra kết quả khác nhau** cả về giọng và độ dài bản dịch, vì giọng, tốc độ và số ký tự/giây là riêng từng máy.
