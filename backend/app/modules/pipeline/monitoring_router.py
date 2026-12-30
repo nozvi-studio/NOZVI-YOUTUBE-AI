@@ -107,7 +107,10 @@ async def list_transvoice_logs(
         filters.append(TransvoiceEventLog.event_type.like("render_%"))
     elif clean_step == "srt_file":
         filters.append(TransvoiceEventLog.event_type.like("srt_job_%"))
+    elif clean_step == "auth":
+        filters.append(TransvoiceEventLog.event_type.like("auth_%"))
     elif clean_step == "srt":
+        filters.append(~TransvoiceEventLog.event_type.like("auth_%"))
         filters.append(~TransvoiceEventLog.event_type.like("srt_job_%"))
         filters.append(~TransvoiceEventLog.event_type.like("task_translate_%"))
         filters.append(~TransvoiceEventLog.event_type.like("tts_%"))

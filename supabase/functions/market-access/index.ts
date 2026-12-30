@@ -2,8 +2,9 @@
  * Lets the admins' Google Sheet manage accounts and market grants.
  *
  * The key that can change everything stays here, inside Supabase. The sheet only holds
- * MARKET_ACCESS_SECRET, which opens the few actions below and nothing else: no other table is
- * read, and admin accounts cannot be changed. The built-in JWT check has to be off for this
+ * MARKET_ACCESS_SECRET, which opens the few actions below and nothing else. Activity (who is on
+ * which machine, recent jobs and sign-ins) can only be read, and admin accounts cannot be
+ * changed. The built-in JWT check has to be off for this
  * function, because the sheet has no signed-in user; the secret is checked on every call.
  *
  * One file without imports, so it can be pasted into the Supabase dashboard.
@@ -62,8 +63,39 @@ interface RowResult {
   message: string;
 }
 
+interface MachineRow {
+  user_id: string;
+  machine_id: string;
+  machine_name: string;
+  signed_in: boolean;
+  last_seen_at: string;
+}
+
+interface JobRow {
+  user_id: string | null;
+  actor_email: string | null;
+  machine_name: string | null;
+  video_name: string;
+  market_codes: string[] | null;
+  current_stage: string;
+  status: string;
+  progress_pct: number;
+  started_at: string;
+  updated_at: string;
+  finished_at: string | null;
+}
+
+interface LoginRow {
+  event_type: string;
+  actor_id: string | null;
+  metadata: { machineId?: string; machineName?: string } | null;
+  created_at: string;
+}
+
 const MIN_SECRET_LENGTH = 32;
 const MIN_PASSWORD_LENGTH = 8;
+/** Jobs and sign-ins shown in the sheet. */
+const RECENT_ROWS = 200;
 const EMAIL = /^[^\s@,()]+@[^\s@,()]+\.[^\s@,()]+$/;
 const ADMIN_READ_ONLY = "Tài khoản quản trị viên chỉ xem, không sửa từ file này.";
 
@@ -136,6 +168,20 @@ function supabaseClient(env: Env, fetchFn: typeof fetch) {
     profiles: () =>
       read<Profile>(
         "/rest/v1/profiles?select=id,email,full_name,role,is_active,allowed_market_ids,created_at&order=created_at,id"
+      ),
+    machines: () =>
+      read<MachineRow>(
+        "/rest/v1/user_activity?select=user_id,machine_id,machine_name,signed_in,last_seen_at&order=last_seen_at.desc"
+      ),
+    jobs: () =>
+      read<JobRow>(
+        "/rest/v1/job_runs?select=user_id,actor_email,machine_name,video_name,market_codes,current_stage,status," +
+          `progress_pct,started_at,updated_at,finished_at&order=started_at.desc&limit=${RECENT_ROWS}`
+      ),
+    logins: () =>
+      read<LoginRow>(
+        "/rest/v1/transvoice_event_logs?select=event_type,actor_id,metadata,created_at" +
+          `&event_type=in.(auth_login,auth_logout)&order=created_at.desc&limit=${RECENT_ROWS}`
       ),
     markets: () => read<Market>("/rest/v1/markets?select=id,code,name,target_language,is_active&order=code"),
     // `role` is repeated here in case someone was made an admin a moment ago.
@@ -257,6 +303,45 @@ async function list(client: Client) {
   };
 }
 
+async function activity(client: Client) {
+  const [profiles, machines, jobs, logins] = await Promise.all([
+    client.profiles(),
+    client.machines(),
+    client.jobs(),
+    client.logins(),
+  ]);
+  const emails = new Map(profiles.map((row) => [row.id, row.email]));
+  const emailOf = (id: string | null) => (id && emails.get(id)) || "";
+  return {
+    machines: machines.map((row) => ({
+      machineId: row.machine_id,
+      machineName: row.machine_name,
+      email: emailOf(row.user_id),
+      signedIn: row.signed_in,
+      lastSeenAt: row.last_seen_at,
+    })),
+    jobs: jobs.map((row) => ({
+      email: emailOf(row.user_id) || row.actor_email || "",
+      machineName: row.machine_name ?? "",
+      videoName: row.video_name,
+      marketCodes: row.market_codes ?? [],
+      stage: row.current_stage,
+      status: row.status,
+      progress: row.progress_pct,
+      startedAt: row.started_at,
+      updatedAt: row.updated_at,
+      finishedAt: row.finished_at,
+    })),
+    logins: logins.map((row) => ({
+      at: row.created_at,
+      email: emailOf(row.actor_id),
+      event: row.event_type === "auth_login" ? "login" : "logout",
+      machineId: row.metadata?.machineId ?? "",
+      machineName: row.metadata?.machineName ?? "",
+    })),
+  };
+}
+
 export async function handle(req: Request, env: Env, fetchFn: typeof fetch): Promise<Response> {
   const refuse = (status: number, error: string) => Response.json({ error }, { status });
   if (req.method !== "POST") return refuse(405, "Yêu cầu không hợp lệ.");
@@ -267,6 +352,7 @@ export async function handle(req: Request, env: Env, fetchFn: typeof fetch): Pro
   const client = supabaseClient(env, fetchFn);
   try {
     if (body.action === "list") return Response.json(await list(client));
+    if (body.action === "activity") return Response.json(await activity(client));
     if (body.action !== "apply") return refuse(400, "Yêu cầu không hợp lệ.");
 
     const accounts = rowsOf<AccountChange>(body.accounts, (row) => typeof row.email === "string");

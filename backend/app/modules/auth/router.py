@@ -8,6 +8,7 @@ from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.core.security import get_current_profile
 from backend.app.models.profile import Profile
+from backend.app.modules.auth import activity
 from backend.app.schemas.profile import UserProfileResponse
 from backend.app.shared import machine_settings
 from backend.app.shared.hardware_policy import (
@@ -29,6 +30,19 @@ async def get_me(
 ) -> UserProfileResponse:
     """Return authenticated active user profile from public.profiles."""
     return UserProfileResponse.model_validate(current_profile)
+
+
+class ActivityReport(BaseModel):
+    event: activity.ActivityEvent
+
+
+@router.post("/me/activity", status_code=204)
+async def report_activity(
+    report: ActivityReport,
+    current_profile: Profile = Depends(get_current_profile),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    await activity.record(db, current_profile, report.event)
 
 
 class AsrPreference(BaseModel):

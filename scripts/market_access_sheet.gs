@@ -7,6 +7,9 @@
  *
  * How edits are found: the last loaded data is kept in a hidden tab, and only cells that differ
  * from it are sent. Rows are matched by email and columns by market id, never by position.
+ *
+ * The tabs "Máy", "Công việc" and "Đăng nhập" are only for reading and are drawn again on every
+ * load. The one cell to fill in there is a machine's own label.
  */
 
 const TAB_ACCOUNTS = "Tài khoản";
@@ -14,6 +17,9 @@ const TAB_GRANTS = "Phân quyền";
 const TAB_MARKETS = "Thị trường";
 const TAB_LOG = "Nhật ký";
 const TAB_SNAPSHOT = "_dulieu";
+const TAB_MACHINES = "Máy";
+const TAB_JOBS = "Công việc";
+const TAB_LOGINS = "Đăng nhập";
 
 const ACCOUNT_HEADERS = [
   "Email", "Họ tên", "Mật khẩu", "Vai trò", "Trạng thái", "Số thị trường", "Ngày tạo", "Ghi chú", "Kết quả",
@@ -21,6 +27,27 @@ const ACCOUNT_HEADERS = [
 // The last column holds the market id and is hidden.
 const MARKET_HEADERS = ["Mã", "Tên", "Ngôn ngữ", "Đang dùng", "Số người được cấp", "Kết quả", "id"];
 const LOG_HEADERS = ["Thời gian", "Người bấm", "Đối tượng", "Thay đổi"];
+
+// The id is hidden, right beside the label so that sorting a few columns moves both.
+const MACHINE_HEADERS = ["Tên gọi", "id", "Tên Windows", "Tài khoản", "Trạng thái", "Hoạt động lần cuối"];
+const LABEL_KEY = "machine:";
+const JOB_HEADERS = [
+  "Người", "Máy", "Video", "Thị trường", "Giai đoạn", "Trạng thái", "% xong", "Bắt đầu", "Cập nhật cuối", "Xong lúc",
+];
+const LOGIN_HEADERS = ["Thời gian", "Tài khoản", "Việc", "Máy"];
+
+const STAGES = {
+  queued: "Chờ xử lý",
+  uploading: "Đang tải lên",
+  srt: "Tách phụ đề SRT",
+  translate: "Dịch phụ đề",
+  tts: "Tạo giọng đọc",
+  render: "Xuất video",
+  completed: "Hoàn tất",
+};
+const STATUSES = { running: "Đang chạy", completed: "Hoàn tất", failed: "Lỗi", cancelled: "Đã hủy" };
+/** An open app reports about every 5 minutes. */
+const OPEN_MINUTES = 10;
 
 const ACTIVE = "Đang dùng";
 const LOCKED = "Đã khóa";
@@ -41,6 +68,7 @@ function onOpen() {
     .createMenu("Phân quyền")
     .addItem("Tải danh sách", "loadList")
     .addItem("Áp dụng", "applyChanges")
+    .addItem("Tải theo dõi", "loadActivity")
     .addSeparator()
     .addItem("Thiết lập", "setup")
     .addToUi();
@@ -104,6 +132,18 @@ function isFunctionUrl_(url) {
 function autoLoad() {
   withLock_(() => {
     refresh_();
+    try {
+      refreshActivity_();
+    } catch (err) {
+      notify_("Không tải được phần theo dõi. " + err.message);
+    }
+  });
+}
+
+function loadActivity() {
+  withLock_(() => {
+    refreshActivity_();
+    notify_("Đã tải phần theo dõi.");
   });
 }
 
@@ -629,6 +669,129 @@ function writeSnapshot_(server) {
   clearFrom_(sheet, 1);
   ensureSize_(sheet, rows.length, 1);
   sheet.getRange(1, 1, rows.length, 1).setNumberFormat("@").setValues(rows);
+}
+
+// ---------------------------------------------------------------- machines, jobs and sign-ins
+
+function refreshActivity_() {
+  let activity;
+  try {
+    activity = callFunction_({ action: "activity" });
+  } catch (err) {
+    if (err.message !== "Yêu cầu không hợp lệ.") throw err;
+    throw new Error("Hàm trên Supabase là bản cũ. Hãy dán lại file index.ts.");
+  }
+  // Checked before anything is drawn, so that it is all or nothing.
+  [[TAB_MACHINES, MACHINE_HEADERS], [TAB_JOBS, JOB_HEADERS], [TAB_LOGINS, LOGIN_HEADERS]].forEach(([name, headers]) => {
+    const [cells] = readRows_(name, 1);
+    if (cells && headers.some((header, i) => String(cells[i]) !== header)) {
+      throw new Error('Trang "' + name + '" có cột bị đổi hoặc nội dung khác. Hãy trả lại các cột, hoặc đổi tên trang đó rồi tải lại.');
+    }
+  });
+  const labels = readLabels_();
+  drawMachines_(activity.machines, labels);
+  drawJobs_(activity.jobs, activity.machines, labels);
+  drawLogins_(activity.logins, labels);
+}
+
+/**
+ * Machine id -> label. They are kept outside the tab, so one is not lost while its machine is
+ * away. A machine can have several rows: a cell that differs from what was kept is an edit.
+ */
+function readLabels_() {
+  const props = PropertiesService.getDocumentProperties();
+  const kept = props.getProperties();
+  const labels = new Map(
+    Object.keys(kept)
+      .filter((key) => key.startsWith(LABEL_KEY))
+      .map((key) => [key.slice(LABEL_KEY.length), kept[key]])
+  );
+  readRows_(TAB_MACHINES, 2).forEach((cells) => {
+    const [typed, id] = cells.map((cell) => fromText_(cell).trim());
+    if (!id || typed === (kept[LABEL_KEY + id] || "")) return;
+    labels.set(id, typed);
+    props.setProperty(LABEL_KEY + id, typed);
+  });
+  return labels;
+}
+
+/** Fill a read-only tab. `dates` are the numbers of the columns that hold a time. */
+function drawTable_(name, headers, rows, dates) {
+  const sheet = tab_(name, headers);
+  ensureSize_(sheet, rows.length + 1, headers.length);
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  clearFrom_(sheet, 2);
+  if (rows.length === 0) return sheet;
+  sheet.getRange(2, 1, rows.length, headers.length).setNumberFormat("@");
+  dates.forEach((column) => sheet.getRange(2, column, rows.length, 1).setNumberFormat("dd/MM/yyyy HH:mm"));
+  sheet.getRange(2, 1, rows.length, headers.length).setValues(rows);
+  return sheet;
+}
+
+function toDate_(value) {
+  return value ? new Date(value) : "";
+}
+
+function machineStatus_(row) {
+  if (!row.signedIn) return "Đã đăng xuất";
+  const minutes = (Date.now() - new Date(row.lastSeenAt).getTime()) / 60000;
+  return minutes <= OPEN_MINUTES ? "Đang mở app" : "Đã đăng nhập, không mở app";
+}
+
+function drawMachines_(machines, labels) {
+  const rows = machines
+    .slice()
+    .sort(
+      (a, b) =>
+        a.machineName.localeCompare(b.machineName) ||
+        a.machineId.localeCompare(b.machineId) ||
+        Number(b.signedIn) - Number(a.signedIn) ||
+        new Date(b.lastSeenAt) - new Date(a.lastSeenAt)
+    )
+    .map((row) => [
+      asText_(labels.get(row.machineId)),
+      row.machineId,
+      asText_(row.machineName),
+      asText_(row.email),
+      machineStatus_(row),
+      toDate_(row.lastSeenAt),
+    ]);
+  drawTable_(TAB_MACHINES, MACHINE_HEADERS, rows, [6]).hideColumns(2);
+}
+
+function drawJobs_(jobs, machines, labels) {
+  // Jobs only know the Windows name, which two machines can share.
+  const idsByName = new Map();
+  machines.forEach((row) => {
+    idsByName.set(row.machineName, (idsByName.get(row.machineName) || new Set()).add(row.machineId));
+  });
+  const rows = jobs.map((job) => {
+    const ids = [...(idsByName.get(job.machineName) || [])];
+    const label = ids.length === 1 ? labels.get(ids[0]) : "";
+    return [
+      asText_(job.email),
+      asText_(label || job.machineName),
+      asText_(job.videoName),
+      asText_(job.marketCodes.join(", ")),
+      asText_(STAGES[job.stage] || job.stage),
+      asText_(STATUSES[job.status] || job.status),
+      job.progress + "%",
+      toDate_(job.startedAt),
+      toDate_(job.updatedAt),
+      toDate_(job.finishedAt),
+    ];
+  });
+  drawTable_(TAB_JOBS, JOB_HEADERS, rows, [8, 9, 10]);
+}
+
+function drawLogins_(logins, labels) {
+  const rows = logins.map((row) => [
+    toDate_(row.at),
+    asText_(row.email),
+    row.event === "login" ? "Đăng nhập" : "Đăng xuất",
+    asText_(labels.get(row.machineId) || row.machineName),
+  ]);
+  drawTable_(TAB_LOGINS, LOGIN_HEADERS, rows, [1]);
 }
 
 // ---------------------------------------------------------------- the function on Supabase

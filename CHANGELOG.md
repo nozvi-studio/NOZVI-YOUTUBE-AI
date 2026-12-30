@@ -18,6 +18,17 @@ Mẫu:
 
 ---
 
+## feat/activity-log
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-30
+- **Mục tiêu:** quản trị viên biết tài khoản nào đang đăng nhập trên máy nào, ai đang làm video gì.
+- **Đã xong:**
+  - App ghi lại lúc bấm đăng nhập, đăng xuất, và lần cuối dùng app trên từng máy. Ghi lỗi hoặc chậm thì bỏ qua, không chặn đăng nhập.
+  - Trang Nhật ký có bộ lọc "Đăng nhập". Thành viên chỉ thấy của mình.
+  - Google Sheet có thêm 3 trang chỉ để xem: Máy, Công việc, Đăng nhập. Quản trị viên đặt tên gọi cho từng máy ở trang Máy, tên giữ nguyên khi tải lại.
+- **Còn lại:** cập nhật code trên các máy. Người dùng báo đã thử thật ngày 2026-12-30.
+- **Phạm vi:** 17 file code, 9 file test. Có 1 migration: thêm bảng `user_activity`, cho khóa của hàm đọc một số cột của `user_activity`, `job_runs` và `transvoice_event_logs`. Đã chạy trên database chung ngày 2026-12-30 và kiểm tra lại. Ảnh hưởng đăng nhập, đăng xuất, trang Nhật ký, "Kiểm tra máy" và Google Sheet.
+- **Kiểm tra:** test các phần bị ảnh hưởng ở backend (`auth`, `system`, `contracts`, phiên bản database, theo dõi việc) và frontend (đăng nhập, script Sheet, hàm Supabase), E2E đăng nhập, `lint-imports`, build đạt. Review độc lập: 2 lỗi quan trọng, 7 lỗi nhỏ. Đã sửa 2 lỗi quan trọng (tráo tên máy khi sắp xếp; máy nào cũng hỏi Supabase liên tục và chờ khi mạng treo) và 6 lỗi nhỏ, 1 lỗi nhỏ ghi hướng dẫn trong README. 58 test `worker` đạt. Lúc merge chạy toàn bộ: 843 test backend, 154 test frontend, `lint-imports`, build đạt; E2E lần đầu 8/9 vì API giả lập của test chưa có đường dẫn ghi đăng nhập mới, bổ sung xong đạt 9/9.
+
 ## feat/market-access
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-30
 - **Mục tiêu:** mỗi thành viên chỉ làm được phần việc của thị trường quản trị viên cấp, quản lý bằng một file Google Sheet.

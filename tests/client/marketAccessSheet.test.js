@@ -61,12 +61,13 @@ class FakeSheet {
   }
 }
 
-function workbook({ reply, answer = "YES", onAlert } = {}) {
+function workbook({ reply, answer = "YES", onAlert, activity = { machines: [], jobs: [], logins: [] } } = {}) {
   let locked = false;
   const sheets = new Map();
   const db = server();
   const requests = [];
   const messages = [];
+  const labels = new Map();
   const props = new Map([["FUNCTION_URL", URL_OK], ["ACCESS_SECRET", "s".repeat(64)]]);
   const withDefaults = (target) => new Proxy(target, { get: (t, k) => t[k] ?? (() => undefined) });
   const wrap = (sheet) => new Proxy(sheet, { get: (t, k) => (k in t ? (typeof t[k] === "function" ? t[k].bind(t) : t[k]) : () => undefined) });
@@ -89,7 +90,7 @@ function workbook({ reply, answer = "YES", onAlert } = {}) {
   const chain = new Proxy({}, { get: () => () => chain });
   const context = {
     SpreadsheetApp: { getActiveSpreadsheet: () => book, getUi: () => ui, newDataValidation: () => chain, flush() {} },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
+    PropertiesService: { getDocumentProperties: () => ({ getProperties: () => Object.fromEntries(labels), setProperty: (k, v) => labels.set(k, v) }), getScriptProperties: () => ({ getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
     LockService: { getDocumentLock: () => ({ tryLock: () => !locked && (locked = true), releaseLock() { locked = false; } }) },
     Session: { getActiveUser: () => ({ getEmail: () => "boss@x.vn" }) },
     Utilities: { formatDate: (date) => date.toISOString().slice(0, 10) },
@@ -99,7 +100,7 @@ function workbook({ reply, answer = "YES", onAlert } = {}) {
         assert.equal(locked, true, "a request without the lock");
         requests.push({ url, body, headers: options.headers });
         const custom = reply?.(body, db);
-        const [status, value] = custom ?? [200, body.action === "list" ? db : accept(body, db)];
+        const [status, value] = custom ?? [200, body.action === "list" ? db : body.action === "activity" ? activity : accept(body, db)];
         return { getResponseCode: () => status, getContentText: () => JSON.stringify(value) };
       },
     },
@@ -369,4 +370,160 @@ test("an unclear status never locks or unlocks anyone", () => {
     book.context.applyChanges();
   }
   assert.deepEqual(applied(book), []);
+});
+
+const MACHINES = "Máy";
+const JOBS = "Công việc";
+const LOGINS = "Đăng nhập";
+const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+const machine = (machineId, machineName, email, minutes, signedIn = true) => ({ machineId, machineName, email, signedIn, lastSeenAt: minutesAgo(minutes) });
+const column = (tab, col) => tab.grid.slice(1).map((row) => row[col - 1]).filter((v) => v !== "" && v !== undefined);
+
+const seen = () => ({
+  machines: [
+    machine("m1", "MAY-LAN", "lan@x.vn", 2),
+    machine("m2", "MAY-MINH", "minh@x.vn", 30),
+    machine("m2", "MAY-MINH", "lan@x.vn", 1, false),
+  ],
+  jobs: [
+    { email: "lan@x.vn", machineName: "MAY-LAN", videoName: "=phim.mp4", marketCodes: ["KR", "JP"], stage: "render", status: "running", progress: 40, startedAt: minutesAgo(60), updatedAt: minutesAgo(1), finishedAt: null },
+  ],
+  logins: [{ at: minutesAgo(60), email: "lan@x.vn", event: "login", machineId: "m1", machineName: "MAY-LAN" }],
+});
+
+test("the machine tab says who is signed in where", () => {
+  const book = workbook({ activity: seen() });
+  book.context.loadActivity();
+  const { grid } = book.tab(MACHINES);
+  assert.deepEqual(grid[0].filter((h) => h !== "id"), ["Tên gọi", "Tên Windows", "Tài khoản", "Trạng thái", "Hoạt động lần cuối"]);
+  assert.deepEqual(grid.slice(1, 4).map((row) => row.slice(2, 5)), [
+    ["MAY-LAN", "lan@x.vn", "Đang mở app"],
+    ["MAY-MINH", "minh@x.vn", "Đã đăng nhập, không mở app"],
+    ["MAY-MINH", "lan@x.vn", "Đã đăng xuất"],
+  ]);
+  assert.deepEqual(book.tab(JOBS).grid[1].slice(0, 7), ["lan@x.vn", "MAY-LAN", "=phim.mp4", "KR, JP", "Xuất video", "Đang chạy", "40%"]);
+  assert.equal(book.tab(JOBS).formula, undefined);
+  assert.deepEqual(book.tab(LOGINS).grid[1].slice(1, 4), ["lan@x.vn", "Đăng nhập", "MAY-LAN"]);
+});
+
+test("a machine's label follows it, is shown everywhere and can be cleared", () => {
+  const activity = seen();
+  const book = workbook({ activity });
+  book.context.loadActivity();
+  const machines = book.tab(MACHINES);
+  machines.set(2, 1, "Máy Lan, bàn 3");
+  // One of the two rows of the machine is enough.
+  machines.set(4, 1, "Máy Minh");
+  // The order changes, and so does the Windows name.
+  activity.machines.reverse();
+  activity.machines.at(-1).machineName = activity.jobs[0].machineName = "MAY-MOI";
+  book.context.loadActivity();
+  const labels = () => Object.fromEntries(book.tab(MACHINES).grid.slice(1, 4).map((row) => [`${row[2]} ${row[3]}`, row[0]]));
+  assert.deepEqual(labels(), { "MAY-MOI lan@x.vn": "Máy Lan, bàn 3", "MAY-MINH minh@x.vn": "Máy Minh", "MAY-MINH lan@x.vn": "Máy Minh" });
+  assert.equal(book.tab(JOBS).cell(2, 2), "Máy Lan, bàn 3");
+  assert.equal(book.tab(LOGINS).cell(2, 4), "Máy Lan, bàn 3");
+  const row = machines.grid.findIndex((cells) => cells[3] === "minh@x.vn") + 1;
+  machines.set(row, 1, "");
+  book.context.loadActivity();
+  assert.equal(labels()["MAY-MINH lan@x.vn"], "");
+});
+
+test("a job is not pinned to one of two machines with the same Windows name", () => {
+  const activity = seen();
+  activity.machines[1].machineName = activity.machines[2].machineName = "MAY-LAN";
+  const book = workbook({ activity });
+  book.context.loadActivity();
+  book.tab(MACHINES).set(2, 1, "Máy Lan");
+  book.context.loadActivity();
+  assert.equal(book.tab(JOBS).cell(2, 2), "MAY-LAN");
+  assert.equal(book.tab(LOGINS).cell(2, 4), "Máy Lan");
+});
+
+test("opening the file loads both, and activity that fails leaves the grants alone", () => {
+  const book = workbook({ reply: (body) => (body.action === "activity" ? [400, { error: "Yêu cầu không hợp lệ." }] : null) });
+  book.context.autoLoad();
+  assert.deepEqual(book.requests.map((r) => r.body.action), ["list", "activity"]);
+  assert.equal(book.tab(GRANTS).cell(4, 1), "lan@x.vn");
+  assert.match(book.messages.at(-1), /theo dõi/);
+});
+
+test("loading activity keeps edits that were not applied", () => {
+  const book = workbook({ activity: seen() });
+  book.context.loadList();
+  book.tab(GRANTS).set(4, 4, true);
+  book.context.loadActivity();
+  assert.equal(book.tab(GRANTS).cell(4, 4), true);
+  book.context.applyChanges();
+  assert.equal(applied(book).length, 1);
+});
+
+test("a shorter list leaves no old rows, and a tab of someone's own is not overwritten", () => {
+  const activity = seen();
+  const book = workbook({ activity });
+  book.context.loadActivity();
+  activity.machines.pop();
+  book.context.loadActivity();
+  assert.equal(column(book.tab(MACHINES), 4).length, 2);
+
+  const other = workbook({ activity: seen() });
+  other.context.loadList();
+  other.context.SpreadsheetApp.getActiveSpreadsheet().insertSheet(MACHINES);
+  other.tab(MACHINES).set(1, 1, "Danh sách máy cũ");
+  other.context.loadActivity();
+  assert.equal(other.tab(MACHINES).cell(1, 1), "Danh sách máy cũ");
+  assert.match(other.messages.at(-1), /Máy/);
+});
+
+test("sorting the visible columns does not swap labels", () => {
+  const activity = seen();
+  const book = workbook({ activity });
+  book.context.loadActivity();
+  const { grid } = book.tab(MACHINES);
+  grid[1][0] = "Máy Lan";
+  grid[2][0] = "Máy Minh";
+  book.context.loadActivity();
+  // Someone selects A to E, not the whole sheet, and sorts from Z to A.
+  const [first, ...others] = grid.slice(1, 4).map((row) => row.slice(0, 5));
+  [...others, first].forEach((cells, i) => grid[i + 1].splice(0, 5, ...cells));
+  book.context.loadActivity();
+  const found = Object.fromEntries(grid.slice(1, 4).map((row) => [row[2], row[0]]));
+  assert.deepEqual(found, { "MAY-LAN": "Máy Lan", "MAY-MINH": "Máy Minh" });
+});
+
+test("moved columns stop the load instead of wiping the labels", () => {
+  const book = workbook({ activity: seen() });
+  book.context.loadActivity();
+  book.tab(MACHINES).set(2, 1, "Máy Lan");
+  for (const row of book.tab(MACHINES).grid) row.splice(1, 0, "");
+  book.context.loadActivity();
+  assert.equal(book.tab(MACHINES).cell(2, 1), "Máy Lan");
+  assert.match(book.messages.at(-1), /Máy/);
+});
+
+test("a label is still there when its machine comes back", () => {
+  const activity = seen();
+  const book = workbook({ activity });
+  book.context.loadActivity();
+  book.tab(MACHINES).set(2, 1, "Máy Lan");
+  book.context.loadActivity();
+  const [lan] = activity.machines.splice(0, 1);
+  book.context.loadActivity();
+  activity.machines.unshift({ ...lan, email: "moi@x.vn" });
+  book.context.loadActivity();
+  assert.deepEqual([0, 3].map((i) => book.tab(MACHINES).grid[1][i]), ["Máy Lan", "moi@x.vn"]);
+});
+
+test("an empty tab with the right name is used, more than once", () => {
+  const book = workbook({ activity: seen() });
+  book.context.SpreadsheetApp.getActiveSpreadsheet().insertSheet(MACHINES);
+  book.context.loadActivity();
+  book.context.loadActivity();
+  assert.match(book.messages.at(-1), /Đã tải/);
+  assert.equal(book.tab(MACHINES).cell(1, 1), "Tên gọi");
+});
+
+test("a function that was not updated says what to do", () => {
+  const book = workbook({ reply: (body) => (body.action === "activity" ? [400, { error: "Yêu cầu không hợp lệ." }] : null) });
+  book.context.loadActivity();
+  assert.match(book.messages.at(-1), /index\.ts/);
 });

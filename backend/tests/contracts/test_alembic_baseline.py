@@ -88,7 +88,7 @@ def _columns(definitions: list[str]) -> dict[str, str]:
 
 def test_the_migrations_form_one_line():
     names = sorted(path.stem for path in VERSIONS_DIR.glob("*.py"))
-    assert names == ["1001_baseline", "1002_market_access"]
+    assert names == ["1001_baseline", "1002_market_access", "1003_activity_log"]
     modules = [_load(name) for name in names]
     assert [module.revision for module in modules] == names
     assert [module.down_revision for module in modules] == [None, *names[:-1]]
@@ -98,10 +98,10 @@ def test_baseline_creates_exactly_the_nine_tables(sql):
     assert set(_tables(sql)) == TABLES
 
 
-@pytest.mark.parametrize("table", sorted(TABLES))
+@pytest.mark.parametrize("table", sorted(TABLES | {"user_activity"}))
 def test_columns_match_the_models(sql, later_sql, table):
     added = re.findall(rf"ALTER TABLE public\.{table} ADD COLUMN ([^;]+);", later_sql)
-    created = _columns([*_tables(sql)[table], *added])
+    created = _columns([*_tables(sql + later_sql)[table], *added])
     model = Base.metadata.tables[f"public.{table}"]
     assert set(created) == {column.name for column in model.columns}
     for column in model.columns:
@@ -109,8 +109,9 @@ def test_columns_match_the_models(sql, later_sql, table):
         assert required == (not column.nullable), column.name
 
 
-@pytest.mark.parametrize("table", sorted(TABLES | {"alembic_version"}))
-def test_every_table_is_closed_to_the_browser_key(sql, table):
+@pytest.mark.parametrize("table", sorted(TABLES | {"alembic_version", "user_activity"}))
+def test_every_table_is_closed_to_the_browser_key(sql, later_sql, table):
+    sql += later_sql
     assert f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY" in sql
     assert f"REVOKE ALL ON public.{table} FROM public, anon, authenticated" in sql
     assert "CREATE POLICY" not in sql
@@ -166,5 +167,22 @@ def test_the_sheet_function_gets_only_the_columns_it_uses(later_sql):
         ("UPDATE", "profiles"): sorted(["full_name", "is_active", "allowed_market_ids"]),
         ("SELECT", "markets"): sorted(["id", "code", "name", "target_language", "is_active"]),
         ("UPDATE", "markets"): sorted(["is_active", "updated_at"]),
+        ("SELECT", "user_activity"): sorted(["user_id", "machine_id", "machine_name", "signed_in", "last_seen_at"]),
+        # No cost and no error text.
+        ("SELECT", "job_runs"): sorted(
+            ["user_id", "actor_email", "machine_name", "video_name", "market_codes", "current_stage", "status",
+             "progress_pct", "started_at", "updated_at", "finished_at"]
+        ),
+        ("SELECT", "transvoice_event_logs"): sorted(["event_type", "actor_id", "metadata", "created_at"]),
     }
-    assert later_sql.count("GRANT") == 4
+    assert later_sql.count("GRANT") == 7
+
+
+def test_the_sheet_function_can_only_read_activity(later_sql):
+    """Supabase may grant new tables to its own roles by default."""
+    assert "REVOKE ALL ON public.user_activity FROM service_role" in later_sql
+
+
+def test_deleting_an_account_removes_its_machines(later_sql):
+    owner = _columns(_tables(later_sql)["user_activity"])["user_id"]
+    assert "REFERENCES public.profiles(id) ON DELETE CASCADE" in owner

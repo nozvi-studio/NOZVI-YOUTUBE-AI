@@ -72,6 +72,7 @@ Hai vai khớp với hai quyền trong app. Quản trị viên cũng làm đư�
 - Giọng, tốc độ đọc, số ký tự/giây và câu cao trào do từng máy tự chỉnh, không ảnh hưởng máy khác. Giao diện không ghi chú mục nào chung, mục nào riêng.
 - Mỗi mã thị trường chỉ có một bản đang bật. Chỉ quản trị viên được thêm, xóa, bật và tắt thị trường.
 - Thành viên chỉ làm việc và sửa cấu hình của thị trường được quản trị viên cấp (chốt 2026-12-29). Quản trị viên dùng được mọi thị trường. Quyền và tài khoản quản lý bằng Google Sheet.
+- Quản trị viên xem được tài khoản nào đăng nhập trên máy nào và ai đang làm video gì, trong Google Sheet và trang Nhật ký. Thành viên chỉ xem được của mình (chốt 2026-12-30).
 - Các tài khoản dùng chung một máy được thấy video của nhau.
 
 ## 4. User story

@@ -14,6 +14,11 @@ from backend.app.worker.benchmark import benchmark
 
 log = logging.getLogger(__name__)
 
+# The worker waits for this check before it takes the next job.
+SYNC_TIMEOUT_SEC = 5
+# Nobody checked this machine yet, or the cloud does not answer.
+IDLE_POLL_SEC = 30
+
 
 class PairingError(ValueError):
     pass
@@ -36,6 +41,7 @@ async def accept_code(code, *, enqueue=False):
         if enqueue and not active:
             row.run_id, row.status, row.result = uuid4(), "queued", None
         await db.commit()
+        MachineMonitor.recheck = True
         return row.status
 
 
@@ -48,6 +54,9 @@ async def pair(code):
 
 
 class MachineMonitor:
+    # Set when this machine was just paired, so that the check starts at once.
+    recheck = False
+
     def __init__(self, workspace, process_id):
         self.workspace = workspace
         self.process_id = process_id
@@ -113,19 +122,22 @@ class MachineMonitor:
 
     async def poll(self, idle):
         now = asyncio.get_running_loop().time()
-        if now < self.next_poll:
+        if now < self.next_poll and not MachineMonitor.recheck:
             return self.waiting
+        MachineMonitor.recheck = False
         self.next_poll = now + (2 if self.identity else 5)
         try:
             if self.identity is None:
                 self.identity = local_machine_id()
                 if self.identity is None:
                     return False
-            self.waiting = await self.sync(idle)
+            self.waiting = await asyncio.wait_for(self.sync(idle), SYNC_TIMEOUT_SEC)
         except Exception as err:
             log.warning("Machine monitor: %s", type(err).__name__)
             await self.close()
             self.waiting = False
+            if isinstance(err, TimeoutError):
+                self.next_poll = asyncio.get_running_loop().time() + IDLE_POLL_SEC
         return self.waiting
 
     async def sync(self, idle):
@@ -134,6 +146,7 @@ class MachineMonitor:
             row = (await db.scalars(select(WorkerMachine).where(
                 WorkerMachine.machine_id == self.identity).with_for_update())).one_or_none()
             if not row:
+                self.next_poll = asyncio.get_running_loop().time() + IDLE_POLL_SEC
                 await self.close()
                 return False
             if (row.process_id not in (None, self.process_id) and row.last_seen

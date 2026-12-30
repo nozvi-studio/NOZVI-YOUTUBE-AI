@@ -14,6 +14,19 @@ function supabase({ fail } = {}) {
     { id: "u-lan", email: "lan@x.vn", full_name: "Lan", role: "member", is_active: true, allowed_market_ids: ["kr", "new"], created_at: "2026-12-02T00:00:00Z" },
   ];
   const markets = ["kr", "jp", "th", "new"].map((id) => ({ id, code: id.toUpperCase(), name: id, target_language: id, is_active: true }));
+  const activity = {
+    user_activity: [
+      { user_id: "u-lan", machine_id: "m1", machine_name: "MAY-LAN", signed_in: true, last_seen_at: "2026-12-30T07:00:00Z" },
+    ],
+    job_runs: [
+      { user_id: "u-lan", actor_email: null, machine_name: "MAY-LAN", video_name: "phim.mp4", market_codes: ["KR"], current_stage: "render", status: "running", progress_pct: 40, started_at: "2026-12-30T06:00:00Z", updated_at: "2026-12-30T07:00:00Z", finished_at: null },
+      { user_id: null, actor_email: "cu@x.vn", machine_name: null, video_name: "cu.mp4", market_codes: null, current_stage: "completed", status: "completed", progress_pct: 100, started_at: "2026-12-29T06:00:00Z", updated_at: "2026-12-29T07:00:00Z", finished_at: "2026-12-29T07:00:00Z" },
+    ],
+    transvoice_event_logs: [
+      { event_type: "auth_login", actor_id: "u-lan", metadata: { machineId: "m1", machineName: "MAY-LAN" }, created_at: "2026-12-30T06:00:00Z" },
+      { event_type: "auth_logout", actor_id: null, metadata: null, created_at: "2026-12-29T06:00:00Z" },
+    ],
+  };
   const calls = [];
   const fetchFn = async (input, init = {}) => {
     const url = new URL(input);
@@ -27,7 +40,7 @@ function supabase({ fail } = {}) {
       return Response.json({ id: `u-${profiles.length - 1}` });
     }
     if (url.pathname.startsWith("/auth/v1/admin/users/")) return Response.json({});
-    const table = url.pathname.endsWith("/profiles") ? profiles : markets;
+    const table = { profiles, markets, ...activity }[url.pathname.split("/").at(-1)];
     if (method === "GET") return Response.json(table);
     const rows = table.filter((row) =>
       [...url.searchParams].every(([name, value]) => name === "select" || `eq.${row[name]}` === value)
@@ -102,12 +115,17 @@ test("the key travels only where Supabase accepts it", async () => {
 
 test("only columns the database lets the function use are named", async () => {
   const db = supabase();
-  const migration = readFileSync(new URL("../../backend/alembic/versions/1002_market_access.py", import.meta.url), "utf8");
+  const migration = ["1002_market_access", "1003_activity_log"]
+    .map((name) => readFileSync(new URL(`../../backend/alembic/versions/${name}.py`, import.meta.url), "utf8"))
+    .join("\n")
+    // Python joins neighbouring strings.
+    .replace(/"\s*\n\s*"/g, "");
   const allowed = {};
   for (const [, action, columns, table] of migration.matchAll(/GRANT (\w+) \(([^)]+)\) ON public\.(\w+)/g)) {
     allowed[`${action} ${table}`] = columns.split(/,\s*/);
   }
   await handle(post({ action: "list" }), env, db.fetchFn);
+  await handle(post({ action: "activity" }), env, db.fetchFn);
   await apply(db, {
     accounts: [{ email: "lan@x.vn", fullName: "L", isActive: false }],
     grants: [{ email: "lan@x.vn", columns: ["kr"], granted: [] }],
@@ -118,11 +136,40 @@ test("only columns the database lets the function use are named", async () => {
   for (const { method, path, query, body } of calls) {
     const table = path.split("/").at(-1);
     // Without `select`, PostgREST returns every column, and the database refuses that.
-    const { select, order = "", ...filters } = query;
-    const read = [...select.split(","), ...order.split(",").filter(Boolean), ...Object.keys(filters)];
+    const { select, order = "", limit, ...filters } = query;
+    const sorted = order.split(",").filter(Boolean).map((column) => column.split(".")[0]);
+    const read = [...select.split(","), ...sorted, ...Object.keys(filters)];
     for (const column of read) assert.ok(allowed[`SELECT ${table}`].includes(column), `${table}.${column}`);
     if (method === "PATCH") for (const column of Object.keys(body)) assert.ok(allowed[`UPDATE ${table}`].includes(column), column);
   }
+});
+
+test("activity says who is on which machine, what runs and who signed in, and only reads", async () => {
+  const db = supabase();
+  const body = await (await handle(post({ action: "activity" }), env, db.fetchFn)).json();
+  assert.deepEqual(body.machines, [
+    { machineId: "m1", machineName: "MAY-LAN", email: "lan@x.vn", signedIn: true, lastSeenAt: "2026-12-30T07:00:00Z" },
+  ]);
+  assert.deepEqual(body.jobs[0], {
+    email: "lan@x.vn", machineName: "MAY-LAN", videoName: "phim.mp4", marketCodes: ["KR"], stage: "render",
+    status: "running", progress: 40, startedAt: "2026-12-30T06:00:00Z", updatedAt: "2026-12-30T07:00:00Z", finishedAt: null,
+  });
+  // The account is gone, but the job still says who ran it.
+  assert.deepEqual([body.jobs[1].email, body.jobs[1].machineName, body.jobs[1].marketCodes], ["cu@x.vn", "", []]);
+  assert.deepEqual(body.logins, [
+    { at: "2026-12-30T06:00:00Z", email: "lan@x.vn", event: "login", machineId: "m1", machineName: "MAY-LAN" },
+    { at: "2026-12-29T06:00:00Z", email: "", event: "logout", machineId: "", machineName: "" },
+  ]);
+  assert.deepEqual(new Set(db.calls.map((c) => c.method)), new Set(["GET"]));
+  const query = (table) => db.calls.find((c) => c.path.endsWith(table)).query;
+  assert.deepEqual([query("job_runs").order, query("job_runs").limit], ["started_at.desc", "200"]);
+  assert.equal(query("transvoice_event_logs").event_type, "in.(auth_login,auth_logout)");
+  assert.deepEqual([query("transvoice_event_logs").order, query("transvoice_event_logs").limit], ["created_at.desc", "200"]);
+});
+
+test("a database without the activity tables is reported, not half shown", async () => {
+  const db = supabase({ fail: ({ path }) => (path.endsWith("/user_activity") ? { status: 404 } : null) });
+  assert.equal((await handle(post({ action: "activity" }), env, db.fetchFn)).status, 502);
 });
 
 test("an account without a name is listed with an empty one", async () => {

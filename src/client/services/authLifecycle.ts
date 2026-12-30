@@ -40,6 +40,8 @@ export interface AuthLifecycleCallbacks {
   setIsProfileLoading: (loading: boolean) => void;
   setAuthNotice: (message: string | null) => void;
   showToast: (message: string, type?: "success" | "error" | "info") => void;
+  /** Not waited for: signing in or out never depends on it. */
+  reportActivity?: (event: "login" | "logout", accessToken: string) => void;
 }
 
 export function getRoleLabel(role: UserRole): string {
@@ -412,6 +414,7 @@ export class AuthSessionController {
       );
       if (loadedProfile && this.callbacks.isMounted()) {
         this.callbacks.showToast(LOGIN_SUCCESS_MESSAGE, "success");
+        this.callbacks.reportActivity?.("login", newSession.accessToken);
       }
       return loadedProfile;
     } finally {
@@ -420,6 +423,10 @@ export class AuthSessionController {
   }
 
   async logout(): Promise<void> {
+    const session = this.callbacks.getSession();
+    if (session) {
+      this.callbacks.reportActivity?.("logout", session.accessToken);
+    }
     this.resetTracking();
     await this.authService.signOut();
     if (!this.callbacks.isMounted()) {

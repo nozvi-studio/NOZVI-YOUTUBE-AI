@@ -1,6 +1,24 @@
 {
   "components": {
     "schemas": {
+      "ActivityReport": {
+        "properties": {
+          "event": {
+            "enum": [
+              "login",
+              "logout",
+              "active"
+            ],
+            "title": "Event",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "title": "ActivityReport",
+        "type": "object"
+      },
       "ApplyVoiceCatalogPresetRequest": {
         "properties": {
           "lang": {
@@ -4056,6 +4074,45 @@
           }
         ],
         "summary": "Get Current User Profile",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/me/activity": {
+      "post": {
+        "operationId": "report_activity_api_v1_auth_me_activity_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Report Activity",
         "tags": [
           "Auth"
         ]

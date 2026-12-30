@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-30**, sau khi merge `feat/market-access` vào `dev`.
+Cập nhật: **2026-12-30**, sau khi merge `feat/activity-log` vào `dev`.
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -32,7 +32,8 @@ Con số này là mốc so sánh: thay đổi mới không được làm giảm.
 | Bước 3, giọng đọc: OmniVoice (mặc định), Gemini TTS | `/tts` | Có |
 | Bước 4, render: tách nhạc nền, che chữ gốc, ghi phụ đề | `/render` | Có |
 | Dịch file SRT không cần video: một hoặc nhiều thị trường, tiến độ, so sánh, tải về | `/translate-srt` | Có. Đã dịch thật TT012410 (2523 câu) sang 3 thị trường ngày 2026-12-28 |
-| Phân quyền thị trường theo tài khoản, quản lý bằng Google Sheet | `scripts/market_access_sheet.gs`, `supabase/functions/market-access` | Có code. Có. Đã cài và thử trên Supabase thật (2026-12-30) |
+| Phân quyền thị trường theo tài khoản, quản lý bằng Google Sheet | `scripts/market_access_sheet.gs`, `supabase/functions/market-access` | Có. Đã cài và thử trên Supabase thật (2026-12-30) |
+| Theo dõi đăng nhập theo máy và việc đang chạy, xem trong Google Sheet và trang Nhật ký | `modules/auth/activity.py`, `scripts/market_access_sheet.gs` | Có. Người dùng đã thử thật (2026-12-30) |
 | Thị trường, nhật ký, cài đặt, dọn ổ đĩa | `/markets`, `/logs`, `/settings` | Có |
 | Xóa từng file của video, nút "Dọn cache" | Nút "Xóa" ở 4 bước, `/settings` | Có, xóa hẳn không qua thùng rác. Xóa video gốc thì không tách lại phụ đề hay render lại được |
 | Giao diện tối (mặc định) và sáng, chọn trong Cài đặt > Tùy chọn vận hành, lưu theo máy | `src/client/utils/theme.ts` | Có. Mở `/` vào thẳng bước 1 TransVoice |
@@ -44,7 +45,8 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 ## Việc cần chú ý
 
 **Trước khi triển khai**
-- Phân quyền thị trường: database chung đã ở bản `1002_market_access`, code cũ vẫn chạy được. Việc còn lại: cập nhật code trên các máy. Cách cài Sheet: [README](../README.md), mục "Phân quyền bằng Google Sheet".
+- Theo dõi hoạt động: database chung đã ở bản `1003_activity_log`, code cũ vẫn chạy được. Việc còn lại: cập nhật code trên các máy.
+- Phân quyền thị trường: việc còn lại: cập nhật code trên các máy. Cách cài Sheet: [README](../README.md), mục "Phân quyền bằng Google Sheet".
 - Khóa `anon` kiểu cũ của Supabase ngừng hoạt động đầu năm 2027. Cần kiểm tra app đang dùng khóa nào trong `.env` và đổi sang khóa mới. Chưa làm.
 - Từ 2026-12-25 nhóm dùng project Supabase mới (`1001_baseline`). Project cũ không còn ai dùng, giữ đến ít nhất 2027-01-24 để phòng khi cần quay lại. **Không chạy lệnh `reset`:** nó xóa sạch project đang dùng.
 - Máy nào cập nhật code mà chưa đổi `.env` thì app không mở và báo rõ. Làm theo [SETUP.md](../SETUP.md), mục "Chuyển máy sang cơ sở dữ liệu mới".
@@ -70,6 +72,8 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 `SrtCompareModal.tsx` 1183, `transvoice_service.py` 975, `transVoiceApi.ts` 956, `SystemLogsWorkspace.tsx` 949, `BatchQueueTable.tsx` 928, `market_service.py` 915, `config.py` 906.
 
 **Giới hạn đã biết**
+- Theo dõi máy dựa vào mã trong `data/.worker-machine-id`: xóa `data/` thì hiện thành máy mới, chép nguyên `data/` thì hai máy bị tính là một. Mở app qua tên miền thì tính là máy đang chạy app.
+- "Đang mở app" trễ tối đa khoảng 10 phút, và app thu nhỏ hoặc nằm ở tab khác thì không tính. Hết phiên mà không bấm đăng xuất vẫn hiện "Đã đăng nhập, không mở app".
 - Phân quyền chỉ chặn lúc bắt đầu việc. Việc đã xếp hàng vẫn chạy hết sau khi thu quyền, và dữ liệu trên máy không bị ẩn.
 - Phân quyền kiểm tra trong app chạy trên từng máy. Nó ngăn làm nhầm, không ngăn được người cố ý sửa code hoặc dùng `DATABASE_URL` trong `.env` của máy mình.
 - Mật khẩu gõ trong Google Sheet được xóa khỏi ô sau khi áp dụng, nhưng còn trong lịch sử phiên bản của file. Thu lại quyền cũng không tự đăng xuất người dùng.

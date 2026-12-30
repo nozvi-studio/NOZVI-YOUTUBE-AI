@@ -384,6 +384,10 @@ export async function installApiRouteHarness(page: Page) {
     });
   });
 
+  await page.route("**/api/v1/auth/me/activity", (route: Route) =>
+    route.fulfill({ status: route.request().method() === "POST" ? 204 : 405 })
+  );
+
   // 1. Intercept Supabase GoTrue Auth requests
   await page.route("**/auth/v1/**", async (route: Route) => {
     const req = route.request();
