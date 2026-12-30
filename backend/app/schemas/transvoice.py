@@ -44,16 +44,10 @@ def _normalize_market_ids(value: list[UUID | str] | None) -> list[UUID]:
     return ordered
 
 
-# waiting_names: the character table of the film waits for the user.
-TranslationStatus = Literal[
-    "idle", "queued", "translating", "waiting_names", "completed", "failed"
-]
-
-
 class MarketTranslationState(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    status: TranslationStatus = "idle"
+    status: Literal["idle", "queued", "translating", "completed", "failed"] = "idle"
     progress_pct: int = Field(
         default=0,
         serialization_alias="progressPct",
@@ -182,11 +176,6 @@ class CreateDriveBatchFileInput(BaseModel):
         validation_alias=AliasChoices("targetMarketIds", "target_market_ids"),
         serialization_alias="targetMarketIds",
     )
-    film_id: UUID | None = Field(
-        default=None,
-        validation_alias=AliasChoices("filmId", "film_id"),
-        serialization_alias="filmId",
-    )
     ocr_config: dict[str, Any] | None = Field(
         default=None,
         validation_alias=AliasChoices("ocrConfig", "ocr_config"),
@@ -247,11 +236,6 @@ class InitUploadBatchFileInput(BaseModel):
         default_factory=list,
         validation_alias=AliasChoices("targetMarketIds", "target_market_ids"),
         serialization_alias="targetMarketIds",
-    )
-    film_id: UUID | None = Field(
-        default=None,
-        validation_alias=AliasChoices("filmId", "film_id"),
-        serialization_alias="filmId",
     )
     ocr_config: dict[str, Any] | None = Field(
         default=None,
@@ -368,17 +352,12 @@ class DubTaskResponse(BaseModel):
         serialization_alias="targetMarketIds",
         validation_alias=AliasChoices("targetMarketIds", "target_market_ids"),
     )
-    film_id: UUID | None = Field(
-        default=None,
-        validation_alias=AliasChoices("filmId", "film_id"),
-        serialization_alias="filmId",
-    )
     market_translations: dict[str, MarketTranslationState] = Field(
         default_factory=dict,
         serialization_alias="marketTranslations",
         validation_alias=AliasChoices("marketTranslations", "market_translations"),
     )
-    translate_status: TranslationStatus = (
+    translate_status: Literal["idle", "queued", "translating", "completed", "failed"] = (
         Field(
             default="idle",
             serialization_alias="translateStatus",
@@ -543,12 +522,6 @@ class UpdateTaskRequest(BaseModel):
         default=None,
         validation_alias=AliasChoices("targetMarketIds", "target_market_ids"),
         serialization_alias="targetMarketIds",
-    )
-    # Sent as null: the video leaves its film. Not sent: nothing changes.
-    film_id: UUID | None = Field(
-        default=None,
-        validation_alias=AliasChoices("filmId", "film_id"),
-        serialization_alias="filmId",
     )
 
     @field_validator("pipeline_steps", mode="before")

@@ -67,7 +67,6 @@ _LOCAL_DDL_STATEMENTS: tuple[str, ...] = (
         render_overrides JSON,
         ocr_config JSON,
         srt_quality JSON,
-        film_id CHAR(32),
         source_type TEXT NOT NULL CHECK (source_type IN ('gdrive', 'upload')),
         source_drive_file_id TEXT,
         tus_upload_id TEXT UNIQUE,
@@ -174,30 +173,6 @@ _LOCAL_DDL_STATEMENTS: tuple[str, ...] = (
         PRIMARY KEY (job_id, market_id)
     )
     """,
-    """
-    CREATE TABLE IF NOT EXISTS films (
-        id CHAR(32) PRIMARY KEY NOT NULL,
-        name TEXT NOT NULL,
-        name_key TEXT NOT NULL UNIQUE,
-        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS film_characters (
-        film_id CHAR(32) NOT NULL REFERENCES films(id) ON DELETE CASCADE,
-        market_id CHAR(32) NOT NULL,
-        market_code TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'none' CHECK (status IN ('none', 'review', 'ready')),
-        characters JSON NOT NULL DEFAULT '[]',
-        removed JSON NOT NULL DEFAULT '[]',
-        version INTEGER NOT NULL DEFAULT 0,
-        scanned JSON NOT NULL DEFAULT '{}',
-        claim_id CHAR(32),
-        claim_until REAL NOT NULL DEFAULT 0,
-        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        PRIMARY KEY (film_id, market_id)
-    )
-    """,
 )
 
 
@@ -250,7 +225,6 @@ _LOCAL_ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("dub_tasks", "render_overrides", "JSON"),
     ("dub_tasks", "ocr_config", "JSON"),
     ("dub_tasks", "srt_quality", "JSON"),
-    ("dub_tasks", "film_id", "CHAR(32)"),
     ("srt_job_markets", "cost_usd", "REAL NOT NULL DEFAULT 0"),
     ("srt_jobs", "folder_name", "TEXT NOT NULL DEFAULT ''"),
 )

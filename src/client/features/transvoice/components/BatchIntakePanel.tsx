@@ -62,7 +62,6 @@ export function buildLocalBatchSubmission(
       ? [item.targetMarketId]
       : []
   );
-  const perVideoFilmIdByIndex = uploadItems.map((item) => item.filmId ?? null);
   const perVideoOcrConfigByIndex = uploadItems.map((item) =>
     item.ocrBand ? { bands: [item.ocrBand] } : null
   );
@@ -84,7 +83,6 @@ export function buildLocalBatchSubmission(
       perVideoPipelineStepsByIndex,
       perVideoTargetMarketIdsByIndex,
       perVideoTargetMarketIdsListByIndex,
-      perVideoFilmIdByIndex,
       perVideoOcrConfigByIndex,
     },
   };

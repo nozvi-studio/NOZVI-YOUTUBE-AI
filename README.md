@@ -106,14 +106,13 @@ npm run dev
 - Giao diện: `http://localhost:5173`
 - Swagger API Docs (`APP_ENV=development`): `http://127.0.0.1:8000/api/v1/docs`
 
-#### Dịch phim nhiều tập với bảng nhân vật
+#### Bảng nhân vật khi dịch
 
-1. Ở bước 1, chọn hoặc thêm **bộ phim** cho video, rồi gửi như bình thường.
-2. Tập đầu: app tự lập bảng nhân vật cho từng thị trường rồi dịch luôn. Các tập gửi cùng lúc hiện "Chờ bảng nhân vật" cho tới khi có bảng.
-3. Tập sau: nhân vật mới tự được thêm vào bảng và đánh dấu "Mới".
-4. Bấm **Nhân vật** cạnh tên bộ phim để xem và sửa bảng. Nên xem sau tập đầu, vì tên sai sẽ lặp lại ở các tập sau.
+Trước khi dịch, app tự đọc nhân vật trong phụ đề và lập một bảng cho từng thị trường, dùng cho cả video và trang Dịch SRT. Bảng nằm cạnh bản dịch: `data/<video>/<video>.<mã thị trường>.csv` hoặc `data/_SRT/<tên>/<tên>.<mã thị trường>.csv`.
 
-Mỗi thư mục video có bản sao `<video>.<mã thị trường>.csv` để mở bằng Excel. Sửa file xong phải bấm **Nhập bảng** rồi **Lưu** thì app mới dùng. Sửa bảng không đổi các tập đã dịch, muốn áp dụng thì bấm **Dịch lại**.
+- Tên sai: mở file bằng Excel, sửa, lưu kiểu CSV UTF-8, rồi bấm **Dịch lại**.
+- Xóa file thì lần dịch sau app lập lại bảng.
+- Mỗi video có bảng riêng. Muốn tập sau dùng tên của tập trước thì chép bảng sang thư mục của tập sau, đổi tên cho khớp, sau khi tách phụ đề và trước khi dịch.
 
 #### Phân biệt người nói và tạo bản đọc
 

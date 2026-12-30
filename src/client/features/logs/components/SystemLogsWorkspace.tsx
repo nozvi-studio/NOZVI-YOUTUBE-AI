@@ -114,6 +114,8 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   srt_job_translate_failed: "Lỗi dịch file SRT",
   srt_job_stopped: "Dừng dịch file SRT",
   srt_job_deleted: "Xóa file SRT",
+  srt_job_characters_skipped: "Không đọc được nhân vật",
+  task_characters_skipped: "Không đọc được nhân vật",
   auth_login: "Đăng nhập",
   auth_logout: "Đăng xuất",
 };

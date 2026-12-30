@@ -1,6 +1,6 @@
 # Bảng nhân vật theo bộ phim: thiết kế
 
-**Trạng thái:** người dùng đã duyệt (2026-12-30). **Đổi cùng ngày:** bỏ bước chờ duyệt ở tập đầu, bảng AI lập được dùng luôn. Phần mô tả bước duyệt bên dưới chỉ còn đúng khi bật `REVIEW_FIRST_TABLE`. Nhánh `feat/film-characters`, làm sau `feat/activity-log` và `feat/shared-config-lock`.
+**Trạng thái:** người dùng đã duyệt (2026-12-30). **Đã thay cùng ngày:** người dùng bỏ bộ phim và bước duyệt, mỗi video một bảng tự lập. Cách làm hiện tại: `docs/decisions.md`. Phần dưới chỉ còn để tra lịch sử (commit `264c770`). Nhánh `feat/film-characters`, làm sau `feat/activity-log` và `feat/shared-config-lock`.
 
 ## Vì sao
 

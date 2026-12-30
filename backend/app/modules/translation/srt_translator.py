@@ -5,7 +5,6 @@ Implementation lives in sibling modules; names other modules use are re-exported
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
@@ -16,10 +15,9 @@ from pathlib import Path
 import shutil
 import time
 from types import SimpleNamespace
-from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.models.narration import Narration
 from backend.app.modules.speakers import speaker_review
@@ -30,7 +28,7 @@ from backend.app.core.database import AsyncSessionLocal
 from backend.app.models.market import Market
 from backend.app.models.transvoice import DubTask
 from backend.app.modules.pipeline import batch_state
-from backend.app.modules.translation import film_characters, film_extraction, glossary_service
+from backend.app.modules.translation import characters, glossary_service
 from backend.app.modules.pipeline import job_tracker
 from backend.app.modules.markets import market_service
 from backend.app.shared import media_processor
@@ -47,15 +45,12 @@ from backend.app.modules.translation.translation_prompt import (
 )
 from backend.app.modules.translation.translation_state import (
     TranslationPausedError,
-    WAITING_NAMES,
     _ACTIVE_TRANSLATION_KEYS,
     _PAUSED_TRANSLATION_KEYS,
     _derive_aggregate_translation_state,
     _retry_db_write,
     _update_task_market_translation,
-    has_market_status,
     is_translation_active,
-    move_market_status,
     recover_orphaned_translations,
     request_pause_translation,
 )
@@ -93,7 +88,6 @@ __all__ = [
     "TranslationPausedError",
     "_derive_aggregate_translation_state",
     "build_task_srt_compare",
-    "count_waiting",
     "build_translation_chain",
     "compute_cue_slot_sec",
     "condense_single_cue_text",
@@ -103,8 +97,6 @@ __all__ = [
     "record_translation_usage",
     "request_pause_translation",
     "resolve_translated_srt_for_market",
-    "resume_all_waiting",
-    "resume_waiting",
     "run_task_translation",
     "run_task_translations_for_markets",
     "translate_srt_cues_with_claude",
@@ -218,14 +210,14 @@ async def translate_text_for_market(
 
 async def record_translation_usage(
     db: AsyncSession,
-    result: Any,
+    result: TranslationExecutionResult,
     *,
     user_id: UUID,
     market_id: UUID,
     job_id: UUID,
     service_type: str = "translation",
 ) -> None:
-    """Add one cost row per provider in `result.provider_usage` that was really used."""
+    """Add one cost row per provider that was really used."""
     for usage in result.provider_usage:
         if (
             usage.input_tokens <= 0
@@ -288,9 +280,8 @@ async def run_task_translation(
     if run_key in _ACTIVE_TRANSLATION_KEYS:
         return
     _ACTIVE_TRANSLATION_KEYS.add(run_key)
-    film_id = None
     try:
-        film_id = await _execute_task_translation(
+        await _execute_task_translation(
             task_id,
             market_id=resolved_market_id,
             actor_user_id=actor_user_id,
@@ -298,122 +289,6 @@ async def run_task_translation(
     finally:
         _ACTIVE_TRANSLATION_KEYS.discard(run_key)
         _PAUSED_TRANSLATION_KEYS.discard(run_key)
-    if film_id is not None:
-        # However it ended, another episode may be able to go on now.
-        resume_waiting(film_id, resolved_market_id)
-
-
-_RESUMES: dict[tuple[UUID, UUID], asyncio.Task[None]] = {}
-_RESUME_AGAIN: set[tuple[UUID, UUID]] = set()
-_RESUME_POLL_SECONDS = 3
-_RESUME_MAX_FAILURES = 5
-
-
-def resume_waiting(film_id: UUID, market_id: UUID) -> asyncio.Task[None]:
-    """Start the episodes that wait for this table, one after another, once it lets them.
-
-    Harmless to call at any time. While a table is being built it keeps watching, so that a
-    builder that dies in the other process does not leave its film waiting for ever.
-    """
-    key = (film_id, market_id)
-    running = _RESUMES.get(key)
-    if running is not None and not running.done():
-        _RESUME_AGAIN.add(key)
-        return running
-    _RESUMES[key] = asyncio.create_task(_resume_waiting(film_id, market_id))
-    return _RESUMES[key]
-
-
-async def _resume_waiting(film_id: UUID, market_id: UUID) -> None:
-    failures = 0
-    while failures < _RESUME_MAX_FAILURES:
-        try:
-            if await _start_waiting_episodes(film_id, market_id):
-                return
-            failures = 0
-        except Exception:  # A busy database must not end the waiting of a whole film.
-            failures += 1
-            logger.exception("Could not start the waiting episodes of film %s market %s", film_id, market_id)
-            await asyncio.sleep(_RESUME_POLL_SECONDS)
-
-
-async def _start_waiting_episodes(film_id: UUID, market_id: UUID) -> bool:
-    """One round. Returns True when nothing is left to start or to watch."""
-    key = (film_id, market_id)
-    _RESUME_AGAIN.discard(key)
-    table = await film_characters.load_table(film_id, market_id) or film_characters.Table()
-    waiting = [] if table.status == "review" else await _waiting_episodes(film_id, market_id)
-    if not waiting:
-        return key not in _RESUME_AGAIN
-    if table.status == "none":
-        if table.claimed:
-            await asyncio.sleep(_RESUME_POLL_SECONDS)
-            return False
-        waiting = waiting[:1]  # This one builds the table, the others go on waiting for it.
-    # All of them first, so that the list shows at once what an approval started.
-    queued = []
-    try:
-        for episode in waiting:
-            if await move_market_status(episode, market_id, WAITING_NAMES, "queued"):
-                queued.append(episode)
-    finally:
-        for episode in queued:
-            await _run_queued_episode(episode, market_id)
-    return False
-
-
-async def _run_queued_episode(task_id: UUID, market_id: UUID) -> None:
-    """Translate one episode unless it was stopped meanwhile. A failure is its own, not the film's."""
-    try:
-        while is_translation_active(task_id, market_id):  # The run that made it wait is just ending.
-            await asyncio.sleep(0.05)
-        if await _retry_db_write(
-            "start of a waiting episode",
-            lambda: move_market_status(task_id, market_id, "queued", "translating"),
-        ):
-            await run_task_translation(task_id, market_id=market_id)
-    except Exception:
-        logger.exception("Could not translate waiting episode %s market %s", task_id, market_id)
-        with suppress(Exception):
-            await _retry_db_write(
-                "failure of a waiting episode",
-                lambda: _update_task_market_translation(
-                    task_id,
-                    market_id,
-                    status="failed",
-                    error_message="Không bắt đầu dịch được. Vui lòng bấm Dịch lại.",
-                ),
-            )
-
-
-def _waits_for(market_id: UUID | str):
-    return func.json_extract(DubTask.market_translations, f'$."{market_id}".status') == WAITING_NAMES
-
-
-async def _waiting_episodes(film_id: UUID, market_id: UUID) -> list[UUID]:
-    async with local_db.LocalAsyncSessionLocal() as db:
-        found = await db.execute(
-            select(DubTask.id)
-            .where(DubTask.film_id == film_id, _waits_for(market_id))
-            .order_by(DubTask.created_at, DubTask.file_name)
-        )
-        return list(found.scalars().all())
-
-
-async def count_waiting(film_id: UUID, market_id: UUID) -> int:
-    async with local_db.LocalAsyncSessionLocal() as db:
-        waiting = select(func.count()).select_from(DubTask).where(DubTask.film_id == film_id, _waits_for(market_id))
-        return (await db.execute(waiting)).scalar_one()
-
-
-async def resume_all_waiting() -> None:
-    """At startup: go on where the last run stopped. Tables under review keep waiting."""
-    async with local_db.LocalAsyncSessionLocal() as db:
-        episodes = (await db.execute(select(DubTask).where(DubTask.film_id.is_not(None)))).scalars().all()
-    for episode in episodes:
-        for market_id, entry in (episode.market_translations or {}).items():
-            if isinstance(entry, dict) and entry.get("status") == WAITING_NAMES:
-                resume_waiting(episode.film_id, UUID(market_id))
 
 
 async def run_task_translations_for_markets(
@@ -468,26 +343,19 @@ async def _record_names_usage(
     )
 
 
-async def _log_names(
-    names: film_extraction.EpisodeNames, *, task_id: UUID, user_id: UUID, market: Market
-) -> None:
-    if names.problem is not None:
-        level, message = "warning", (
-            f"Không đọc được nhân vật mới ({market.code}), dịch với bảng hiện có: {names.problem[:300]}"
-        )
-    elif names.waiting and names.added:
-        level, message = "info", f"Đã lập bảng nhân vật {names.added} dòng ({market.code}), chờ duyệt."
-    elif names.added:
-        level, message = "info", f"Đã thêm {names.added} nhân vật mới vào bảng ({market.code})."
-    else:
-        return
+async def _log_characters_problem(problem: str, *, task_id: UUID, user_id: UUID, market: Market) -> None:
     try:
         async with AsyncSessionLocal() as db:
             await safe_record_event_log(
-                db, level=level, event_type="film_characters_read", message=message, actor_id=user_id, task_id=task_id
+                db,
+                level="warning",
+                event_type="task_characters_skipped",
+                message=f"Chưa đọc hoặc lưu được bảng nhân vật ({market.code}), vẫn dịch tiếp: {problem}",
+                actor_id=user_id,
+                task_id=task_id,
             )
             await db.commit()
-    except Exception as exc:  # The table is already saved.
+    except Exception as exc:
         logger.warning("Could not log the character table of task %s: %s", task_id, exc)
 
 
@@ -496,19 +364,15 @@ async def _execute_task_translation(
     *,
     market_id: UUID,
     actor_user_id: UUID | None = None,
-) -> UUID | None:
-    """Internal implementation of Step 2 SRT translation for a specific (task_id, market_id).
-
-    Returns the film whose character table the video used or waits for.
-    """
+) -> None:
+    """Internal implementation of Step 2 SRT translation for a specific (task_id, market_id)."""
     run_key = (task_id, market_id)
     async with local_db.LocalAsyncSessionLocal() as ldb:
         task = (
             await ldb.execute(select(DubTask).where(DubTask.id == task_id))
         ).scalar_one_or_none()
         if task is None:
-            return None
-        film_id = task.film_id
+            return
         task_user_id = task.user_id
         task_file_name = task.file_name
         task_folder = task.resolved_output_folder_id or task.target_output_folder_id
@@ -536,7 +400,7 @@ async def _execute_task_translation(
             status="failed",
             error_message="Video chưa hoàn tất Bước 1 (tách SRT) nên chưa thể dịch.",
         )
-        return film_id
+        return
 
     if market is None:
         await _update_task_market_translation(
@@ -545,7 +409,7 @@ async def _execute_task_translation(
             status="failed",
             error_message="Không tìm thấy thị trường mục tiêu đã chọn.",
         )
-        return film_id
+        return
     market = with_machine_settings(market)
 
     data_dir = Path(settings.MEDIA_DATA_DIR).resolve()
@@ -565,7 +429,7 @@ async def _execute_task_translation(
             status="failed",
             error_message="Không tìm thấy file phụ đề SRT gốc trong thư mục dữ liệu.",
         )
-        return film_id
+        return
 
     translate_started = time.monotonic()
     try:
@@ -617,41 +481,35 @@ async def _execute_task_translation(
 
         speaker_roles = load_speaker_roles_for_srt(data_dir, task_id, original_text)
         _PAUSED_TRANSLATION_KEYS.discard(run_key)
-        characters_block = ""
-        if film_id is not None:
-            async def _stopped() -> bool:
-                # The stop may come from the other process, which only changes the row.
-                return run_key in _PAUSED_TRANSLATION_KEYS or not await has_market_status(
-                    task_id, market_id, "translating"
-                )
-
-            names_chain = build_translation_chain(provider_configs)
-            try:
-                names = await film_extraction.read_episode(
-                    film_id=film_id,
-                    task_id=task_id,
-                    market=market,
-                    original_text=original_text,
-                    cues=cues,
-                    chain=names_chain,
-                    speaker_roles=speaker_roles,
-                    should_stop=_stopped,
-                )
-            finally:
-                await _record_names_usage(
-                    names_chain.usage_breakdown(),
-                    task_id=task_id,
-                    user_id=actor_user_id or task_user_id,
-                    market=market,
-                    video_name=task_file_name,
-                )
-            await _log_names(names, task_id=task_id, user_id=actor_user_id or task_user_id, market=market)
-            if names.waiting:
-                await move_market_status(task_id, market_id, "translating", WAITING_NAMES)
-                return film_id
-            if await _stopped():
-                raise TranslationPausedError(film_extraction.PAUSED_MESSAGE)
-            characters_block = names.block
+        target_path = resolve_translated_srt_path(
+            data_dir,
+            task_file_name,
+            market.code,
+            folder_name=original_srt_path.parent.name,
+        )
+        names_chain = build_translation_chain(provider_configs)
+        try:
+            names = await characters.prepare_characters(
+                target_path.with_suffix(".csv"),
+                original_srt_path,
+                market=market,
+                cues=cues,
+                chain=names_chain,
+                speaker_roles=speaker_roles,
+                should_stop=lambda: run_key in _PAUSED_TRANSLATION_KEYS,
+            )
+        finally:
+            await _record_names_usage(
+                names_chain.usage_breakdown(),
+                task_id=task_id,
+                user_id=actor_user_id or task_user_id,
+                market=market,
+                video_name=task_file_name,
+            )
+        if names.problem is not None:
+            await _log_characters_problem(
+                names.problem, task_id=task_id, user_id=actor_user_id or task_user_id, market=market
+            )
         translation = await translate_text_for_market(
             original_text,
             cues,
@@ -661,7 +519,7 @@ async def _execute_task_translation(
             provider_configs=provider_configs,
             data_dir=data_dir,
             speaker_roles=speaker_roles,
-            characters_block=characters_block,
+            characters_block=names.block,
             on_progress=_report_progress,
             should_pause=lambda: run_key in _PAUSED_TRANSLATION_KEYS,
         )
@@ -669,12 +527,6 @@ async def _execute_task_translation(
         glossary_count = translation.glossary_count
 
         translated_srt_text = render_srt_cues(result.cues)
-        target_path = resolve_translated_srt_path(
-            data_dir,
-            task_file_name,
-            market.code,
-            folder_name=original_srt_path.parent.name,
-        )
         target_path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = target_path.with_suffix(".srt.tmp")
         tmp_path.write_text(translated_srt_text, encoding="utf-8")
@@ -849,4 +701,3 @@ async def _execute_task_translation(
             status="failed",
             error_message=str(err)[:500],
         )
-    return film_id

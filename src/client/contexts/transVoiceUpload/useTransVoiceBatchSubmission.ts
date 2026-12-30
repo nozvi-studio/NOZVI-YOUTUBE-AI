@@ -108,7 +108,6 @@ export function useTransVoiceBatchSubmission({
               (options.perVideoTargetMarketIdsByIndex?.[index]
                 ? [options.perVideoTargetMarketIdsByIndex[index] as string]
                 : []),
-            filmId: options.perVideoFilmIdByIndex?.[index] ?? null,
             ocrConfig: options.perVideoOcrConfigByIndex?.[index] ?? null,
           })),
         });

@@ -36,8 +36,6 @@ from backend.app.shared import market_access
 
 router = APIRouter()
 
-_STOPPABLE = ("queued", "translating", "waiting_names")
-
 
 @router.get("/tasks/{task_id}/srt")
 async def download_task_srt(
@@ -215,7 +213,7 @@ async def cancel_task_translation(
     for mkey, entry in list(mt.items()):
         if requested_ids and mkey not in requested_ids:
             continue
-        if isinstance(entry, dict) and entry.get("status") in _STOPPABLE:
+        if isinstance(entry, dict) and entry.get("status") in ("queued", "translating"):
             mt[mkey] = {
                 **entry,
                 "status": "idle",
@@ -224,7 +222,7 @@ async def cancel_task_translation(
             }
             changed = True
 
-    if changed or (not requested_ids and task.translate_status in _STOPPABLE):
+    if changed or (not requested_ids and task.translate_status in ("queued", "translating")):
         task.market_translations = mt
         target_ids = list(task.target_market_ids or [])
         if not target_ids and task.target_market_id is not None:

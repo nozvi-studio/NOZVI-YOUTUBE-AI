@@ -16,8 +16,6 @@ import {
   getTaskStatusLabel,
   isTaskCancellable,
 } from "../../../utils/transvoiceLabels.ts";
-import { usableMarketIds } from "../../../utils/marketAccess.ts";
-import { FilmPicker, type FilmControls } from "./FilmPicker.tsx";
 import { DeleteVideoModal } from "./DeleteVideoModal.tsx";
 import {
   DEFAULT_LIST_PAGE_SIZE,
@@ -114,9 +112,6 @@ interface BatchQueueTableProps {
   onUpdateStagedSteps?: (itemKey: string, steps: PipelineStepKey[]) => void;
   onUpdateStagedMarkets?: (itemKey: string, marketIds: string[]) => void;
   onBulkApplyStagedSteps?: (steps: PipelineStepKey[]) => void;
-  filmControls: FilmControls;
-  /** `null` as key: every video that waits to be sent. */
-  onUpdateStagedFilm: (itemKey: string | null, filmId: string | null) => void;
   onUpdateStagedOcrBand?: (itemKey: string, band: OcrBand | null) => void;
   onBulkApplyStagedOcrBand?: (band: OcrBand | null) => void;
   onRemoveStagedItem?: (itemKey: string) => void;
@@ -151,8 +146,6 @@ export function BatchQueueTable({
   onUpdateStagedSteps,
   onUpdateStagedMarkets,
   onBulkApplyStagedSteps,
-  filmControls,
-  onUpdateStagedFilm,
   onUpdateStagedOcrBand,
   onBulkApplyStagedOcrBand,
   onRemoveStagedItem,
@@ -278,11 +271,6 @@ export function BatchQueueTable({
   if (unifiedRows.length === 0) {
     return null;
   }
-
-  const firstFilmId = stagedItems[0]?.filmId ?? null;
-  const sharedFilmId = stagedItems.every((item) => (item.filmId ?? null) === firstFilmId)
-    ? firstFilmId
-    : null;
 
   const beginEdit = (key: string, currentName: string) => {
     setEditingKey(key);
@@ -425,14 +413,6 @@ export function BatchQueueTable({
               >
                 SRT + Dịch + TTS
               </button>
-              <div className="w-56">
-                <FilmPicker
-                  filmId={sharedFilmId}
-                  controls={filmControls}
-                  disabled={isSubmitting}
-                  onChange={(filmId) => onUpdateStagedFilm(null, filmId)}
-                />
-              </div>
             </div>
           </div>
         )}
@@ -491,15 +471,6 @@ export function BatchQueueTable({
                           }
                           onChangeMarkets={(nextIds) =>
                             onUpdateStagedMarkets?.(item.key, nextIds)
-                          }
-                          extraControls={
-                            <FilmPicker
-                              filmId={item.filmId ?? null}
-                              controls={filmControls}
-                              marketIds={usableMarketIds(activeMarkets, marketIds)}
-                              disabled={isSubmitting}
-                              onChange={(filmId) => onUpdateStagedFilm(item.key, filmId)}
-                            />
                           }
                         />
                         <td className="py-3 px-3 align-middle">
@@ -563,7 +534,6 @@ export function BatchQueueTable({
                     getTaskMarketIds(task),
                     marketById
                   );
-                  const tableMarketIds = usableMarketIds(activeMarkets, marketIds);
                   const showMarketRows =
                     isCompleted &&
                     (steps.includes("translate") ||
@@ -627,20 +597,6 @@ export function BatchQueueTable({
                             targetMarketId: nextIds[0] ?? null,
                           });
                         }}
-                        extraControls={
-                          <FilmPicker
-                            filmId={task.filmId ?? null}
-                            controls={filmControls}
-                            marketIds={tableMarketIds}
-                            disabled={
-                              isPending ||
-                              !onUpdateTask ||
-                              task.translateStatus === "queued" ||
-                              task.translateStatus === "translating"
-                            }
-                            onChange={(filmId) => void onUpdateTask?.(task.id, { filmId })}
-                          />
-                        }
                       />
 
                       <td className="py-3 px-3 align-middle">
@@ -818,11 +774,6 @@ export function BatchQueueTable({
                                   barColor = "bg-amber-500";
                                   rightText = "Chờ dịch";
                                   rightCls = "text-amber-700";
-                                } else if (tStatus === "waiting_names") {
-                                  barPct = 8;
-                                  barColor = "bg-amber-500";
-                                  rightText = "Chờ bảng";
-                                  rightCls = "text-amber-700";
                                 } else if (tStatus === "failed") {
                                   barPct = 100;
                                   barColor = "bg-rose-500";
@@ -839,23 +790,12 @@ export function BatchQueueTable({
                                     rightText={rightText}
                                     rightTextClass={rightCls}
                                     title={
-                                      tStatus === "waiting_names"
-                                        ? "Mở bảng nhân vật"
-                                        : m?.code
+                                      m?.code
                                         ? `Xem chi tiết phụ đề [${m.code}]`
                                         : undefined
                                     }
                                     onClick={
-                                      tStatus === "waiting_names" &&
-                                      task.filmId &&
-                                      tableMarketIds.includes(mid)
-                                        ? () =>
-                                            filmControls.onOpenCharacters(
-                                              task.filmId as string,
-                                              tableMarketIds,
-                                              mid
-                                            )
-                                        : onOpenSrtCompare && m?.code
+                                      onOpenSrtCompare && m?.code
                                         ? () => onOpenSrtCompare(task, m.code)
                                         : undefined
                                     }

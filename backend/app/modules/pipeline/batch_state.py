@@ -89,7 +89,6 @@ async def emit_task_update(db: AsyncSession, task: DubTask) -> None:
             "targetMarketIds": list(task.target_market_ids or (
                 [str(task.target_market_id)] if task.target_market_id else []
             )),
-            "filmId": str(film_id) if (film_id := getattr(task, "film_id", None)) else None,
             "marketTranslations": dict(task.market_translations or {}),
             "translateStatus": task.translate_status or "idle",
             "translateProgressPct": int(task.translate_progress_pct or 0),

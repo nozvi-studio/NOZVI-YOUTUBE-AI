@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -25,6 +26,8 @@ from backend.app.models.market import Market
 from backend.app.models.srt_job import SrtJob, SrtJobMarket
 from backend.app.modules.markets import market_service
 from backend.app.modules.pipeline.transvoice_logs import safe_record_event_log
+from backend.app.modules.translation import characters
+from backend.app.modules.translation.claude_client import build_translation_chain
 from backend.app.modules.translation.srt_translator import (
     record_translation_usage,
     translate_text_for_market,
@@ -106,6 +109,10 @@ def source_path(job: SrtJob) -> Path:
 def translated_path(job: SrtJob, market_code: str) -> Path:
     safe_code = re.sub(r"[^A-Za-z0-9_-]+", "", market_code.upper()) or "TRANS"
     return job_dir(job) / f"{job.folder_name}.{safe_code}.srt"
+
+
+def characters_path(job: SrtJob, market_code: str) -> Path:
+    return translated_path(job, market_code).with_suffix(".csv")
 
 
 def has_output(job: SrtJob, market_code: str) -> bool:
@@ -323,6 +330,49 @@ async def _run_market(job_id: UUID, market_id: UUID, actor_user_id: UUID) -> Non
         await report()
 
 
+async def _record_usage(result: Any, *, job_id: UUID, market_id: UUID, actor_user_id: UUID) -> None:
+    try:
+        async with AsyncSessionLocal() as cloud_db:
+            await record_translation_usage(
+                cloud_db, result, user_id=actor_user_id, market_id=market_id, job_id=job_id,
+                service_type=SERVICE_TYPE,
+            )
+            await cloud_db.commit()
+    except Exception as exc:
+        logger.warning("Cost record skipped for SRT job %s: %s", job_id, exc)
+
+
+async def _characters_block(
+    job: SrtJob, market: Market, cues: list[SrtCue], providers: list, run: _Run, actor_user_id: UUID
+) -> str:
+    chain = build_translation_chain(providers)
+    try:
+        names = await characters.prepare_characters(
+            characters_path(job, market.code),
+            source_path(job),
+            market=market,
+            cues=cues,
+            chain=chain,
+            speaker_roles={},
+            should_stop=lambda: run.stop,
+        )
+    finally:
+        if usage := chain.usage_breakdown():
+            cost = sum(entry.cost_usd for entry in usage)
+            await _update_market(job.id, market.id, cost_usd=SrtJobMarket.cost_usd + cost)
+            _in_background(_record_usage(
+                SimpleNamespace(provider_usage=usage), job_id=job.id, market_id=market.id, actor_user_id=actor_user_id
+            ))
+    if names.problem is not None:
+        log_event(
+            job, actor_user_id, "srt_job_characters_skipped",
+            f"Chưa đọc hoặc lưu được bảng nhân vật của file {job.file_name} ({market.code}), vẫn dịch tiếp: "
+            f"{names.problem}",
+            level="warning", marketCode=market.code,
+        )
+    return names.block
+
+
 async def _translate(
     job_id: UUID, market_id: UUID, run: _Run, actor_user_id: UUID
 ) -> Callable[[], Awaitable[None]] | None:
@@ -354,6 +404,9 @@ async def _translate(
             f"Bắt đầu dịch file {job.file_name} sang {market.target_language} ({code}).", marketCode=code,
         )
 
+        characters_block = await _characters_block(
+            job, market, cues, providers, run, actor_user_id
+        )
         translation = await translate_text_for_market(
             original_text,
             cues,
@@ -362,6 +415,7 @@ async def _translate(
             prompt_template=prompt_template,
             provider_configs=providers,
             data_dir=_data_dir(),
+            characters_block=characters_block,
             on_progress=on_progress,
             should_pause=lambda: run.stop,
         )
@@ -399,15 +453,7 @@ async def _translate(
         )
 
     async def report_success() -> None:
-        try:
-            async with AsyncSessionLocal() as cloud_db:
-                await record_translation_usage(
-                    cloud_db, result, user_id=actor_user_id, market_id=market_id, job_id=job_id,
-                    service_type=SERVICE_TYPE,
-                )
-                await cloud_db.commit()
-        except Exception as exc:
-            logger.warning("Cost record skipped for SRT job %s: %s", job_id, exc)
+        await _record_usage(result, job_id=job_id, market_id=market_id, actor_user_id=actor_user_id)
         await _write_log(
             job_id, job.file_name, actor_user_id, "srt_job_translate_completed",
             f"Đã dịch xong {len(lines)} câu của file {job.file_name} sang {market.target_language} "
@@ -464,7 +510,8 @@ async def delete(db: AsyncSession, job: SrtJob) -> None:
         raise SrtJobBusyError(str(job.id))
     codes = [row.market_code for row in await job_markets(db, job.id)]
     # Files first, the source last: when one is in use the job stays and can be deleted later.
-    for path in (*(translated_path(job, code) for code in codes), source_path(job)):
+    made = (path(job, code) for code in codes for path in (translated_path, characters_path))
+    for path in (*made, source_path(job)):
         try:
             path.unlink(missing_ok=True)
         except PermissionError as exc:

@@ -182,21 +182,6 @@
         "title": "Body_create_srt_jobs_api_v1_srt_jobs_post",
         "type": "object"
       },
-      "Body_import_characters_api_v1_films__film_id__characters__market_id__import_post": {
-        "properties": {
-          "file": {
-            "contentMediaType": "application/octet-stream",
-            "format": "binary",
-            "title": "File",
-            "type": "string"
-          }
-        },
-        "required": [
-          "file"
-        ],
-        "title": "Body_import_characters_api_v1_films__film_id__characters__market_id__import_post",
-        "type": "object"
-      },
       "Body_upload_market_voice_sample_api_v1_markets__market_id__voice_sample__gender__post": {
         "properties": {
           "file": {
@@ -223,138 +208,6 @@
         "title": "Body_upload_market_voice_sample_api_v1_markets__market_id__voice_sample__gender__post",
         "type": "object"
       },
-      "CharacterRequest": {
-        "properties": {
-          "address": {
-            "default": "",
-            "maxLength": 300,
-            "title": "Address",
-            "type": "string"
-          },
-          "gender": {
-            "default": "unknown",
-            "enum": [
-              "male",
-              "female",
-              "unknown"
-            ],
-            "title": "Gender",
-            "type": "string"
-          },
-          "source": {
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Source",
-            "type": "string"
-          },
-          "target": {
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Target",
-            "type": "string"
-          }
-        },
-        "required": [
-          "source",
-          "target"
-        ],
-        "title": "CharacterRequest",
-        "type": "object"
-      },
-      "CharacterResponse": {
-        "description": "Also a row of an imported file, which the user may still have to correct.",
-        "properties": {
-          "address": {
-            "title": "Address",
-            "type": "string"
-          },
-          "gender": {
-            "enum": [
-              "male",
-              "female",
-              "unknown"
-            ],
-            "title": "Gender",
-            "type": "string"
-          },
-          "isNew": {
-            "default": false,
-            "title": "Isnew",
-            "type": "boolean"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          },
-          "target": {
-            "title": "Target",
-            "type": "string"
-          }
-        },
-        "required": [
-          "source",
-          "target",
-          "gender",
-          "address"
-        ],
-        "title": "CharacterResponse",
-        "type": "object"
-      },
-      "CharacterTableResponse": {
-        "properties": {
-          "filmId": {
-            "format": "uuid",
-            "title": "Filmid",
-            "type": "string"
-          },
-          "marketId": {
-            "format": "uuid",
-            "title": "Marketid",
-            "type": "string"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/CharacterResponse"
-            },
-            "title": "Rows",
-            "type": "array"
-          },
-          "status": {
-            "enum": [
-              "none",
-              "review",
-              "ready"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "unsavedFiles": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Unsavedfiles",
-            "type": "array"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          },
-          "waitingCount": {
-            "title": "Waitingcount",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "filmId",
-          "marketId",
-          "status",
-          "version",
-          "rows",
-          "waitingCount"
-        ],
-        "title": "CharacterTableResponse",
-        "type": "object"
-      },
       "CreateDriveBatchFileInput": {
         "properties": {
           "fileId": {
@@ -373,18 +226,6 @@
             "minimum": 0.0,
             "title": "Filesize",
             "type": "integer"
-          },
-          "filmId": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Filmid"
           },
           "ocrConfig": {
             "anyOf": [
@@ -1351,18 +1192,6 @@
             "title": "Filesize",
             "type": "integer"
           },
-          "filmId": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Filmid"
-          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1557,7 +1386,6 @@
               "idle",
               "queued",
               "translating",
-              "waiting_names",
               "completed",
               "failed"
             ],
@@ -1636,40 +1464,6 @@
           "voices"
         ],
         "title": "Edits",
-        "type": "object"
-      },
-      "FilmRequest": {
-        "properties": {
-          "name": {
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "FilmRequest",
-        "type": "object"
-      },
-      "FilmResponse": {
-        "properties": {
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "FilmResponse",
         "type": "object"
       },
       "GlossaryTermResponse": {
@@ -1866,22 +1660,6 @@
         "title": "HardwareSettingsResponse",
         "type": "object"
       },
-      "ImportedCharactersResponse": {
-        "properties": {
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/CharacterResponse"
-            },
-            "title": "Rows",
-            "type": "array"
-          }
-        },
-        "required": [
-          "rows"
-        ],
-        "title": "ImportedCharactersResponse",
-        "type": "object"
-      },
       "InitUploadBatchFileInput": {
         "properties": {
           "fileName": {
@@ -1894,18 +1672,6 @@
             "exclusiveMinimum": 0.0,
             "title": "Filesize",
             "type": "integer"
-          },
-          "filmId": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Filmid"
           },
           "ocrConfig": {
             "anyOf": [
@@ -2419,7 +2185,6 @@
               "idle",
               "queued",
               "translating",
-              "waiting_names",
               "completed",
               "failed"
             ],
@@ -3056,34 +2821,6 @@
           "retriedCount"
         ],
         "title": "RetryFailedBatchResponse",
-        "type": "object"
-      },
-      "SaveCharactersRequest": {
-        "properties": {
-          "approve": {
-            "title": "Approve",
-            "type": "boolean"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/CharacterRequest"
-            },
-            "maxItems": 300,
-            "title": "Rows",
-            "type": "array"
-          },
-          "version": {
-            "minimum": 0.0,
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "rows",
-          "approve"
-        ],
-        "title": "SaveCharactersRequest",
         "type": "object"
       },
       "ScanRequest": {
@@ -4044,18 +3781,6 @@
             ],
             "title": "Filename"
           },
-          "filmId": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Filmid"
-          },
           "pipelineSteps": {
             "anyOf": [
               {
@@ -4765,334 +4490,6 @@
         "summary": "Get Drive Connection Status",
         "tags": [
           "Drive"
-        ]
-      }
-    },
-    "/api/v1/films": {
-      "get": {
-        "description": "Films of this machine, by name.",
-        "operationId": "list_films_api_v1_films_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/FilmResponse"
-                  },
-                  "title": "Response List Films Api V1 Films Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "List Films",
-        "tags": [
-          "Films"
-        ]
-      },
-      "post": {
-        "description": "Make a film, or return the one that already has this name.",
-        "operationId": "create_film_api_v1_films_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FilmRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FilmResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Create Film",
-        "tags": [
-          "Films"
-        ]
-      }
-    },
-    "/api/v1/films/{film_id}": {
-      "patch": {
-        "operationId": "rename_film_api_v1_films__film_id__patch",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "film_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Film Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FilmRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FilmResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Rename Film",
-        "tags": [
-          "Films"
-        ]
-      }
-    },
-    "/api/v1/films/{film_id}/characters/{market_id}": {
-      "get": {
-        "operationId": "get_characters_api_v1_films__film_id__characters__market_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "market_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Market Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "film_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Film Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CharacterTableResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Get Characters",
-        "tags": [
-          "Films"
-        ]
-      },
-      "put": {
-        "description": "Save the whole table; with `approve`, start the episodes that wait for it.",
-        "operationId": "save_characters_api_v1_films__film_id__characters__market_id__put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "market_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Market Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "film_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Film Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveCharactersRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CharacterTableResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Save Characters",
-        "tags": [
-          "Films"
-        ]
-      }
-    },
-    "/api/v1/films/{film_id}/characters/{market_id}/import": {
-      "post": {
-        "description": "Read a CSV copy for the screen. Nothing is saved until the user saves the table.",
-        "operationId": "import_characters_api_v1_films__film_id__characters__market_id__import_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "market_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Market Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "film_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Film Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_import_characters_api_v1_films__film_id__characters__market_id__import_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImportedCharactersResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Import Characters",
-        "tags": [
-          "Films"
         ]
       }
     },

@@ -19,42 +19,8 @@ export interface DriveScanLinkResponse {
 
 export type PipelineStepKey = "srt" | "translate" | "tts" | "render";
 
-/** waiting_names: waits for the character table of the film to be built or approved. */
-export type TranslationStatus =
-  | "idle"
-  | "queued"
-  | "translating"
-  | "waiting_names"
-  | "completed"
-  | "failed";
-
-export interface Film {
-  id: string;
-  name: string;
-}
-
-export interface CharacterRow {
-  source: string;
-  target: string;
-  gender: "male" | "female" | "unknown";
-  address: string;
-  /** Found in a later episode and not saved by the user yet. */
-  isNew: boolean;
-}
-
-export interface CharacterTable {
-  filmId: string;
-  marketId: string;
-  status: "none" | "review" | "ready";
-  version: number;
-  rows: CharacterRow[];
-  waitingCount: number;
-  /** Copies that could not be written, for example because Excel has them open. */
-  unsavedFiles: string[];
-}
-
 export interface MarketTranslationState {
-  status: TranslationStatus;
+  status: "idle" | "queued" | "translating" | "completed" | "failed";
   progressPct: number;
   translatedSrtPath?: string | null;
   errorMessage?: string | null;
@@ -66,7 +32,6 @@ export interface UpdateTaskPayload {
   pipelineSteps?: PipelineStepKey[];
   targetMarketId?: string | null;
   targetMarketIds?: string[];
-  filmId?: string | null;
 }
 
 export interface DriveOAuthStartResponse {
@@ -142,9 +107,8 @@ export interface DubTask {
   pipelineSteps?: PipelineStepKey[];
   targetMarketId?: string | null;
   targetMarketIds?: string[];
-  filmId?: string | null;
   marketTranslations?: Record<string, MarketTranslationState>;
-  translateStatus?: TranslationStatus;
+  translateStatus?: "idle" | "queued" | "translating" | "completed" | "failed";
   translateProgressPct?: number;
   translatedSrtPath?: string | null;
   translateErrorMessage?: string | null;
@@ -182,7 +146,6 @@ export interface CreateDriveBatchFileInput {
   pipelineSteps?: PipelineStepKey[];
   targetMarketId?: string | null;
   targetMarketIds?: string[];
-  filmId?: string | null;
   ocrConfig?: Partial<OcrConfig> | null;
 }
 
@@ -201,7 +164,6 @@ export interface InitUploadBatchFileInput {
   pipelineSteps?: PipelineStepKey[];
   targetMarketId?: string | null;
   targetMarketIds?: string[];
-  filmId?: string | null;
   ocrConfig?: Partial<OcrConfig> | null;
 }
 
@@ -296,9 +258,8 @@ export type TransVoiceSseEvent =
       outputDriveWebLink: string | null;
       targetMarketId?: string | null;
       targetMarketIds?: string[];
-      filmId?: string | null;
       marketTranslations?: Record<string, MarketTranslationState>;
-      translateStatus?: TranslationStatus;
+      translateStatus?: "idle" | "queued" | "translating" | "completed" | "failed";
       translateProgressPct?: number;
       translatedSrtPath?: string | null;
       translateErrorMessage?: string | null;
@@ -536,7 +497,7 @@ export interface AvailableTranslationItem {
   charsPerSecond: number;
   fileName: string;
   hasTranslatedSrt?: boolean;
-  translateStatus?: TranslationStatus | string;
+  translateStatus?: "idle" | "queued" | "translating" | "completed" | "failed" | string;
   translateProgressPct?: number;
   errorMessage?: string | null;
 }
@@ -546,7 +507,7 @@ export interface TaskSrtCompareResponse {
   taskId: string;
   fileName: string;
   srtStatus: string;
-  translateStatus: TranslationStatus;
+  translateStatus: "idle" | "queued" | "translating" | "completed" | "failed";
   translateProgressPct: number;
   translateErrorMessage: string | null;
   hasOriginalSrt: boolean;

@@ -29,7 +29,7 @@ Con số này là mốc so sánh: thay đổi mới không được làm giảm.
 | Nhập video: Drive, tải từ máy, quét `data/` | `/srt` | Có |
 | Bước 1, tạo SRT: OCR (mặc định), Faster-Whisper, Groq, kết hợp | `/srt` | Có |
 | Bước 2, dịch: Claude, dự phòng OpenAI và Gemini, có glossary | `/translate` | Có |
-| Bảng nhân vật theo bộ phim: AI lập và tự dùng cho mọi tập, sửa được trong app | `/srt`, `/translate` | Có code, **chưa thử với AI thật** |
+| Bảng nhân vật: AI tự lập cho từng video hoặc file SRT, từng thị trường, trước khi dịch | `/translate`, `/translate-srt` | Có code, **chưa thử với AI thật** |
 | Bước 3, giọng đọc: OmniVoice (mặc định), Gemini TTS | `/tts` | Có |
 | Bước 4, render: tách nhạc nền, che chữ gốc, ghi phụ đề | `/render` | Có |
 | Dịch file SRT không cần video: một hoặc nhiều thị trường, tiến độ, so sánh, tải về | `/translate-srt` | Có. Đã dịch thật TT012410 (2523 câu) sang 3 thị trường ngày 2026-12-28 |
@@ -74,9 +74,7 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 `SrtCompareModal.tsx` 1183, `transvoice_service.py` 975, `transVoiceApi.ts` 956, `SystemLogsWorkspace.tsx` 949, `BatchQueueTable.tsx` 928, `market_service.py` 915, `config.py` 906.
 
 **Giới hạn đã biết**
-- Bảng nhân vật: tiến trình xử lý video tắt đột ngột thì tập đang dịch dở và các tập đã vào hàng dịch của nó chỉ được xử lý khi mở lại app. Các tập còn chờ bảng thì tự chạy tiếp. Xóa file SRT dịch cũ của tập đang chờ bảng thì tập đó thôi chờ. Hai lần ghi CSV sát nhau có thể để lại file cũ hơn bảng, lần lưu sau sẽ đúng lại.
-- Bảng nhân vật nằm trên máy đã làm bộ phim. Đổi máy thì chép thư mục video sang rồi nhập file CSV trong đó. Chưa có nút xóa bộ phim, và trang Dịch SRT chưa dùng bảng này.
-- Sửa bảng nhân vật không đổi các tập đã dịch, phải bấm "Dịch lại". File CSV đang mở bằng Excel thì không ghi lại được cho tới lần lưu bảng sau.
+- Bảng nhân vật: mỗi video và file SRT một bảng riêng, nên hai tập của cùng một phim có thể ra tên khác nhau. Chỉ xem và sửa được bằng file CSV cạnh bản dịch, app chưa có chỗ hiện bảng. Sửa bảng xong phải bấm "Dịch lại".
 - Theo dõi máy dựa vào mã trong `data/.worker-machine-id`: xóa `data/` thì hiện thành máy mới, chép nguyên `data/` thì hai máy bị tính là một. Mở app qua tên miền thì tính là máy đang chạy app.
 - "Đang mở app" trễ tối đa khoảng 10 phút, và app thu nhỏ hoặc nằm ở tab khác thì không tính. Hết phiên mà không bấm đăng xuất vẫn hiện "Đã đăng nhập, không mở app".
 - Phân quyền chỉ chặn lúc bắt đầu việc. Việc đã xếp hàng vẫn chạy hết sau khi thu quyền, và dữ liệu trên máy không bị ẩn.

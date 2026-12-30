@@ -190,8 +190,6 @@ class DubTask(Base):
     ocr_config: Mapped[dict[str, Any] | None] = mapped_column(_JSONType, nullable=True)
     # Episode-level SRT confidence summary ({"score", "cueCount", "lowCount", "engine"}).
     srt_quality: Mapped[dict[str, Any] | None] = mapped_column(_JSONType, nullable=True)
-    # The film this video is an episode of (`models/film.py`); NULL = translate without its table.
-    film_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     source_type: Mapped[str] = mapped_column(Text, nullable=False)
     source_drive_file_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     tus_upload_id: Mapped[str | None] = mapped_column(Text, nullable=True, unique=True)

@@ -28,12 +28,12 @@ Ví dụ: API là quầy nhận đơn, worker là bếp. Quầy ghi đơn vào s
 
 | Nơi | Nội dung |
 | --- | --- |
-| SQLite trên máy | `dub_batches`, `dub_tasks`, `dub_task_chunks`, `narrations`, `render_jobs`, `srt_jobs`, `srt_job_markets`, `films`, `film_characters` |
+| SQLite trên máy | `dub_batches`, `dub_tasks`, `dub_task_chunks`, `narrations`, `render_jobs`, `srt_jobs`, `srt_job_markets` |
 | Supabase | `profiles`, `user_drive_credentials`, `markets`, `market_global_config`, glossary, `api_usage_logs`, `transvoice_event_logs`, `worker_machines`, `job_runs`, `user_activity` |
-| `data/<video>/` | `<video>.mp4`, `<video>.srt`, `<video>.<MARKET>.srt`, `.mp3`, `.mp4`, `.csv` (bản sao bảng nhân vật) |
+| `data/<video>/` | `<video>.mp4`, `<video>.srt`, `<video>.<MARKET>.srt`, `.mp3`, `.mp4`, `<video>.<MARKET>.csv` (bảng nhân vật) |
 | `data/.nozvi_machine.json` | Chế độ phần cứng, giọng và tốc độ đọc của máy này (`shared/machine_settings.py`) |
 | `data/.worker-machine-id` | Mã của máy này, khóa chính của `worker_machines` (`shared/machine_identity.py`) |
-| `data/_SRT/<tên>/` | File SRT dịch riêng, không gắn với video: `<tên>.srt`, `<tên>.<MARKET>.srt`. Phần quét video bỏ qua folder này |
+| `data/_SRT/<tên>/` | File SRT dịch riêng, không gắn với video: `<tên>.srt`, `<tên>.<MARKET>.srt`, `<tên>.<MARKET>.csv` (bảng nhân vật của file). Phần quét video bỏ qua folder này |
 | `data/.narration`, `.translation-cache`, `.models`, `.voices` | Cache, model và giọng mẫu |
 
 Supabase có đúng 9 bảng trên, tạo bởi `alembic/versions/1001_baseline.py`. Nhóm đầu chỉ có trên máy. Chế độ `LOCAL_STATE_MODE=postgres` đã tắt, code của nó chưa gỡ.
@@ -49,7 +49,7 @@ Tầng trên được gọi tầng dưới, không ngược lại:
 | `pipeline` | Batch, task, tải file, quét `data/`, log, theo dõi |
 | `asr`, `ocr` | Bước 1: nghe lời thoại, đọc chữ trên hình |
 | `speakers` | Tách người nói, vai nam/nữ, câu cao trào. `sidecar/` chạy ở tiến trình con |
-| `translation` | Bước 2: dịch, glossary, cache theo lô, so sánh SRT. `srt_jobs.py` dịch file SRT không có video. `film_*.py` lập và dùng bảng nhân vật của bộ phim |
+| `translation` | Bước 2: dịch, glossary, cache theo lô, so sánh SRT. `srt_jobs.py` dịch file SRT không có video. `characters.py` lập và dùng bảng nhân vật |
 | `narration`, `tts` | Bước 3: duyệt lời đọc và tổng hợp, các engine giọng và kiểm tra chất lượng |
 | `render` | Bước 4: tách nhạc nền, trộn âm, phụ đề, mã hóa |
 | `markets` | Thị trường và cấu hình chung (cả nhóm dùng chung), giọng và tốc độ riêng từng máy, chi phí. Khóa dịch vụ chỉ đọc từ `.env` |
@@ -81,8 +81,7 @@ Tất cả realtime dùng **một** kết nối SSE trong `TransVoiceUploadConte
 | Thêm cột cho task, narration, render | `models/`, `core/local_db.py`. Không cần migration, các bảng này không có trên cloud |
 | Thêm cột cho bảng trên Supabase | `models/`, migration mới sau `1001_baseline` |
 | Đổi cách dịch một thị trường (prompt, thuật ngữ, cache) | `translate_text_for_market` trong `translation/srt_translator.py`, dùng cho cả video và trang Dịch SRT |
-| Đổi lúc nào một tập lập bảng nhân vật, chờ hay dịch tiếp | `read_episode` trong `translation/film_extraction.py`, `resume_waiting` trong `translation/srt_translator.py` |
-| Đổi nội dung, giới hạn hay file CSV của bảng nhân vật | `translation/film_characters.py`, `translation/film_files.py` |
+| Đổi cách AI đọc nhân vật, hay file CSV của bảng nhân vật | `translation/characters.py`, `translation/characters_csv.py`, dùng cho cả video và trang Dịch SRT |
 | Thêm nhà cung cấp dịch | `translation/translation_providers.py` |
 | Thêm engine giọng | `tts/`, `narration/narration_render.py`, `markets/` |
 | Đổi cách gộp dòng thành câu khi tạo giọng | `narration/narration_grouping.py` |

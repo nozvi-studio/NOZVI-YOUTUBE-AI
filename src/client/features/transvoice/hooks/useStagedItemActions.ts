@@ -91,13 +91,6 @@ export function useStagedItemActions({
     );
   };
 
-  /** For one waiting video, or for all of them. */
-  const handleUpdateStagedFilm = (itemKey: string | null, filmId: string | null) => {
-    setStagedItems((prev) =>
-      prev.map((item) => (itemKey === null || item.key === itemKey ? { ...item, filmId } : item))
-    );
-  };
-
   const handleUpdateStagedOcrBand = (
     itemKey: string,
     band: OcrBand | null
@@ -171,7 +164,6 @@ export function useStagedItemActions({
               pipelineSteps: item.pipelineSteps ?? ["srt"],
               targetMarketId: marketIds[0] ?? null,
               targetMarketIds: marketIds,
-              filmId: item.filmId ?? null,
               ocrConfig: item.ocrBand ? { bands: [item.ocrBand] } : null,
             };
           }),
@@ -205,7 +197,6 @@ export function useStagedItemActions({
     handleUpdateStagedSteps,
     handleUpdateStagedMarkets,
     handleBulkApplyStagedSteps,
-    handleUpdateStagedFilm,
     handleUpdateStagedOcrBand,
     handleBulkApplyStagedOcrBand,
     submitStagedSubset,

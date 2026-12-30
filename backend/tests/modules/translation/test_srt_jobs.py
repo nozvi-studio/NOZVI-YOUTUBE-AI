@@ -47,6 +47,9 @@ class _Case:
         self.usage = []
         self.events = []
         self.logs = []
+        self.names = []  # What the AI finds, or an error.
+        self.reads = 0
+        self.blocks = []
 
     async def _default_translate(self, market, _progress, _should_pause):
         return [f"{market.code}-{cue.text}" for cue in CUES]
@@ -89,7 +92,8 @@ async def case(tmp_path, monkeypatch):
         market = next((m for m in env.markets if m.id == market_id), None)
         return market, "prompt", []
 
-    async def fake_translate(_text, cues, *, job_id, market, on_progress, should_pause, data_dir, **_kwargs):
+    async def fake_translate(_text, cues, *, job_id, market, on_progress, should_pause, data_dir, characters_block, **_kwargs):
+        env.blocks.append(characters_block)
         cache = data_dir / ".translation-cache" / str(job_id) / str(market.id)
         (cache / "hash").mkdir(parents=True, exist_ok=True)
         texts = await env.translate(market, on_progress, should_pause)
@@ -100,6 +104,23 @@ async def case(tmp_path, monkeypatch):
 
     async def record_usage(_db, _result, **values):
         env.usage.append(values)
+
+    async def read_names(_cues, *, chain, should_stop, **_kwargs):
+        env.reads += 1
+        if await should_stop():
+            raise TranslationPausedError("paused")
+        if isinstance(env.names, Exception):
+            raise env.names
+        if env.names:
+            chain.spent.append(SimpleNamespace(cost_usd=0.5))
+        return env.names
+
+    def chain(_providers):
+        spent = []
+        return SimpleNamespace(spent=spent, usage_breakdown=lambda: spent)
+
+    async def no_glossary(*_args):
+        return []
 
     async def all_markets(_db):
         return env.markets
@@ -123,6 +144,9 @@ async def case(tmp_path, monkeypatch):
     monkeypatch.setattr(srt_jobs, "_load_markets", all_markets)
     monkeypatch.setattr(srt_jobs, "translate_text_for_market", fake_translate)
     monkeypatch.setattr(srt_jobs, "record_translation_usage", record_usage)
+    monkeypatch.setattr(srt_jobs, "build_translation_chain", chain)
+    monkeypatch.setattr(srt_jobs.characters, "extract_characters", read_names)
+    monkeypatch.setattr(srt_jobs.characters, "glossary_terms", no_glossary)
     monkeypatch.setattr(srt_jobs, "safe_record_event_log", record_log)
     monkeypatch.setattr(srt_jobs.sse_hub, "emit_pg_notify", capture)
     monkeypatch.setattr(srt_jobs, "_slots", asyncio.Semaphore(srt_jobs.MAX_PARALLEL_MARKETS))
@@ -659,3 +683,60 @@ async def test_files_from_the_hidden_folder_are_moved_once(case):
 async def test_job_without_a_folder_never_points_at_the_shared_one(case):
     with pytest.raises(ValueError):
         srt_jobs.job_dir(SrtJob(id=uuid4(), user_id=uuid4(), file_name="a.srt", cue_count=1, folder_name=""))
+
+
+NAMES = [{"source": "你好", "target": "Ni Hao", "gender": "male", "address": "xưng ta"}]
+
+
+@pytest.mark.asyncio
+async def test_the_characters_of_a_file_are_read_once_and_used_by_every_run(case):
+    case.names = NAMES
+    job, ids = await case.add(*case.markets[:2])
+    await case.run(job, ids)
+    await _finish_all()
+    assert await case.states(job) == {"KR": ("completed", 100), "VN": ("completed", 100)}
+    assert case.reads == 2 and all('"你好" => "Ni Hao"' in block for block in case.blocks)
+    async with case.factory() as db:
+        assert [row.cost_usd for row in await srt_jobs.job_markets(db, job.id)] == pytest.approx([0.51, 0.51])
+    assert len(case.usage) == 4 and {u["service_type"] for u in case.usage} == {"srt_translation"}
+
+    # Corrected in Excel, then translated again: not read again, and the correction counts.
+    table = srt_jobs.characters_path(job, "KR")
+    table.write_bytes(table.read_bytes().replace("Ni Hao".encode(), "Nhĩ Hảo".encode()))
+    async with case.factory() as db:
+        again = await srt_jobs.queue_markets(db, job, case.markets[:1])
+    await case.run(job, again)
+    assert case.reads == 2 and "Nhĩ Hảo" in case.blocks[-1]
+
+
+@pytest.mark.asyncio
+async def test_a_file_is_still_translated_when_its_characters_cannot_be_read(case):
+    case.names = RuntimeError("down")
+    job, ids = await case.add(case.markets[0])
+    await case.run(job, ids)
+    await _finish_all()
+    assert (await case.states(job))["KR"] == ("completed", 100)
+    assert case.blocks == [""] and not srt_jobs.characters_path(job, "KR").exists()
+    assert "srt_job_characters_skipped" in [kind for kind, _message, _values in case.logs]
+
+
+@pytest.mark.asyncio
+async def test_a_damaged_table_stops_the_file_and_is_not_overwritten(case):
+    job, ids = await case.add(case.markets[0])
+    table = srt_jobs.characters_path(job, "KR")
+    table.write_bytes(b"a,b\n1,2\n")
+    await case.run(job, ids)
+    async with case.factory() as db:
+        [row] = await srt_jobs.job_markets(db, job.id)
+    assert row.status == "failed" and "phim.KR.csv" in row.error_message
+    assert table.read_bytes() == b"a,b\n1,2\n" and case.blocks == []
+
+
+@pytest.mark.asyncio
+async def test_deleting_a_file_deletes_its_character_table(case):
+    case.names = NAMES
+    job, ids = await case.add(case.markets[0])
+    await case.run(job, ids)
+    async with case.factory() as db:
+        await srt_jobs.delete(db, job)
+    assert not srt_jobs.job_dir(job).exists()
