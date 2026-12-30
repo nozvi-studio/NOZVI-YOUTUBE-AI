@@ -2,6 +2,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+import time
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -131,7 +132,9 @@ async def case(tmp_path, monkeypatch):
 
 
 async def _until(condition):
-    for _ in range(300):
+    # By the clock: on Windows a 10 ms sleep can return at once, so counting sleeps gives up early.
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
         if condition():
             return
         await asyncio.sleep(0.01)

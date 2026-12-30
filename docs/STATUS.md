@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-29**, nhánh `feat/market-access` (phân quyền thị trường, chưa merge).
+Cập nhật: **2026-12-30**, sau khi merge `feat/market-access` vào `dev`.
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -8,12 +8,12 @@ File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGE
 Pipeline 4 bước đã có đủ code, và theo `nozvi-pipeline.md` đã render ra video thật trên máy local (chưa chạy lại trong lần cập nhật này). Code vừa được chia lại theo module và chuyển sang repo này từ `NOZVI-AI-01` (nhánh `refactor/modular`).
 Công cụ nội bộ, chạy trên nhiều máy (chốt ngày 2026-12-24), phần giấy phép sẽ bàn sau. Mục tiêu và user story: [PRD.md](PRD.md).
 
-## Kết quả kiểm tra (2026-12-28, lần merge gần nhất)
+## Kết quả kiểm tra (2026-12-30, lần merge gần nhất)
 
 | Kiểm tra | Kết quả |
 | --- | --- |
-| Test backend | 776 đạt, 0 lỗi |
-| Test frontend | 93 đạt, 0 lỗi |
+| Test backend | 825 đạt, 0 lỗi |
+| Test frontend | 136 đạt, 0 lỗi |
 | TypeScript và Vite build | Đạt, cảnh báo một chunk trên 500 kB |
 | `lint-imports` | Đạt, 2 ngoại lệ đã biết |
 | E2E Playwright | 9 đạt, 0 lỗi |
@@ -32,7 +32,7 @@ Con số này là mốc so sánh: thay đổi mới không được làm giảm.
 | Bước 3, giọng đọc: OmniVoice (mặc định), Gemini TTS | `/tts` | Có |
 | Bước 4, render: tách nhạc nền, che chữ gốc, ghi phụ đề | `/render` | Có |
 | Dịch file SRT không cần video: một hoặc nhiều thị trường, tiến độ, so sánh, tải về | `/translate-srt` | Có. Đã dịch thật TT012410 (2523 câu) sang 3 thị trường ngày 2026-12-28 |
-| Phân quyền thị trường theo tài khoản, quản lý bằng Google Sheet | `scripts/market_access_sheet.gs`, `supabase/functions/market-access` | Có code. Đã nâng cấp database, cài Sheet và hàm (2026-12-29), tải danh sách chạy được. **Chưa thử xong phần Áp dụng** |
+| Phân quyền thị trường theo tài khoản, quản lý bằng Google Sheet | `scripts/market_access_sheet.gs`, `supabase/functions/market-access` | Có code. Có. Đã cài và thử trên Supabase thật (2026-12-30) |
 | Thị trường, nhật ký, cài đặt, dọn ổ đĩa | `/markets`, `/logs`, `/settings` | Có |
 | Xóa từng file của video, nút "Dọn cache" | Nút "Xóa" ở 4 bước, `/settings` | Có, xóa hẳn không qua thùng rác. Xóa video gốc thì không tách lại phụ đề hay render lại được |
 | Giao diện tối (mặc định) và sáng, chọn trong Cài đặt > Tùy chọn vận hành, lưu theo máy | `src/client/utils/theme.ts` | Có. Mở `/` vào thẳng bước 1 TransVoice |
@@ -44,7 +44,7 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 ## Việc cần chú ý
 
 **Trước khi triển khai**
-- Phân quyền thị trường: database chung đã ở bản `1002_market_access`, code cũ vẫn chạy được. Việc còn lại: thử Áp dụng với một tài khoản riêng, merge, cập nhật code trên các máy. Cách cài Sheet: [README](../README.md), mục "Phân quyền bằng Google Sheet".
+- Phân quyền thị trường: database chung đã ở bản `1002_market_access`, code cũ vẫn chạy được. Việc còn lại: cập nhật code trên các máy. Cách cài Sheet: [README](../README.md), mục "Phân quyền bằng Google Sheet".
 - Khóa `anon` kiểu cũ của Supabase ngừng hoạt động đầu năm 2027. Cần kiểm tra app đang dùng khóa nào trong `.env` và đổi sang khóa mới. Chưa làm.
 - Từ 2026-12-25 nhóm dùng project Supabase mới (`1001_baseline`). Project cũ không còn ai dùng, giữ đến ít nhất 2027-01-24 để phòng khi cần quay lại. **Không chạy lệnh `reset`:** nó xóa sạch project đang dùng.
 - Máy nào cập nhật code mà chưa đổi `.env` thì app không mở và báo rõ. Làm theo [SETUP.md](../SETUP.md), mục "Chuyển máy sang cơ sở dữ liệu mới".
@@ -73,7 +73,6 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 - Phân quyền chỉ chặn lúc bắt đầu việc. Việc đã xếp hàng vẫn chạy hết sau khi thu quyền, và dữ liệu trên máy không bị ẩn.
 - Phân quyền kiểm tra trong app chạy trên từng máy. Nó ngăn làm nhầm, không ngăn được người cố ý sửa code hoặc dùng `DATABASE_URL` trong `.env` của máy mình.
 - Mật khẩu gõ trong Google Sheet được xóa khỏi ô sau khi áp dụng, nhưng còn trong lịch sử phiên bản của file. Thu lại quyền cũng không tự đăng xuất người dùng.
-- Test `test_cancel_stops_running_markets_and_queued_ones_never_start` lúc đạt lúc không trên một máy chậm (3 trong 12 lần), kể cả với code trước nhánh này. Chưa sửa.
 - Nhiều máy: giọng, tốc độ đọc, số ký tự/giây và câu cao trào lưu ở `data/.nozvi_machine.json` theo mã thị trường, không tự sang máy khác. Cùng một video, hai máy có thể ra giọng và độ dài bản dịch khác nhau. Mất thư mục `data/` thì phải chỉnh lại. Đã chọn giọng mà máy thiếu file thì tạo giọng dừng và báo lỗi. Riêng giọng mẫu cao trào thiếu file thì vẫn dùng giọng thường mà không báo.
 - Chạy kiểm tra máy chỉ áp dụng cho máy đang chạy app. Mở trang web từ máy khác thì bị từ chối kèm thông báo.
 - Thị trường trùng mã: project cũ có 7 bản cho 3 mã (KR 3, PH 3, VI 1). Khi chép sang project mới, mỗi mã giữ một bản, video trên máy tự nối theo khi mở danh sách. Nếu hai bản cùng mã đều có lời đọc sửa tay thì app dùng bản của thị trường đang dùng, bản kia vẫn nằm trong SQLite nhưng không hiện.
