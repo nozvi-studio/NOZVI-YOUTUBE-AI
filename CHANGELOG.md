@@ -18,6 +18,21 @@ Mẫu:
 
 ---
 
+## feat/vina-tts
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-31
+- **Mục tiêu:** lồng tiếng nhiều ngôn ngữ bằng vina-tts, chạy ngay trên máy, không cần card đồ họa và không mất phí.
+- **Đã xong:**
+  - Chọn nhà cung cấp giọng đọc ở bước 3 hoặc trong Cài đặt, bấm Lưu thì máy đó giữ lựa chọn. Máy khác không bị đổi theo.
+  - vina-tts đọc 10 ngôn ngữ: Anh, Hàn, Nhật, Indonesia, Tây Ban Nha, Pháp, Ả Rập, Hindi, Nga, Thổ Nhĩ Kỳ. Philippines, Thái Lan và Việt Nam tự dùng OmniVoice.
+  - Trang Thị trường có danh sách 5 giọng nữ và 5 giọng nam để chọn và nghe thử.
+  - `setup-nozvi.bat` tự cài phần còn thiếu, `start-nozvi.bat` tự mở vina-tts cùng app.
+  - Trang Nhật ký ghi ai thêm, bật, tắt, xóa hoặc sửa mã, tên, ngôn ngữ, ghi chú dịch của thị trường, có bộ lọc "Thị trường".
+  - Google Sheet có trang "Sự kiện" giống Nhật ký của app. Bật tắt thị trường trong Sheet cũng được ghi vào Nhật ký của app. Chi phí không được đưa sang Sheet.
+  - Bỏ ô "Kích hoạt" bị trùng với nút "Tạm tắt" khi sửa thị trường. Ô này chỉ còn khi thêm mới.
+- **Còn lại:** chạy trọn `setup-nozvi.bat` và làm thử một video trên máy chạy app thật. Dán lại `index.ts` và `market_access_sheet.gs`, thử trang Sự kiện trên Sheet thật (database chung đã nâng cấp lên `1004_sheet_events` ngày 2026-12-31). Cập nhật code trên các máy.
+- **Phạm vi:** 38 file code và cài đặt (9 file mới). Có migration `1004_sheet_events`: chỉ thêm quyền cho hàm của Google Sheet, không đổi bảng hay dữ liệu. Ảnh hưởng bước Giọng đọc, Thị trường, Cài đặt, cài đặt máy và khởi động app. Cách tạo giọng bằng OmniVoice và Gemini giữ nguyên.
+- **Kiểm tra:** 311 test backend (`narration`, `tts`, `markets`, `contracts`, `shared`), 12 test frontend liên quan (159 test frontend đạt trước khi sửa lỗi review), `lint-imports` và build đạt. Đã tạo giọng thật từ SRT tiếng Hàn 5 câu bằng server mở theo lệnh của `start-nozvi.bat`. Đã xem bước 3, Cài đặt và Thị trường trên trình duyệt với API giả lập. Review độc lập: 5 lỗi quan trọng, 7 lỗi nhỏ. Đã sửa 5 lỗi quan trọng (cài vina-tts lỗi làm dừng cả bộ cài, đọc nhầm ngôn ngữ có tên gần giống, máy vẫn dùng Gemini sau khi cả nhóm đã tắt, nhiều video cùng lúc làm server quá tải, vina-tts lọt vào cấu hình chung) và 6 lỗi nhỏ; 1 lỗi nhỏ ghi trong STATUS. Phần nhật ký thị trường làm sau review: thêm 3 test, sửa 1 test, 122 test backend của `markets`, `contracts`, nhật ký và phân quyền đạt, build đạt. Phần sự kiện trong Google Sheet: thêm 9 test, 67 test của Sheet, hàm Supabase và câu chữ giao diện, 51 test backend (`contracts`, phiên bản database) đạt; chưa chạy trên Sheet và Supabase thật. Khi merge: 923 test backend, 169 test frontend, `lint-imports`, build và 9 test E2E đạt. Lượt E2E đầu có 1 test lỗi (`phase3MockBoundary`, hết 5 giây chờ trang tải lại sau khi kết nối Drive); chạy lại riêng 5 lần và chạy lại cả bộ đều đạt, chưa rõ nguyên nhân.
+
 ## feat/shared-config-lock
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-30
 - **Mục tiêu:** thành viên không sửa nhầm cấu hình của cả nhóm, vẫn tự chỉnh được giọng và tốc độ đọc.

@@ -2141,6 +2141,16 @@
             "format": "uuid",
             "title": "Userid",
             "type": "string"
+          },
+          "vinaVoiceFemale": {
+            "default": "",
+            "title": "Vinavoicefemale",
+            "type": "string"
+          },
+          "vinaVoiceMale": {
+            "default": "",
+            "title": "Vinavoicemale",
+            "type": "string"
           }
         },
         "required": [
@@ -2823,6 +2833,21 @@
         "title": "RetryFailedBatchResponse",
         "type": "object"
       },
+      "SaveTtsProviderRequest": {
+        "properties": {
+          "provider": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "title": "SaveTtsProviderRequest",
+        "type": "object"
+      },
       "ScanRequest": {
         "properties": {
           "channels": {
@@ -3471,6 +3496,62 @@
         "title": "TtsHealthRequest",
         "type": "object"
       },
+      "TtsProviderChoiceResponse": {
+        "description": "The voice provider of this machine and what may be chosen instead.",
+        "properties": {
+          "isSaved": {
+            "title": "Issaved",
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/TtsProviderOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "vinaLanguages": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "title": "Vinalanguages",
+            "type": "object"
+          }
+        },
+        "required": [
+          "provider",
+          "isSaved",
+          "options",
+          "vinaLanguages"
+        ],
+        "title": "TtsProviderChoiceResponse",
+        "type": "object"
+      },
+      "TtsProviderOption": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "ready"
+        ],
+        "title": "TtsProviderOption",
+        "type": "object"
+      },
       "UpdateGlossaryTermRequest": {
         "properties": {
           "caseSensitive": {
@@ -3761,6 +3842,30 @@
               }
             ],
             "title": "Ttsvoicemale"
+          },
+          "vinaVoiceFemale": {
+            "anyOf": [
+              {
+                "maxLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vinavoicefemale"
+          },
+          "vinaVoiceMale": {
+            "anyOf": [
+              {
+                "maxLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vinavoicemale"
           }
         },
         "title": "UpdateMarketRequest",
@@ -5202,6 +5307,78 @@
         ]
       }
     },
+    "/api/v1/markets/tts-provider": {
+      "get": {
+        "description": "The voice provider this machine uses and the ones this account may choose.",
+        "operationId": "get_tts_provider_api_v1_markets_tts_provider_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TtsProviderChoiceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Tts Provider",
+        "tags": [
+          "Markets"
+        ]
+      },
+      "put": {
+        "description": "Choose the voice provider of this machine. Other machines are not affected.",
+        "operationId": "save_tts_provider_api_v1_markets_tts_provider_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveTtsProviderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TtsProviderChoiceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Tts Provider",
+        "tags": [
+          "Markets"
+        ]
+      }
+    },
     "/api/v1/markets/usage/daily": {
       "get": {
         "description": "Get daily API cost and model usage summary.",
@@ -5248,6 +5425,97 @@
           }
         ],
         "summary": "Get Daily Api Usage",
+        "tags": [
+          "Markets"
+        ]
+      }
+    },
+    "/api/v1/markets/vina-voices": {
+      "get": {
+        "description": "The built-in voices of vina-tts, the same ones for every language.",
+        "operationId": "list_vina_voices_api_v1_markets_vina_voices_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "title": "Response List Vina Voices Api V1 Markets Vina Voices Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Vina Voices",
+        "tags": [
+          "Markets"
+        ]
+      }
+    },
+    "/api/v1/markets/vina-voices/{voice_id}/preview": {
+      "get": {
+        "description": "A short sentence in this voice and language.",
+        "operationId": "preview_vina_voice_api_v1_markets_vina_voices__voice_id__preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "voice_id",
+            "required": true,
+            "schema": {
+              "title": "Voice Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "required": true,
+            "schema": {
+              "maxLength": 8,
+              "minLength": 2,
+              "title": "Lang",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Vina Voice",
         "tags": [
           "Markets"
         ]

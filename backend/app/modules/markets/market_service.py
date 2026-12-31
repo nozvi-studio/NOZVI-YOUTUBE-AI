@@ -2,8 +2,10 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 import logging
 from pathlib import Path
+import wave
 from uuid import UUID, uuid4
 
+import httpx
 from fastapi import HTTPException
 from sqlalchemy import desc, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -19,6 +21,8 @@ from backend.app.schemas.market import (
     DeleteMarketResponse,
     MarketGlobalConfigResponse,
     MarketResponse,
+    TtsProviderChoiceResponse,
+    TtsProviderOption,
     UpdateMarketGlobalConfigRequest,
     UpdateMarketRequest,
 )
@@ -28,7 +32,8 @@ from backend.app.modules.translation.translation_prompt import (
 from backend.app.shared import machine_settings
 from backend.app.shared.market_machine_settings import save_machine_settings, with_machine_settings
 from backend.app.modules.translation import translation_providers
-from backend.app.modules.tts import tts_engines
+from backend.app.modules.pipeline.transvoice_logs import safe_record_event_log
+from backend.app.modules.tts import provider_choice, tts_engines, tts_vina
 
 logger = logging.getLogger(__name__)
 
@@ -221,6 +226,79 @@ async def update_global_config(
     config.updated_at = datetime.now(timezone.utc)
     await db.commit()
     return _serialize_global_config(config)
+
+
+async def get_tts_provider_choice(db: AsyncSession, *, is_admin: bool) -> TtsProviderChoiceResponse:
+    config = await _get_or_create_global_config(db)
+    active = provider_choice.active_provider(config)
+    offered = provider_choice.selectable_providers(config, is_admin=is_admin)
+    if active not in offered:
+        # An admin chose it on this machine: show it, although this account cannot choose it.
+        offered.append(active)
+    vina_ready = await tts_vina.is_ready(settings.VINA_TTS_API_URL)
+    markets = await list_markets(db)
+    return TtsProviderChoiceResponse(
+        provider=active,
+        is_saved=provider_choice.saved_provider() is not None,
+        options=[TtsProviderOption(id=p, ready=p != tts_vina.PROVIDER or vina_ready) for p in offered],
+        vina_languages={
+            m.id: language for m in markets if (language := provider_choice.vina_language(m)) is not None
+        },
+    )
+
+
+async def save_tts_provider_choice(
+    db: AsyncSession, provider: str, *, is_admin: bool
+) -> TtsProviderChoiceResponse:
+    config = await _get_or_create_global_config(db)
+    if provider not in provider_choice.selectable_providers(config, is_admin=is_admin):
+        raise HTTPException(status_code=403, detail="Bạn chưa được dùng nhà cung cấp giọng đọc này.")
+    try:
+        # A member may use Gemini only while the team does, so the machine follows the team there.
+        follows_team = provider == provider_choice.GEMINI and not is_admin
+        machine_settings.save_tts_provider(None if follows_team else provider)
+    except OSError as err:
+        raise HTTPException(
+            status_code=503,
+            detail="Chưa lưu được cài đặt trên máy này. Hãy thử lại.",
+        ) from err
+    return await get_tts_provider_choice(db, is_admin=is_admin)
+
+
+async def get_vina_voice_preview(voice_id: str, language: str) -> Path:
+    """A short sentence in this voice, made on first use and kept on this machine."""
+    if voice_id not in {v.voice_id for v in tts_vina.VOICES} or language not in tts_vina.LANGUAGES:
+        raise HTTPException(status_code=404, detail="Không tìm thấy giọng này.")
+    # The scan for videos in the data folder skips names that start with a dot.
+    path = Path(settings.MEDIA_DATA_DIR).resolve() / ".vina_preview" / f"{language}-{voice_id}.wav"
+    if path.is_file():
+        return path
+    try:
+        async with httpx.AsyncClient() as client:
+            pcm = await tts_vina.synthesize_vina_pcm(
+                client=client,
+                api_url=settings.VINA_TTS_API_URL,
+                text=tts_vina.PREVIEW_TEXTS[language],
+                language=language,
+                voice=voice_id,
+            )
+    except tts_engines.TtsEngineError as err:
+        raise HTTPException(status_code=503, detail=str(err)) from err
+    if not pcm:
+        raise HTTPException(status_code=503, detail="vina-tts chưa đọc được câu nghe thử. Hãy thử lại.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    unfinished = path.with_name(f"{path.stem}-{uuid4().hex[:8]}.part")
+    with wave.open(str(unfinished), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(tts_engines.SAMPLE_RATE)
+        out.writeframes(pcm)
+    try:
+        unfinished.replace(path)
+    except PermissionError:
+        # Another request finished the same preview and is sending it right now.
+        unfinished.unlink(missing_ok=True)
+    return path
 
 
 async def check_omnivoice_connection(
@@ -576,6 +654,54 @@ async def _ensure_code_free(
     )
 
 
+_SHARED_FIELD_LABELS = {"code": "mã", "name": "tên", "target_language": "ngôn ngữ đích"}
+
+
+async def _log_market(
+    db: AsyncSession, actor_id: UUID | None, event_type: str, message: str, code: str
+) -> None:
+    """Tell the log page who changed a shared market. The change is saved already and stays."""
+    try:
+        entry = await safe_record_event_log(
+            db,
+            level="info",
+            event_type=event_type,
+            message=message,
+            actor_id=actor_id,
+            metadata={"marketCode": code},
+        )
+        if entry is None:
+            logger.warning("event=market_change_not_logged type=%s market=%s", event_type, code)
+        else:
+            await db.commit()
+    except Exception as err:
+        logger.warning(
+            "event=market_change_not_logged type=%s market=%s error=%s", event_type, code, type(err).__name__
+        )
+
+
+async def _log_shared_changes(
+    db: AsyncSession, actor_id: UUID | None, code: str, name: str, before: dict, after: dict
+) -> None:
+    title = f"[{code}] {name}"
+    if "is_active" in after:
+        event_type, verb = (
+            ("market_enabled", "Kích hoạt") if after["is_active"] else ("market_disabled", "Tạm tắt")
+        )
+        await _log_market(db, actor_id, event_type, f"{verb} thị trường {title}.", code)
+    edits = [
+        f"{label} ({before[field]} thành {after[field]})"
+        for field, label in _SHARED_FIELD_LABELS.items()
+        if field in after
+    ]
+    if "lang_notes" in after:
+        edits.append("ghi chú dịch")
+    if edits:
+        await _log_market(
+            db, actor_id, "market_updated", f"Sửa thị trường {title}: {', '.join(edits)}.", code
+        )
+
+
 async def create_market(
     user_id: UUID,
     payload: CreateMarketRequest,
@@ -606,6 +732,8 @@ async def create_market(
             status_code=409,
             detail=f"Mã thị trường '{payload.code}' đã tồn tại.",
         ) from err
+    created = f"Thêm thị trường [{market.code}] {market.name}."
+    await _log_market(db, user_id, "market_created", created, market.code)
     # Leftovers of a deleted market must not hide the values just entered.
     machine_settings.clear_market_settings(market.code)
     _save_on_this_machine(
@@ -620,8 +748,14 @@ async def update_market(
     market_id: UUID,
     payload: UpdateMarketRequest,
     db: AsyncSession,
+    *,
+    actor_id: UUID | None = None,
 ) -> MarketResponse:
     market = await _find_market(market_id, db)
+
+    for gender, voice in (("male", payload.vina_voice_male), ("female", payload.vina_voice_female)):
+        if voice and not tts_vina.is_voice(voice, gender):
+            raise HTTPException(status_code=422, detail="Giọng vina-tts này không có trong danh sách.")
 
     old_code = market.code
     new_code = payload.code if payload.code is not None else old_code
@@ -638,6 +772,7 @@ async def update_market(
     # The form sends every field; only a real change may touch `updated_at`.
     shared_changed = {k: v for k, v in shared.items() if v is not None and v != getattr(market, k)}
     if shared_changed:
+        before = {name: getattr(market, name) for name in shared_changed}
         for name, value in shared_changed.items():
             setattr(market, name, value)
         market.updated_at = datetime.now(timezone.utc)
@@ -649,6 +784,7 @@ async def update_market(
                 status_code=409,
                 detail="Mã thị trường bị trùng lặp.",
             ) from err
+        await _log_shared_changes(db, actor_id, market.code, market.name, before, shared_changed)
     if new_code != old_code:
         machine_settings.copy_market_settings(old_code, new_code)
 
@@ -670,6 +806,8 @@ async def update_market(
         for name, value in (
             ("tts_voice_male", payload.tts_voice_male),
             ("tts_voice_female", payload.tts_voice_female),
+            ("vina_voice_male", payload.vina_voice_male),
+            ("vina_voice_female", payload.vina_voice_female),
             ("tts_ref_text_male", payload.tts_ref_text_male),
             ("tts_ref_text_female", payload.tts_ref_text_female),
         )
@@ -687,11 +825,14 @@ async def update_market(
 async def delete_market(
     market_id: UUID,
     db: AsyncSession,
+    *,
+    actor_id: UUID | None = None,
 ) -> DeleteMarketResponse:
     market = await _find_market(market_id, db)
-    code = market.code
+    code, name = market.code, market.name
     await db.delete(market)
     await db.commit()
+    await _log_market(db, actor_id, "market_deleted", f"Xóa thị trường [{code}] {name}.", code)
     try:
         machine_settings.clear_market_settings(code)
         for gender in ("male", "female"):

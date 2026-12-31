@@ -3,8 +3,8 @@
     Start NOZVI Studio from one console window.
 
 .DESCRIPTION
-    Called by start-nozvi.bat. Starts the backend API, media worker, OmniVoice server, optional
-    3-stem sidecar and the Vite frontend as hidden processes, writes their output to logs\,
+    Called by start-nozvi.bat. Starts the backend API, media worker, OmniVoice server, vina-tts
+    server, optional 3-stem sidecar and the Vite frontend as hidden processes, writes their output to logs\,
     opens the browser once the frontend answers and keeps watching them.
 
     This window owns every service it starts (Windows Job Object, kill-on-close): closing the
@@ -152,6 +152,13 @@ $services.Add([pscustomobject]@{
     Name = "omnivoice"; Label = "OmniVoice (8880)"; Port = 8880; Enabled = ($LASTEXITCODE -eq 0)
     Command = $py + " -u scripts\omnivoice_server.py --host 127.0.0.1 --port 8880 --preload"
 })
+$vinaExe = Join-Path $RepoRoot "tools\vina-tts\vina-tts.exe"
+$vinaHome = Join-Path $RepoRoot "models\vina"
+$services.Add([pscustomobject]@{
+    Name = "vina"; Label = "vina-tts (8088)"; Port = 8088
+    Enabled = (Test-Path -LiteralPath $vinaExe) -and (Test-Path -LiteralPath (Join-Path $vinaHome "langs.vina"))
+    Command = "set `"VINA_HOME=" + $vinaHome + "`"&& `"" + $vinaExe + "`" serve --host 127.0.0.1 --port 8088"
+})
 $sep3Python = $py
 $gpuAudio = Join-Path $RepoRoot ".venv-gpu-audio\Scripts\python.exe"
 if (Test-Path -LiteralPath $gpuAudio) { $sep3Python = "`"" + $gpuAudio + "`"" }
@@ -194,6 +201,7 @@ $started = New-Object System.Collections.Generic.List[object]
 foreach ($svc in $services) {
     if (-not $svc.Enabled) {
         if ($svc.Name -eq "omnivoice") { Write-Line "BO QUA" "OmniVoice chua duoc cai." DarkGray }
+        if ($svc.Name -eq "vina") { Write-Line "BO QUA" "vina-tts chua duoc cai. Mo setup-nozvi.bat de cai phan con thieu." DarkGray }
         continue
     }
     $busy = if ($svc.Port -gt 0) { Test-PortListening $svc.Port } else { Test-WorkerRunning }

@@ -17,7 +17,7 @@ import {
   TOOLBAR_CONTROL,
 } from "../../../components/ui/uiTokens.ts";
 
-type LogStepFilter = "all" | "srt" | "translate" | "tts" | "render" | "srt_file" | "auth";
+type LogStepFilter = "all" | "srt" | "translate" | "tts" | "render" | "srt_file" | "market" | "auth";
 type LogsViewTab = "jobs" | "events";
 
 const JOB_STATUS_TABS: Array<{ id: "all" | JobRunStatus; label: string }> = [
@@ -84,6 +84,7 @@ const STEP_FILTER_OPTIONS: Array<{ id: LogStepFilter; label: string }> = [
   { id: "tts", label: "Bước 3: Giọng đọc TTS" },
   { id: "render", label: "Bước 4: Render Video" },
   { id: "srt_file", label: "Dịch file SRT" },
+  { id: "market", label: "Thị trường" },
   { id: "auth", label: "Đăng nhập" },
 ];
 
@@ -114,6 +115,11 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   srt_job_translate_failed: "Lỗi dịch file SRT",
   srt_job_stopped: "Dừng dịch file SRT",
   srt_job_deleted: "Xóa file SRT",
+  market_created: "Thêm thị trường",
+  market_updated: "Sửa thị trường",
+  market_enabled: "Kích hoạt thị trường",
+  market_disabled: "Tạm tắt thị trường",
+  market_deleted: "Xóa thị trường",
   auth_login: "Đăng nhập",
   auth_logout: "Đăng xuất",
 };

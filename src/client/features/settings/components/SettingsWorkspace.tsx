@@ -7,6 +7,8 @@ import {
 } from "./HardwareSettingsField.tsx";
 import { MachineSettings } from "./MachineSettings.tsx";
 import { StorageCleanerSection } from "./StorageCleanerSection.tsx";
+import { TtsProviderPicker } from "../../../components/TtsProviderPicker.tsx";
+import { useTtsProviderChoice } from "../../../utils/useTtsProviderChoice.ts";
 import React from "react";
 import { useAuth } from "../../../contexts/AuthContext.tsx";
 import {
@@ -51,6 +53,7 @@ type SettingsSectionId =
   | "account"
   | "drive"
   | "asr"
+  | "tts"
   | "render"
   | "hardware"
   | "machine"
@@ -105,6 +108,7 @@ export function SettingsWorkspace() {
         pending === "account" ||
         pending === "drive" ||
         pending === "asr" ||
+        pending === "tts" ||
         pending === "render" ||
         pending === "hardware" ||
         pending === "machine" ||
@@ -115,6 +119,7 @@ export function SettingsWorkspace() {
       }
       return null;
     });
+  const ttsProvider = useTtsProviderChoice(openSectionId === "tts");
   const [renderConfig, setRenderConfig] = React.useState<RenderSubtitleConfig>(
     loadSavedSubtitleConfig
   );
@@ -412,6 +417,29 @@ export function SettingsWorkspace() {
           {openSectionId === "asr" && (
             <div className="px-5 py-4 bg-canvas/50 border-t border-subtle">
               <AsrSettingsField key={profile?.id} />
+            </div>
+          )}
+        </div>
+
+        {/* Voice provider */}
+        <div>
+          <button
+            type="button"
+            onClick={() => toggleSection("tts")}
+            aria-expanded={openSectionId === "tts"}
+            className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-canvas/60 transition-colors"
+          >
+            <span className="text-sm font-bold text-primary">Giọng đọc</span>
+            <ChevronIcon open={openSectionId === "tts"} />
+          </button>
+          {openSectionId === "tts" && (
+            <div className="px-5 py-4 bg-canvas/50 border-t border-subtle">
+              <TtsProviderPicker
+                choice={ttsProvider.choice}
+                loadFailed={ttsProvider.loadFailed}
+                onRetry={() => void ttsProvider.reload()}
+                onSaved={ttsProvider.setChoice}
+              />
             </div>
           )}
         </div>

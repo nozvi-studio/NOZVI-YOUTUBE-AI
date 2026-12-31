@@ -7,7 +7,7 @@ Không cần gõ lệnh nào. Chỉ cần tải mã nguồn, chép một file c�
 - Windows 10 hoặc 11, bản 64-bit.
 - Mạng Internet cho lần cài đầu.
 - Ổ đĩa trống ít nhất 20 GB, chưa tính video sẽ xử lý.
-- Card NVIDIA là không bắt buộc, nhưng nên có. Có card thì đọc chữ trên hình và tạo giọng đọc OmniVoice chạy bằng GPU. Không có card thì app vẫn chạy, nhưng đọc chữ chậm hơn và giọng đọc dùng Gemini.
+- Card NVIDIA là không bắt buộc, nhưng nên có. Có card thì đọc chữ trên hình và tạo giọng đọc OmniVoice chạy bằng GPU. Không có card thì app vẫn chạy, nhưng đọc chữ chậm hơn và giọng đọc dùng vina-tts hoặc Gemini.
 
 Không cần cài trước Python, Node.js hay FFmpeg. Bước cài đặt tự tải đúng phiên bản vào trong thư mục dự án.
 
@@ -63,6 +63,7 @@ Mọi thứ được cài **bên trong thư mục dự án**. Máy không bị c
 | FFmpeg | `tools\ffmpeg` | Lấy từ máy nếu đã có, nếu không thì tải về và kiểm tra mã SHA-256 |
 | Font phụ đề | `backend\assets\fonts` | Có kiểm tra mã SHA-256 |
 | Model giọng đọc OmniVoice | `models\omnivoice` | Chỉ máy có card NVIDIA. Đúng phiên bản đã thử, có kiểm tra mã SHA-256 |
+| vina-tts | `tools\vina-tts`, `models\vina` | Giọng đọc 10 ngôn ngữ, chạy bằng CPU. Khoảng 235 MB trên ổ đĩa. Lần đầu mất thêm khoảng 5 phút. Cài lỗi thì app vẫn chạy với OmniVoice hoặc Gemini |
 | Model nhận dạng giọng nói (Whisper) | Theo `FASTER_WHISPER_DOWNLOAD_ROOT` trong `.env`, để trống thì bộ nhớ đệm chung của máy | Chỉ tải khi chưa có |
 
 Bước cài đặt không đụng tới cơ sở dữ liệu, không chạy migration. Nó chỉ sửa `.env` trong một trường hợp: chạy `-Sep3` mà `.env` chưa có dòng `AUDIO_SEP3_API_URL` thì thêm dòng đó vào cuối file. Các dòng khác giữ nguyên.
@@ -106,6 +107,7 @@ Setup tải sẵn model tách giọng vào `models\audio-sep3` (khoảng 640 MB)
 | `ONNX Runtime chua chay duoc tren CUDA` | Cập nhật driver NVIDIA bản mới. App vẫn chạy, nhưng đọc chữ dùng CPU |
 | `Khong tim thay thu muc model OmniVoice` (trong log OmniVoice) | Thiếu model giọng đọc. Bấm đúp lại `setup-nozvi.bat` để tải. Nếu máy không có card NVIDIA, xóa dòng `OMNIVOICE_MODEL_ID` trong `.env` |
 | `Model omnivoice tai ve khong khop ma kiem tra` | File tải về bị hỏng. Chạy lại `setup-nozvi.bat`, phần đã đúng được giữ lại |
+| `vina-tts chua duoc cai` khi mở app, hoặc bước Giọng đọc ghi "chưa chạy trên máy này" | Bấm đúp lại `setup-nozvi.bat` để cài phần còn thiếu, rồi mở lại app. Nếu đã cài mà vẫn báo, xem `logs\vina.log` |
 | App mở nhưng không đăng nhập được | File `.env` sai hoặc đã cũ. Xin lại bản mới từ quản trị viên |
 | Cửa sổ ghi `dang chay san (khong do cua so nay quan ly)` | Một bản app khác đang chạy và giữ cổng đó. Cửa sổ này không tắt được bản kia. Tắt bản kia (hoặc khởi động lại máy) rồi mở lại |
 

@@ -67,8 +67,9 @@ async def attach_provider_config(db, task, market, draft: dict) -> None:
             config = await cloud_db.get(MarketGlobalConfig, 1)
     else:
         config = await db.get(MarketGlobalConfig, 1)
-    raw_provider = ((config.tts_provider if config else "omnivoice") or "omnivoice").strip().lower()
-    provider = "omnivoice" if raw_provider in ("", "edge_tts") else raw_provider
+    from backend.app.modules.tts import provider_choice, tts_vina
+
+    provider = provider_choice.provider_for_market(provider_choice.active_provider(config), market)
     spoken_lines = [line for line in draft["lines"] if _has_speakable_text(line.get("text"))]
     if not spoken_lines:
         raise ReviewError("Không có câu thoại nào có nội dung để tạo giọng đọc.")
@@ -160,9 +161,19 @@ async def attach_provider_config(db, task, market, draft: dict) -> None:
             model=effective_model,
             rate=market.tts_speaking_rate,
         )
+    elif provider == tts_vina.PROVIDER:
+        draft.update(
+            provider=tts_vina.PROVIDER,
+            voiceIds={
+                role: tts_vina.voice_or_default(getattr(market, f"vina_voice_{role}", ""), role)
+                for role in ("male", "female")
+            },
+            language=provider_choice.vina_language(market),
+            rate=market.tts_speaking_rate,
+        )
     else:
         raise ReviewError(
-            "Hiện hệ thống hỗ trợ tạo giọng đọc bằng OmniVoice hoặc Gemini TTS. Hãy chọn lại trong cấu hình thị trường."
+            "Nhà cung cấp giọng đọc đang chọn chưa dùng được. Hãy chọn lại ở bước Giọng đọc."
         )
 
 

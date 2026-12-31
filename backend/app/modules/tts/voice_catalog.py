@@ -221,6 +221,10 @@ def _ensure_loaded() -> dict[tuple[str, str], CatalogVoice]:
     return entries
 
 
+def language_of_market_code(market_code: str | None) -> str | None:
+    return _MARKET_CODE_TO_LANG.get((market_code or "").strip().upper())
+
+
 def resolve_catalog_language(
     market_code: str | None = None,
     target_language: str | None = None,

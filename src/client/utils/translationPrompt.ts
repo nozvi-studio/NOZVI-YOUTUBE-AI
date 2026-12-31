@@ -1,5 +1,6 @@
 export const TTS_PROVIDER_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "omnivoice", label: "OmniVoice (Clone giọng mẫu)" },
+  { value: "vina_tts", label: "vina-tts (Giọng có sẵn)" },
   { value: "gemini_tts", label: "Gemini TTS (API Key)" },
   { value: "elevenlabs", label: "ElevenLabs" },
   { value: "google_tts", label: "Google Cloud TTS" },

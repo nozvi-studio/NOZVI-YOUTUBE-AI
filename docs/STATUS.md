@@ -29,7 +29,7 @@ Con số này là mốc so sánh: thay đổi mới không được làm giảm.
 | Nhập video: Drive, tải từ máy, quét `data/` | `/srt` | Có |
 | Bước 1, tạo SRT: OCR (mặc định), Faster-Whisper, Groq, kết hợp | `/srt` | Có |
 | Bước 2, dịch: Claude, dự phòng OpenAI và Gemini, có glossary | `/translate` | Có |
-| Bước 3, giọng đọc: OmniVoice (mặc định), Gemini TTS | `/tts` | Có |
+| Bước 3, giọng đọc: OmniVoice (mặc định), vina-tts, Gemini TTS. Nhà cung cấp chọn và lưu trên từng máy | `/tts` | Có. vina-tts chưa thử trên máy chạy app thật |
 | Bước 4, render: tách nhạc nền, che chữ gốc, ghi phụ đề | `/render` | Có |
 | Dịch file SRT không cần video: một hoặc nhiều thị trường, tiến độ, so sánh, tải về | `/translate-srt` | Có. Đã dịch thật TT012410 (2523 câu) sang 3 thị trường ngày 2026-12-28 |
 | Phân quyền thị trường theo tài khoản, quản lý bằng Google Sheet | `scripts/market_access_sheet.gs`, `supabase/functions/market-access` | Có. Đã cài và thử trên Supabase thật (2026-12-30) |
@@ -46,6 +46,7 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 
 **Trước khi triển khai**
 - Theo dõi hoạt động: database chung đã ở bản `1003_activity_log`, code cũ vẫn chạy được. Việc còn lại: cập nhật code trên các máy.
+- Sự kiện trong Google Sheet: database chung đã ở bản `1004_sheet_events` (2026-12-31), code cũ vẫn chạy được. Việc còn lại: dán lại `index.ts` và `market_access_sheet.gs`, rồi thử trên Sheet thật.
 - Khóa cấu hình dùng chung: app trên từng máy tự kiểm tra quyền, nên máy chưa cập nhật code thì thành viên ở máy đó vẫn sửa được cấu hình chung và thuật ngữ.
 - Phân quyền thị trường: việc còn lại: cập nhật code trên các máy. Cách cài Sheet: [README](../README.md), mục "Phân quyền bằng Google Sheet".
 - Khóa `anon` kiểu cũ của Supabase ngừng hoạt động đầu năm 2027. Cần kiểm tra app đang dùng khóa nào trong `.env` và đổi sang khóa mới. Chưa làm.
@@ -95,6 +96,12 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 - Tốc độ đọc của thị trường (KR 1.15, PH 1.1, VI 1.15 trên cloud) làm mọi câu đọc nhanh hơn, kể cả câu vừa khung; người dùng tự đặt về 1.0. Câu vẫn quá dài bị kéo nén, có chỗ tới 2 lần.
 - Chế độ phần cứng (Tối đa / Cân bằng / Nhẹ) lưu trên từng máy và giới hạn cả card đồ họa: card nghỉ 0 / 20 / 50% thời gian, cỡ lô tạo giọng theo `OMNIVOICE_BATCH_SIZE` (Nhẹ tối đa 6). Máy chưa chọn dùng Cân bằng, kể cả máy trước đây đã chọn chế độ khác trên cloud. Whisper, tách âm 3 lớp và xóa chữ trên hình chỉ nghỉ ở cuối mỗi lượt (tối đa 30 giây), nên card nghỉ ít hơn con số hiển thị trong các bước này.
 - Câu mà OmniVoice không trả âm thanh sau khi thử lại sẽ để im lặng và hiện cảnh báo "empty" ở màn hình duyệt, không dừng cả video.
+- vina-tts chỉ có 5 giọng nữ và 5 giọng nam có sẵn, dùng chung cho mọi ngôn ngữ, không nhân bản giọng mẫu. Câu cao trào chỉ to hơn, không đổi cách đọc. Không có bước kiểm tra chất lượng âm thanh như OmniVoice, chỉ cảnh báo câu không có tiếng.
+- vina-tts chọn cách đọc theo tên ngôn ngữ đích của thị trường. Tên lạ hoặc viết khác thường thì dùng OmniVoice; dòng video ở bước 3 ghi rõ đang dùng bên nào.
+- Máy chưa mở vina-tts thì bước 3 có thể hiện nhà cung cấp chậm tối đa khoảng 2 giây. Chưa thử cài vina-tts trên máy có tên thư mục người dùng chứa dấu tiếng Việt; nếu lỗi thì bộ cài chỉ cảnh báo.
+- Giấy phép model của vina-tts (OpenRAIL-M) cấm giả giọng người thật và yêu cầu cho người nghe biết giọng đọc là giọng máy. App không tự thêm ghi chú này vào video, người đăng video phải tự ghi.
+- Trang Thị trường vẫn ghi nhà cung cấp dùng chung của cả nhóm, có thể khác lựa chọn đã lưu trên máy đang dùng.
+- Trang `Sự kiện` trong Google Sheet hiện 200 sự kiện mới nhất, cập nhật khi mở file hoặc bấm Tải theo dõi. Chi phí không được đưa sang Sheet. Bật tắt thị trường trong Sheet được ghi vào Nhật ký của app; thay đổi tài khoản và quyền chỉ ghi ở trang `Nhật ký` của Sheet.
 - Tạo giọng bằng giọng mẫu: nếu không nạp được giọng mẫu lên máy chủ OmniVoice thì dừng và báo lỗi, không đọc bằng giọng khác. Máy chủ đang khởi động thì chờ tối đa 180 giây.
 - Giọng mẫu tự tải lên mà không có lời thoại thì OmniVoice cần model Whisper để tự chép lời. Server chạy chế độ không mạng nên không tải được. Nay việc tạo giọng dừng với lỗi rõ thay vì đọc bằng giọng khác, nhưng gốc lỗi chưa sửa: cần nhập lời thoại cho giọng mẫu.
 - Kiểm tra ngôn ngữ bản dịch chỉ dựa vào chữ viết. Với ngôn ngữ chữ Latin (Anh, Tây Ban Nha, Indonesia...), nó bắt được lô bị dịch sang tiếng Việt nhưng không phân biệt được hai ngôn ngữ Latin với nhau. Tiếng Nhật cần chữ kana, câu chỉ có chữ Hán được tính là sai.

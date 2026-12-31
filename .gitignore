@@ -12,6 +12,7 @@ venv/
 dist/
 data/
 /models/
+/tools/vina-tts/
 AGENTS.md
 agents.md
 test-results/
