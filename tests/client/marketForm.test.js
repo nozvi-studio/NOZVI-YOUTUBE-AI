@@ -31,6 +31,11 @@ test("saving sends only what the user edited", () => {
   });
 });
 
+test("a vina-tts voice is sent only when it was changed", () => {
+  const form = { ...marketToForm(market), vinaVoiceFemale: "F3" };
+  assert.deepEqual(changedMarketFields(form, market), { vinaVoiceFemale: "F3" });
+});
+
 test("a cleared note is sent as an empty note", () => {
   const form = { ...marketToForm(market), langNotes: "  " };
   assert.deepEqual(changedMarketFields(form, market), { langNotes: "" });

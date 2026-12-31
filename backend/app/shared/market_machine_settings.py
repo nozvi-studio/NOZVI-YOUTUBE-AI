@@ -20,6 +20,8 @@ _TEXT_FIELDS = (
     "tts_ref_text_male",
     "tts_ref_audio_female",
     "tts_ref_text_female",
+    "vina_voice_male",
+    "vina_voice_female",
 )
 # Same limits as the market form.
 _NUMBER_LIMITS = {"chars_per_second": (0.1, 50.0), "tts_speaking_rate": (0.5, 2.0)}

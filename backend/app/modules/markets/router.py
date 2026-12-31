@@ -18,12 +18,15 @@ from backend.app.schemas.market import (
     GlossaryTermResponse,
     MarketGlobalConfigResponse,
     MarketResponse,
+    SaveTtsProviderRequest,
+    TtsProviderChoiceResponse,
     UpdateGlossaryTermRequest,
     UpdateMarketGlobalConfigRequest,
     UpdateMarketRequest,
 )
 from backend.app.modules.translation import glossary_service
 from backend.app.modules.markets import market_service
+from backend.app.modules.tts import tts_vina
 from backend.app.shared import market_access
 
 router = APIRouter()
@@ -83,6 +86,45 @@ async def preview_voice_catalog_sample(
     """Stream a built-in catalog reference voice WAV for preview playback."""
     sample_path = market_service.get_voice_catalog_preview_path(lang, voice_id)
     return FileResponse(sample_path, media_type="audio/wav", filename=f"{voice_id}.wav")
+
+
+@router.get("/tts-provider", response_model=TtsProviderChoiceResponse)
+async def get_tts_provider(
+    current_profile: Profile = Depends(get_current_profile),
+    db: AsyncSession = Depends(get_db),
+) -> TtsProviderChoiceResponse:
+    """The voice provider this machine uses and the ones this account may choose."""
+    return await market_service.get_tts_provider_choice(db, is_admin=current_profile.role == "admin")
+
+
+@router.put("/tts-provider", response_model=TtsProviderChoiceResponse)
+async def save_tts_provider(
+    payload: SaveTtsProviderRequest,
+    current_profile: Profile = Depends(get_current_profile),
+    db: AsyncSession = Depends(get_db),
+) -> TtsProviderChoiceResponse:
+    """Choose the voice provider of this machine. Other machines are not affected."""
+    return await market_service.save_tts_provider_choice(
+        db, payload.provider, is_admin=current_profile.role == "admin"
+    )
+
+
+@router.get("/vina-voices")
+async def list_vina_voices(
+    _current_profile: Profile = Depends(get_current_profile),
+) -> list[dict[str, str]]:
+    """The built-in voices of vina-tts, the same ones for every language."""
+    return [{"voiceId": v.voice_id, "label": v.label, "gender": v.gender} for v in tts_vina.VOICES]
+
+
+@router.get("/vina-voices/{voice_id}/preview")
+async def preview_vina_voice(
+    voice_id: str,
+    lang: str = Query(min_length=2, max_length=8),
+    _current_profile: Profile = Depends(get_current_profile),
+) -> FileResponse:
+    """A short sentence in this voice and language."""
+    return FileResponse(await market_service.get_vina_voice_preview(voice_id, lang), media_type="audio/wav")
 
 
 @router.get("/glossary", response_model=list[GlossaryTermResponse])
@@ -282,19 +324,21 @@ async def update_market(
         market_id,
         payload,
         db,
+        actor_id=current_profile.id,
     )
 
 
 @router.delete("/{market_id}", response_model=DeleteMarketResponse)
 async def delete_market(
     market_id: UUID,
-    _admin: Profile = Depends(require_admin),
+    admin: Profile = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> DeleteMarketResponse:
     """Delete a shared market (admins only: videos on every machine use it)."""
     return await market_service.delete_market(
         market_id,
         db,
+        actor_id=admin.id,
     )
 
 

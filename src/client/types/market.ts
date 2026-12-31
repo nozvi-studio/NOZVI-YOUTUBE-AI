@@ -111,6 +111,8 @@ export interface Market {
   ttsRefTextMale: string;
   ttsRefAudioFemale: string;
   ttsRefTextFemale: string;
+  vinaVoiceMale: string;
+  vinaVoiceFemale: string;
   ttsSpeakingRate: number;
   ttsClimaxConfig?: MarketTtsClimaxConfig;
   isActive: boolean;
@@ -133,8 +135,25 @@ export interface CreateMarketPayload {
 export type UpdateMarketPayload = Partial<CreateMarketPayload> & {
   ttsRefTextMale?: string;
   ttsRefTextFemale?: string;
+  vinaVoiceMale?: string;
+  vinaVoiceFemale?: string;
   ttsClimaxConfig?: UpdateMarketTtsClimaxConfigPayload;
 };
+
+/** The voice provider saved on this machine and what this account may choose. */
+export interface TtsProviderChoice {
+  provider: string;
+  isSaved: boolean;
+  options: Array<{ id: string; ready: boolean }>;
+  /** Market id to the language vina-tts reads it in; OmniVoice reads the others. */
+  vinaLanguages: Record<string, string>;
+}
+
+export interface VinaVoice {
+  voiceId: string;
+  label: string;
+  gender: "male" | "female";
+}
 
 export interface DeleteMarketResponse {
   deleted: boolean;

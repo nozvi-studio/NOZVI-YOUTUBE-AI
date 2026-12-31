@@ -8,9 +8,11 @@ import type {
   Market,
   MarketGlobalConfig,
   OmnivoiceHealthResponse,
+  TtsProviderChoice,
   UpdateGlossaryTermPayload,
   UpdateMarketGlobalConfigPayload,
   UpdateMarketPayload,
+  VinaVoice,
 } from "../types/market.ts";
 import { ApiHttpError, requestAuthorizedJson } from "./httpClient.ts";
 
@@ -306,6 +308,62 @@ export async function fetchVoiceCatalogPreviewUrl(
   }
   const blob = await res.blob();
   return URL.createObjectURL(blob);
+}
+
+export async function getTtsProviderChoice(
+  accessToken: string
+): Promise<TtsProviderChoice> {
+  return requestMarketJson<TtsProviderChoice>(
+    "/api/v1/markets/tts-provider",
+    accessToken,
+    { method: "GET" },
+    "Chưa tải được nhà cung cấp giọng đọc."
+  );
+}
+
+export async function saveTtsProviderChoice(
+  accessToken: string,
+  provider: string
+): Promise<TtsProviderChoice> {
+  return requestMarketJson<TtsProviderChoice>(
+    "/api/v1/markets/tts-provider",
+    accessToken,
+    { method: "PUT", body: JSON.stringify({ provider }) },
+    "Chưa lưu được nhà cung cấp giọng đọc. Hãy thử lại."
+  );
+}
+
+export async function listVinaVoices(accessToken: string): Promise<VinaVoice[]> {
+  return requestMarketJson<VinaVoice[]>(
+    "/api/v1/markets/vina-voices",
+    accessToken,
+    { method: "GET" },
+    "Chưa tải được danh sách giọng."
+  );
+}
+
+/** Caller releases the returned object URL. */
+export async function fetchVinaVoicePreviewUrl(
+  accessToken: string,
+  lang: string,
+  voiceId: string
+): Promise<string> {
+  const res = await fetch(
+    `/api/v1/markets/vina-voices/${encodeURIComponent(voiceId)}/preview?lang=${encodeURIComponent(lang)}`,
+    {
+      method: "GET",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      credentials: "include",
+    }
+  );
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new MarketHttpError(
+      res.status,
+      typeof body?.detail === "string" ? body.detail : "Không thể nghe thử giọng này."
+    );
+  }
+  return URL.createObjectURL(await res.blob());
 }
 
 export async function applyMarketVoiceCatalogPreset(

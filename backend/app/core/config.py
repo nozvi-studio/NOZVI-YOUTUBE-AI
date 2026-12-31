@@ -137,6 +137,7 @@ class Settings:
         self._load_disk_cleaner()
         self._load_omnivoice_tts()
         self._load_gemini_tts()
+        self._load_vina_tts()
         self._load_render_sidecars()
 
     def _load_app_and_auth(self) -> None:
@@ -593,6 +594,12 @@ class Settings:
                     )
                 ),
             ),
+        )
+
+    def _load_vina_tts(self) -> None:
+        # vina-tts server that start-nozvi.bat opens on this machine
+        self.VINA_TTS_API_URL: str = (
+            os.getenv("VINA_TTS_API_URL", "").strip().rstrip("/") or "http://127.0.0.1:8088"
         )
 
     def _load_gemini_tts(self) -> None:

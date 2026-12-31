@@ -36,6 +36,7 @@ from backend.app.modules.narration.narration_draft import (
 )
 from backend.app.modules.narration.narration_errors import LineTooLong, ReviewError
 from backend.app.modules.narration.narration_grouping import group_cue_entries
+from backend.app.modules.narration import narration_vina
 from backend.app.modules.speakers import climax_voice
 from backend.app.modules.speakers import speaker_review as speakers
 from backend.app.modules.translation.srt_translator import condense_single_cue_text
@@ -43,6 +44,7 @@ from backend.app.modules.tts import tts_common
 from backend.app.modules.tts import tts_gemini
 from backend.app.modules.tts import tts_omnivoice
 from backend.app.modules.tts import tts_qc
+from backend.app.modules.tts import tts_vina
 from backend.app.modules.tts import tts_voice_samples
 from backend.app.shared import hardware_policy
 from backend.app.shared import resource_lanes
@@ -673,8 +675,40 @@ async def render(
                         raise
                     end_ms = max(max(line["end"] for line in lines), round((task.duration or 0) * 1000))
                     audio.truncate(end_ms * 48)
+        elif provider == tts_vina.PROVIDER:
+            entries = group_cue_entries(
+                [
+                    {
+                        "cue_index": idx,
+                        "line": lines[idx],
+                        "role": climax_voice.role_for_line(
+                            draft["voices"][str(lines[idx]["speaker"])], lines[idx], climax_cfg
+                        ),
+                        "text": speakable_text(lines[idx].get("text")),
+                    }
+                    for idx in spoken_indices
+                ],
+                spillover_ms=SLOT_MAX_SPILLOVER_MS,
+            )
+            with pcm.open("w+b") as audio:
+                async def _place(entry: dict, samples: bytes) -> None:
+                    nonlocal completed
+                    if samples:
+                        _mix_into_track(audio, entry["line"]["start"] * 48, samples)
+                    else:
+                        _flag_no_audio(entry)
+                    completed += len(entry["lines"])
+                    if on_progress is not None:
+                        await on_progress(completed, total_spoken, "synthesizing")
+
+                await narration_vina.synthesize_entries(
+                    entries, draft=draft, market=market, cache_root=cache_root, on_clip=_place
+                )
+                end_ms = max(max(line["end"] for line in lines), round((task.duration or 0) * 1000))
+                audio.truncate(end_ms * 48)
+            _write_qc_report(task, market, qc_records, checked=total_spoken)
         else:
-            raise ReviewError("Nhà cung cấp TTS không được hỗ trợ. Hãy chọn OmniVoice hoặc Gemini TTS trong mục Thị trường.")
+            raise ReviewError("Nhà cung cấp giọng đọc của bản này không còn được hỗ trợ. Hãy chọn lại ở bước Giọng đọc.")
         if on_progress is not None:
             await on_progress(total_spoken, total_spoken, "encoding")
         await speakers.command(

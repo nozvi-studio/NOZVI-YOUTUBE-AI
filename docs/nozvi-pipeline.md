@@ -65,6 +65,8 @@ Các bảng dưới đây mô tả tài nguyên theo mã trên nhánh `refactor/
 | Kiểm tra và xử lý câu lệch | Kiểm tra khoảng lặng, độ chói, F0 và độ giống mẫu giọng trong luồng QC OmniVoice. Câu có vấn đề có thể được tổng hợp lại. Luồng TTS cũng có thể gọi LLM để rút gọn câu khó khớp thời lượng. | CPU cho phân tích âm học và CAM++, chạy ngoài slot GPU và gối lên lô kế tiếp. Tổng hợp lại dùng tài nguyên của provider TTS. Rút gọn bằng LLM cần mạng và API dịch. |
 | Ghép PCM và xuất MP3 | Đặt từng câu vào đúng mốc thời gian, ghép track, dùng FFmpeg mã hóa MP3, lưu bản nội bộ và bản cạnh video. | CPU với PCM/FFmpeg, ổ đĩa cho cache và `<video>.<MARKET>.mp3`. |
 
+Khi máy chọn vina-tts, `narration_vina.py` gộp câu và khớp thời lượng giống OmniVoice nhưng gửi từng câu tới server vina-tts trên máy, tối đa 4 câu cùng lúc cho cả máy (ít hơn ở chế độ phần cứng thấp). Bước này dùng CPU, không giữ lượt GPU.
+
 [Tổng hợp và xuất giọng đọc](../backend/app/modules/narration/narration_render.py) · [OmniVoice local](../backend/app/modules/tts/tts_omnivoice_local.py) · [QC âm học](../backend/app/modules/tts/tts_qc.py)
 
 #### Bước 4 — Xem trước và render MP4

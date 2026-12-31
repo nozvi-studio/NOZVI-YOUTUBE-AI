@@ -165,7 +165,7 @@ Tình trạng: **Có** là đang dùng được. **Cần kiểm chứng** là đ
 | F-08 | Đối chiếu phụ đề | So sánh gốc và bản dịch, một hoặc nhiều thị trường. Tải SRT. | Có |
 | F-09 | Nhận diện người nói | Tách nhân vật, đoán giới tính, chấm câu cao trào. Chỉnh tay hoặc phân tích lại được. | Có |
 | F-10 | Duyệt lời đọc | Sửa lời, đổi giọng, tách câu, bật/tắt cao trào, nghe đoạn gốc, xác nhận cảnh báo. | Có |
-| F-11 | Tạo giọng đọc | OmniVoice (mặc định, dùng giọng mẫu) hoặc Gemini TTS. Kiểm tra chất lượng, chạy tiếp phần dở, xuất MP3. | Có |
+| F-11 | Tạo giọng đọc | OmniVoice (mặc định, dùng giọng mẫu), vina-tts (10 ngôn ngữ, giọng có sẵn) hoặc Gemini TTS. Chọn và lưu trên từng máy. Kiểm tra chất lượng, chạy tiếp phần dở, xuất MP3. | Có |
 | F-12 | Tách và trộn âm | 2 lớp (nhanh) hoặc 3 lớp (kỹ). Chỉnh âm lượng nhạc nền, hiệu ứng, thoại gốc, giọng lồng. | 2 lớp: Có. 3 lớp: Cần kiểm chứng (chưa nghe duyệt chỗ ghép) |
 | F-13 | Che chữ gốc và ghi phụ đề | Làm mờ, dải đen, xóa bằng AI hoặc không che. Chỉnh cỡ chữ, font và vị trí. | Làm mờ, dải đen: Có. Xóa bằng AI: Cần kiểm chứng (chưa chạy với model thật) |
 | F-14 | Xem nhanh | Đoạn 10 giây hoặc một khung hình. | Có |
@@ -195,7 +195,7 @@ Tình trạng: **Có** là đang dùng được. **Cần kiểm chứng** là đ
 | **Đúng kết quả** | Không lặng lẽ thay bằng kết quả sai: không nạp được giọng mẫu hoặc dịch sai ngôn ngữ thì dừng và báo lỗi. |
 | **Bảo mật** | Phải đăng nhập mới dùng được dữ liệu. Khóa dịch vụ chỉ nằm trên từng máy, giao diện chỉ cho biết đã có hay chưa. |
 | **Dữ liệu** | Video và file kết quả nằm trên máy xử lý. Riêng phần cần dịch vụ ngoài sẽ được gửi đi: phụ đề khi dịch, âm thanh khi dùng Groq, lời đọc khi dùng Gemini TTS. |
-| **Phần cứng** | Windows 10/11 64-bit, trống ít nhất 20 GB chưa tính video. Nên có card NVIDIA. Không có card thì đọc chữ chậm hơn và giọng đọc dùng Gemini. |
+| **Phần cứng** | Windows 10/11 64-bit, trống ít nhất 20 GB chưa tính video. Nên có card NVIDIA. Không có card thì đọc chữ chậm hơn và giọng đọc dùng vina-tts hoặc Gemini. |
 | **Giao diện** | Tiếng Việt tự nhiên, không lộ thuật ngữ nội bộ, không emoji. |
 
 **Tốc độ đã đo** trên máy có RTX 5060 Ti 16 GB, dùng để tham khảo, không phải cam kết:
@@ -238,6 +238,7 @@ Danh sách đầy đủ ở [STATUS.md](STATUS.md).
 - **Phụ thuộc dịch vụ ngoài** về giá, giới hạn lượt gọi và thay đổi model.
 - **Tiếng Việt chưa có giọng nam** trong thư viện chung, chỉ có 1 giọng nữ. Cần thêm giọng nam thì US-14 mới đạt cho thị trường Việt Nam.
 - **Giọng nữ tiếng Việt có nguồn ghi là `vbee-clone`** trong `voices/omnivoice/vi/voices.json`. Cần kiểm tra quyền sử dụng trước khi dùng cho video kiếm tiền.
+- **Giọng của vina-tts là giọng máy.** Giấy phép yêu cầu cho người nghe biết điều này và cấm giả giọng người thật. Người đăng video phải tự ghi chú.
 - **Bản quyền và giấy phép** của video nguồn, giọng mẫu và model chưa được rà soát. Dùng nội bộ vẫn có thể bị coi là thương mại nếu video làm ra để kiếm tiền.
 
 ## 9. Điểm cần xác nhận

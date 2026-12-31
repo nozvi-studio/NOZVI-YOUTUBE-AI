@@ -1,3 +1,5 @@
+import { providerForMarket } from "../../../utils/ttsProvider.ts";
+import { useTtsProviderChoice } from "../../../utils/useTtsProviderChoice.ts";
 import { useState } from "react";
 import { useAuth, type PipelineStepId } from "../../../contexts/AuthContext.tsx";
 import {
@@ -58,6 +60,8 @@ export function TransVoiceWorkspace() {
     getAccessToken,
     isProfileVerified,
   });
+
+  const ttsProvider = useTtsProviderChoice(isProfileVerified && activeStep === 3);
 
   const {
     narrationStates,
@@ -291,6 +295,10 @@ export function TransVoiceWorkspace() {
           {activeStep === 3 && (
             <TtsProviderBar
               marketConfig={marketConfig}
+              choice={ttsProvider.choice}
+              loadFailed={ttsProvider.loadFailed}
+              onRetry={() => void ttsProvider.reload()}
+              onSaved={ttsProvider.setChoice}
               onOpenMarkets={() => setActiveWorkspace("markets")}
             />
           )}
@@ -319,7 +327,7 @@ export function TransVoiceWorkspace() {
                 batches={batches}
                 activeMarkets={activeMarkets}
                 selectedMarketId={selectedMarketId}
-                activeTtsProvider={marketConfig?.ttsProvider ?? "omnivoice"}
+                ttsChoice={ttsProvider.choice}
                 narrationStates={narrationStates}
                 pendingTaskIds={pendingTaskIds}
                 generatingTtsKeys={generatingTtsKeys}
@@ -348,7 +356,14 @@ export function TransVoiceWorkspace() {
                     task={activeTtsTask}
                     marketId={selectedTtsVideo.marketId}
                     activeMarkets={activeMarkets}
-                    activeTtsProvider={marketConfig?.ttsProvider ?? "omnivoice"}
+                    activeTtsProvider={
+                      ttsProvider.choice
+                        ? providerForMarket(
+                            ttsProvider.choice,
+                            selectedTtsVideo.marketId
+                          )
+                        : undefined
+                    }
                     onChangeMarket={(nextMarketId) =>
                       setSelectedTtsVideo({
                         taskId: activeTtsTask.id,

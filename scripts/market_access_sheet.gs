@@ -8,8 +8,8 @@
  * How edits are found: the last loaded data is kept in a hidden tab, and only cells that differ
  * from it are sent. Rows are matched by email and columns by market id, never by position.
  *
- * The tabs "Máy", "Công việc" and "Đăng nhập" are only for reading and are drawn again on every
- * load. The one cell to fill in there is a machine's own label.
+ * The tabs "Máy", "Công việc", "Đăng nhập" and "Sự kiện" are only for reading and are drawn again
+ * on every load. The one cell to fill in there is a machine's own label.
  */
 
 const TAB_ACCOUNTS = "Tài khoản";
@@ -20,6 +20,7 @@ const TAB_SNAPSHOT = "_dulieu";
 const TAB_MACHINES = "Máy";
 const TAB_JOBS = "Công việc";
 const TAB_LOGINS = "Đăng nhập";
+const TAB_EVENTS = "Sự kiện";
 
 const ACCOUNT_HEADERS = [
   "Email", "Họ tên", "Mật khẩu", "Vai trò", "Trạng thái", "Số thị trường", "Ngày tạo", "Ghi chú", "Kết quả",
@@ -35,6 +36,7 @@ const JOB_HEADERS = [
   "Người", "Máy", "Video", "Thị trường", "Giai đoạn", "Trạng thái", "% xong", "Bắt đầu", "Cập nhật cuối", "Xong lúc",
 ];
 const LOGIN_HEADERS = ["Thời gian", "Tài khoản", "Việc", "Máy"];
+const EVENT_HEADERS = ["Thời gian", "Người làm", "Việc", "Nội dung", "Video"];
 
 const STAGES = {
   queued: "Chờ xử lý",
@@ -46,6 +48,42 @@ const STAGES = {
   completed: "Hoàn tất",
 };
 const STATUSES = { running: "Đang chạy", completed: "Hoàn tất", failed: "Lỗi", cancelled: "Đã hủy" };
+/** The same names as on the log page of the app (SystemLogsWorkspace.tsx). */
+const EVENT_TYPES = {
+  drive_batch_queued: "Nạp video từ Google Drive",
+  upload_batch_init: "Khởi tạo tải video từ máy",
+  task_cancelled: "Hủy xử lý video",
+  task_reextract: "Tách lại phụ đề SRT",
+  task_retried: "Thử lại tác vụ",
+  task_renamed: "Đổi tên video",
+  task_deleted: "Xóa video",
+  task_files_deleted: "Xóa file của video",
+  task_completed: "Hoàn tất tách phụ đề SRT",
+  task_requeued: "Đưa lại vào hàng đợi",
+  task_failed: "Lỗi tách phụ đề SRT",
+  task_translate_started: "Bắt đầu dịch phụ đề",
+  task_translate_completed: "Hoàn tất dịch phụ đề",
+  task_translate_failed: "Lỗi dịch phụ đề",
+  tts_started: "Bắt đầu tạo giọng đọc TTS",
+  tts_completed: "Hoàn tất giọng đọc TTS",
+  tts_failed: "Lỗi tạo giọng đọc TTS",
+  render_started: "Bắt đầu render video",
+  render_completed: "Hoàn tất render video",
+  render_failed: "Lỗi render video",
+  srt_job_added: "Thêm file SRT",
+  srt_job_translate_started: "Bắt đầu dịch file SRT",
+  srt_job_translate_completed: "Hoàn tất dịch file SRT",
+  srt_job_translate_failed: "Lỗi dịch file SRT",
+  srt_job_stopped: "Dừng dịch file SRT",
+  srt_job_deleted: "Xóa file SRT",
+  market_created: "Thêm thị trường",
+  market_updated: "Sửa thị trường",
+  market_enabled: "Kích hoạt thị trường",
+  market_disabled: "Tạm tắt thị trường",
+  market_deleted: "Xóa thị trường",
+  auth_login: "Đăng nhập",
+  auth_logout: "Đăng xuất",
+};
 /** An open app reports about every 5 minutes. */
 const OPEN_MINUTES = 10;
 
@@ -133,7 +171,8 @@ function autoLoad() {
   withLock_(() => {
     refresh_();
     try {
-      refreshActivity_();
+      const missing = refreshActivity_();
+      if (missing) notify_(missing);
     } catch (err) {
       notify_("Không tải được phần theo dõi. " + err.message);
     }
@@ -142,8 +181,7 @@ function autoLoad() {
 
 function loadActivity() {
   withLock_(() => {
-    refreshActivity_();
-    notify_("Đã tải phần theo dõi.");
+    notify_(refreshActivity_() || "Đã tải phần theo dõi.");
   });
 }
 
@@ -175,7 +213,9 @@ function applyChanges() {
       return;
     }
     const snapshot = readSnapshot_();
-    const results = sendChanges_(changes, callFunction_);
+    const by = Session.getActiveUser().getEmail();
+    // Switching a market is written to the app's log too, with who did it.
+    const results = sendChanges_(changes, (body) => callFunction_(body.markets && by ? { ...body, by } : body));
     writeLog_(changes, results);
 
     let server = snapshot;
@@ -671,8 +711,9 @@ function writeSnapshot_(server) {
   sheet.getRange(1, 1, rows.length, 1).setNumberFormat("@").setValues(rows);
 }
 
-// ---------------------------------------------------------------- machines, jobs and sign-ins
+// ---------------------------------------------------------------- machines, jobs, sign-ins, events
 
+/** Returns what could not be loaded and why, or "". */
 function refreshActivity_() {
   let activity;
   try {
@@ -682,7 +723,12 @@ function refreshActivity_() {
     throw new Error("Hàm trên Supabase là bản cũ. Hãy dán lại file index.ts.");
   }
   // Checked before anything is drawn, so that it is all or nothing.
-  [[TAB_MACHINES, MACHINE_HEADERS], [TAB_JOBS, JOB_HEADERS], [TAB_LOGINS, LOGIN_HEADERS]].forEach(([name, headers]) => {
+  [
+    [TAB_MACHINES, MACHINE_HEADERS],
+    [TAB_JOBS, JOB_HEADERS],
+    [TAB_LOGINS, LOGIN_HEADERS],
+    [TAB_EVENTS, EVENT_HEADERS],
+  ].forEach(([name, headers]) => {
     const [cells] = readRows_(name, 1);
     if (cells && headers.some((header, i) => String(cells[i]) !== header)) {
       throw new Error('Trang "' + name + '" có cột bị đổi hoặc nội dung khác. Hãy trả lại các cột, hoặc đổi tên trang đó rồi tải lại.');
@@ -692,6 +738,10 @@ function refreshActivity_() {
   drawMachines_(activity.machines, labels);
   drawJobs_(activity.jobs, activity.machines, labels);
   drawLogins_(activity.logins, labels);
+  if (activity.events === undefined) return "Chưa có trang Sự kiện: hãy dán lại file index.ts lên Supabase.";
+  if (activity.events === null) return "Chưa có trang Sự kiện: cần nâng cấp database trước.";
+  drawEvents_(activity.events);
+  return "";
 }
 
 /**
@@ -792,6 +842,17 @@ function drawLogins_(logins, labels) {
     asText_(labels.get(row.machineId) || row.machineName),
   ]);
   drawTable_(TAB_LOGINS, LOGIN_HEADERS, rows, [1]);
+}
+
+function drawEvents_(events) {
+  const rows = events.map((row) => [
+    toDate_(row.at),
+    asText_(row.email),
+    asText_(EVENT_TYPES[row.type] || row.type),
+    asText_(row.message),
+    asText_(row.videoName),
+  ]);
+  drawTable_(TAB_EVENTS, EVENT_HEADERS, rows, [1]);
 }
 
 // ---------------------------------------------------------------- the function on Supabase

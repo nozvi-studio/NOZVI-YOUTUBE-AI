@@ -586,7 +586,7 @@ export async function fetchTransvoiceLogs(
     page?: number;
     pageSize?: number;
     level?: "all" | TransvoiceLogLevel;
-    step?: "all" | "srt" | "translate" | "tts" | "render" | "srt_file" | "auth";
+    step?: "all" | "srt" | "translate" | "tts" | "render" | "srt_file" | "market" | "auth";
     videoId?: string;
     search?: string;
   },

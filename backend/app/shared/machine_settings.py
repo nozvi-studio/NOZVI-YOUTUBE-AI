@@ -2,7 +2,8 @@
 
 The hardware mode belongs to the machine the worker runs on, not to the account: two
 machines on one account can run different modes. The API and the worker run on the same
-machine and read the same file. The same goes for how each market is read aloud.
+machine and read the same file. The same goes for how each market is read aloud, and by
+which voice provider.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 MACHINE_SETTINGS_FILENAME = ".nozvi_machine.json"
 _HARDWARE_MODE_KEY = "hardwareMode"
+_TTS_PROVIDER_KEY = "ttsProvider"
 _MARKETS_KEY = "markets"
 # Only the API process writes this file; the worker reads it.
 _write_lock = threading.Lock()
@@ -91,6 +93,24 @@ def save_hardware_mode(mode: str, data_dir: Path | None = None) -> HardwareMode:
     normalized = normalize_hardware_mode(mode)
     _update(_settings_path(data_dir), lambda data: data.__setitem__(_HARDWARE_MODE_KEY, normalized))
     return normalized
+
+
+def load_tts_provider(data_dir: Path | None = None) -> str | None:
+    """The voice provider saved on this machine; None when nobody chose one here."""
+    saved = _read(_settings_path(data_dir)).get(_TTS_PROVIDER_KEY)
+    return saved if isinstance(saved, str) and saved else None
+
+
+def save_tts_provider(provider: str | None, data_dir: Path | None = None) -> None:
+    """None forgets the choice, so the machine follows the shared switch again."""
+
+    def change(data: dict) -> None:
+        if provider is None:
+            data.pop(_TTS_PROVIDER_KEY, None)
+        else:
+            data[_TTS_PROVIDER_KEY] = provider
+
+    _update(_settings_path(data_dir), change)
 
 
 def _market_key(code: str) -> str:
