@@ -3,9 +3,10 @@
  *
  * The key that can change everything stays here, inside Supabase. The sheet only holds
  * MARKET_ACCESS_SECRET, which opens the few actions below and nothing else. Activity (who is on
- * which machine, recent jobs and sign-ins) can only be read, and admin accounts cannot be
- * changed. The built-in JWT check has to be off for this
- * function, because the sheet has no signed-in user; the secret is checked on every call.
+ * which machine, recent jobs, sign-ins and events) can only be read, except that switching a
+ * market here adds an event, so that the app's log shows it too. Admin accounts cannot be
+ * changed. The built-in JWT check has to be off for this function, because the sheet has no
+ * signed-in user; the secret is checked on every call.
  *
  * One file without imports, so it can be pasted into the Supabase dashboard.
  */
@@ -92,15 +93,38 @@ interface LoginRow {
   created_at: string;
 }
 
+interface EventRow {
+  event_type: string;
+  actor_id: string | null;
+  task_id: string | null;
+  message: string;
+  metadata: { fileName?: string } | null;
+  created_at: string;
+}
+
+interface EventJob {
+  id: string;
+  user_id: string | null;
+  actor_email: string | null;
+  video_name: string;
+}
+
 const MIN_SECRET_LENGTH = 32;
 const MIN_PASSWORD_LENGTH = 8;
-/** Jobs and sign-ins shown in the sheet. */
+/** Jobs, sign-ins and events shown in the sheet. */
 const RECENT_ROWS = 200;
+/** Ids in one address, which must not get too long. */
+const IDS_PER_READ = 100;
+/** What the app writes into some messages; costs stay out of the sheet. */
+const COST = /,? *chi phí \$[\d.]*\d/g;
 const EMAIL = /^[^\s@,()]+@[^\s@,()]+\.[^\s@,()]+$/;
 const ADMIN_READ_ONLY = "Tài khoản quản trị viên chỉ xem, không sửa từ file này.";
 
 /** A problem to show in the sheet, next to the row that caused it. */
 class RowError extends Error {}
+
+/** The database does not let this function read something, so it was not upgraded yet. */
+class NotAllowedError extends Error {}
 
 export function readEnv(get: (name: string) => string | undefined): Env {
   let secretKey = "";
@@ -127,14 +151,19 @@ async function isAuthorized(req: Request, env: Env): Promise<boolean> {
 }
 
 function supabaseClient(env: Env, fetchFn: typeof fetch) {
-  async function send(method: string, path: string, body?: unknown): Promise<Response> {
+  async function send(
+    method: string,
+    path: string,
+    body?: unknown,
+    prefer = "return=representation"
+  ): Promise<Response> {
     return await fetchFn(`${env.url}${path}`, {
       method,
       headers: {
         // Secret keys are not JWTs: Supabase wants them here and not in Authorization.
         apikey: env.secretKey,
         "Content-Type": "application/json",
-        Prefer: "return=representation",
+        Prefer: prefer,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -142,6 +171,7 @@ function supabaseClient(env: Env, fetchFn: typeof fetch) {
 
   async function read<T>(path: string): Promise<T[]> {
     const response = await send("GET", path);
+    if (response.status === 401 || response.status === 403) throw new NotAllowedError();
     if (!response.ok) throw new Error(`read failed: ${response.status}`);
     return await response.json();
   }
@@ -183,6 +213,24 @@ function supabaseClient(env: Env, fetchFn: typeof fetch) {
         "/rest/v1/transvoice_event_logs?select=event_type,actor_id,metadata,created_at" +
           `&event_type=in.(auth_login,auth_logout)&order=created_at.desc&limit=${RECENT_ROWS}`
       ),
+    events: () =>
+      read<EventRow>(
+        "/rest/v1/transvoice_event_logs?select=event_type,actor_id,task_id,message,metadata,created_at" +
+          `&order=created_at.desc&limit=${RECENT_ROWS}`
+      ),
+    eventJobs: (ids: string[]) =>
+      read<EventJob>(
+        `/rest/v1/job_runs?select=id,user_id,actor_email,video_name&id=in.(${ids.map(encodeURIComponent).join(",")})`
+      ),
+    /** False when it was not saved. What it tells about is done already, so this never throws. */
+    addEvent: async (values: Record<string, unknown>): Promise<boolean> => {
+      try {
+        // Nothing is asked back: the function may not read every column of the new row.
+        return (await send("POST", "/rest/v1/transvoice_event_logs", values, "return=minimal")).ok;
+      } catch {
+        return false;
+      }
+    },
     markets: () => read<Market>("/rest/v1/markets?select=id,code,name,target_language,is_active&order=code"),
     // `role` is repeated here in case someone was made an admin a moment ago.
     updateMember: (id: string, values: Record<string, unknown>) =>
@@ -260,6 +308,33 @@ async function applyGrant(
   return "Đã lưu quyền.";
 }
 
+async function applyMarket(
+  client: Client,
+  profiles: Profile[],
+  known: Market[],
+  by: string,
+  change: MarketChange
+): Promise<string> {
+  const market = known.find((row) => row.id === change.id);
+  if (!market) throw new RowError("Thị trường đã bị xóa. Hãy tải lại danh sách.");
+  const done = change.isActive ? "Đã bật." : "Đã tắt.";
+  const changed = market.is_active !== change.isActive;
+  await client.updateMarket(market.id, { is_active: change.isActive, updated_at: new Date().toISOString() });
+  market.is_active = change.isActive;
+  if (!changed) return done;
+
+  const actor = by ? profiles.find((row) => normalizeEmail(row.email) === by) : undefined;
+  const author = by && !actor ? ` Người bấm: ${by}.` : "";
+  const saved = await client.addEvent({
+    actor_id: actor?.id ?? null,
+    event_type: change.isActive ? "market_enabled" : "market_disabled",
+    message:
+      `${change.isActive ? "Kích hoạt" : "Tạm tắt"} thị trường [${market.code}] ${market.name} từ Google Sheet.` + author,
+    metadata: { marketCode: market.code },
+  });
+  return saved ? done : `${done} Chưa ghi được vào Nhật ký của app.`;
+}
+
 async function eachRow<T>(rows: T[], key: (row: T) => string, run: (row: T) => Promise<string>): Promise<RowResult[]> {
   const results: RowResult[] = [];
   for (const row of rows) {
@@ -303,12 +378,29 @@ async function list(client: Client) {
   };
 }
 
+/** The newest events with the videos they are about, or null before the database upgrade. */
+async function recentEvents(client: Client): Promise<{ rows: EventRow[]; jobs: Map<string, EventJob> } | null> {
+  try {
+    const rows = await client.events();
+    const ids = [...new Set(rows.flatMap((row) => row.task_id ?? []))];
+    const parts: Promise<EventJob[]>[] = [];
+    for (let start = 0; start < ids.length; start += IDS_PER_READ) {
+      parts.push(client.eventJobs(ids.slice(start, start + IDS_PER_READ)));
+    }
+    return { rows, jobs: new Map((await Promise.all(parts)).flat().map((job) => [job.id, job])) };
+  } catch (err) {
+    if (err instanceof NotAllowedError) return null;
+    throw err;
+  }
+}
+
 async function activity(client: Client) {
-  const [profiles, machines, jobs, logins] = await Promise.all([
+  const [profiles, machines, jobs, logins, events] = await Promise.all([
     client.profiles(),
     client.machines(),
     client.jobs(),
     client.logins(),
+    recentEvents(client),
   ]);
   const emails = new Map(profiles.map((row) => [row.id, row.email]));
   const emailOf = (id: string | null) => (id && emails.get(id)) || "";
@@ -339,6 +431,18 @@ async function activity(client: Client) {
       machineId: row.metadata?.machineId ?? "",
       machineName: row.metadata?.machineName ?? "",
     })),
+    events:
+      events &&
+      events.rows.map((row) => {
+        const job = row.task_id ? events.jobs.get(row.task_id) : undefined;
+        return {
+          at: row.created_at,
+          email: emailOf(row.actor_id) || emailOf(job?.user_id ?? null) || job?.actor_email || "",
+          type: row.event_type,
+          message: row.message.replace(COST, ""),
+          videoName: job?.video_name ?? row.metadata?.fileName ?? "",
+        };
+      }),
   };
 }
 
@@ -368,15 +472,13 @@ export async function handle(req: Request, env: Env, fetchFn: typeof fetch): Pro
 
     const [profiles, known] = await Promise.all([client.profiles(), client.markets()]);
     const marketIds = new Set(known.map((market) => market.id));
+    // Who pressed the button, as the sheet says it.
+    const by = EMAIL.test(normalizeEmail(body.by)) ? normalizeEmail(body.by) : "";
     // Accounts first, so that a new one can be given its markets in the same call.
     return Response.json({
       accounts: await eachRow(accounts, (row) => normalizeEmail(row.email), (row) => applyAccount(client, profiles, row)),
       grants: await eachRow(grants, (row) => normalizeEmail(row.email), (row) => applyGrant(client, profiles, marketIds, row)),
-      markets: await eachRow(markets, (row) => row.id, async (row) => {
-        if (!marketIds.has(row.id)) throw new RowError("Thị trường đã bị xóa. Hãy tải lại danh sách.");
-        await client.updateMarket(row.id, { is_active: row.isActive, updated_at: new Date().toISOString() });
-        return row.isActive ? "Đã bật." : "Đã tắt.";
-      }),
+      markets: await eachRow(markets, (row) => row.id, (row) => applyMarket(client, profiles, known, by, row)),
     });
   } catch {
     return refuse(502, "Không đọc được dữ liệu trên Supabase. Hãy kiểm tra khóa và quyền của hàm.");

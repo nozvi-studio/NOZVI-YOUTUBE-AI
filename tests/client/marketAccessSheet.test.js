@@ -61,7 +61,7 @@ class FakeSheet {
   }
 }
 
-function workbook({ reply, answer = "YES", onAlert, activity = { machines: [], jobs: [], logins: [] } } = {}) {
+function workbook({ reply, answer = "YES", onAlert, activity = { machines: [], jobs: [], logins: [], events: [] } } = {}) {
   let locked = false;
   const sheets = new Map();
   const db = server();
@@ -157,7 +157,7 @@ test("only edited cells are sent, then logged without the password", () => {
   assert.deepEqual(applied(book), [
     { action: "apply", accounts: [{ email: "lan@x.vn", fullName: "Lan Anh", password: "matkhaumoi" }] },
     { action: "apply", grants: [{ email: "lan@x.vn", columns: ["jp"], granted: ["jp"] }] },
-    { action: "apply", markets: [{ id: "kr", isActive: false }] },
+    { action: "apply", markets: [{ id: "kr", isActive: false }], by: "boss@x.vn" },
   ]);
   assert.equal(book.tab(ACCOUNTS).cell(3, 3), "");
   assert.equal(book.tab(ACCOUNTS).cell(3, 9), "Đã lưu.");
@@ -375,6 +375,7 @@ test("an unclear status never locks or unlocks anyone", () => {
 const MACHINES = "Máy";
 const JOBS = "Công việc";
 const LOGINS = "Đăng nhập";
+const EVENTS = "Sự kiện";
 const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 const machine = (machineId, machineName, email, minutes, signedIn = true) => ({ machineId, machineName, email, signedIn, lastSeenAt: minutesAgo(minutes) });
 const column = (tab, col) => tab.grid.slice(1).map((row) => row[col - 1]).filter((v) => v !== "" && v !== undefined);
@@ -389,6 +390,49 @@ const seen = () => ({
     { email: "lan@x.vn", machineName: "MAY-LAN", videoName: "=phim.mp4", marketCodes: ["KR", "JP"], stage: "render", status: "running", progress: 40, startedAt: minutesAgo(60), updatedAt: minutesAgo(1), finishedAt: null },
   ],
   logins: [{ at: minutesAgo(60), email: "lan@x.vn", event: "login", machineId: "m1", machineName: "MAY-LAN" }],
+  events: [
+    { at: minutesAgo(5), email: "boss@x.vn", type: "market_disabled", message: "Tạm tắt thị trường [KR] Hàn Quốc.", videoName: "" },
+    { at: minutesAgo(9), email: "", type: "something_new", message: "=1+1", videoName: "phim.mp4" },
+  ],
+});
+
+test("the event tab reads like the app's log", () => {
+  const book = workbook({ activity: seen() });
+  book.context.loadActivity();
+  const { grid, formula } = book.tab(EVENTS);
+  assert.deepEqual(grid[0], ["Thời gian", "Người làm", "Việc", "Nội dung", "Video"]);
+  assert.deepEqual(grid[1].slice(1), ["boss@x.vn", "Tạm tắt thị trường", "Tạm tắt thị trường [KR] Hàn Quốc.", ""]);
+  assert.deepEqual(grid[2].slice(1), ["", "something_new", "=1+1", "phim.mp4"]);
+  assert.equal(formula, undefined);
+});
+
+test("every kind of event has the same name as in the app", () => {
+  const app = readFileSync(new URL("../../src/client/features/logs/components/SystemLogsWorkspace.tsx", import.meta.url), "utf8");
+  const labels = (text) => Object.fromEntries([...text.matchAll(/^\s+(\w+): "([^"]+)",$/gm)].map(([, key, label]) => [key, label]));
+  const ours = SOURCE.match(/const EVENT_TYPES = \{([\s\S]*?)\};/)[1];
+  const theirs = app.match(/const EVENT_TYPE_LABELS[^=]*= \{([\s\S]*?)\};/)[1];
+  assert.ok(Object.keys(labels(theirs)).length > 20);
+  assert.deepEqual(labels(ours), labels(theirs));
+});
+
+test("without events the other tabs still load, and the reason is said", () => {
+  for (const [events, reason] of [[null, /nâng cấp database/], [undefined, /index\.ts/]]) {
+    const book = workbook({ activity: { ...seen(), events } });
+    book.context.loadActivity();
+    assert.equal(book.tab(LOGINS).cell(2, 2), "lan@x.vn");
+    assert.equal(book.tab(EVENTS), undefined);
+    assert.match(book.messages.at(-1), reason);
+    book.context.autoLoad();
+    assert.match(book.messages.at(-1), reason);
+  }
+});
+
+test("switching a market says who did it", () => {
+  const book = workbook();
+  book.context.loadList();
+  book.tab(MARKETS).set(2, 4, false);
+  book.context.applyChanges();
+  assert.deepEqual(applied(book), [{ action: "apply", markets: [{ id: "kr", isActive: false }], by: "boss@x.vn" }]);
 });
 
 test("the machine tab says who is signed in where", () => {

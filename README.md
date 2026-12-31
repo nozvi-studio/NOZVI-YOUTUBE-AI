@@ -79,6 +79,8 @@ Lần đầu nên thử với một tài khoản tạo riêng để thử. Sheet
 
 **Theo dõi ai đang dùng máy nào:** chọn `Phân quyền > Tải theo dõi`, hoặc mở lại file. Trang `Máy` cho biết tài khoản nào đang đăng nhập trên máy nào; gõ tên dễ nhớ vào cột `Tên gọi`, không cần Áp dụng. Vừa mở file thì chờ tải xong rồi hãy gõ. Muốn sắp xếp thì chọn cả bảng, đừng sắp riêng cột `Tên gọi`. Trang `Công việc` và `Đăng nhập` chỉ để xem. Phần này cần database ở bản `1003_activity_log`. Nâng cấp từ bản trước thì dán lại cả `market_access_sheet.gs` và `index.ts`; địa chỉ hàm và mã bí mật giữ nguyên.
 
+**Xem sự kiện giống trang Nhật ký của app:** trang `Sự kiện` hiện 200 sự kiện mới nhất, cập nhật cùng lúc với phần theo dõi. Bật tắt thị trường trong Sheet cũng được ghi vào Nhật ký của app. Phần này cần database ở bản `1004_sheet_events`. Làm theo thứ tự: một người chạy `alembic -c backend/alembic.ini upgrade head`, dán lại `index.ts` lên Supabase, dán lại `market_access_sheet.gs` vào Sheet. Không cần tắt app trên các máy.
+
 Báo cho nhóm biết app có ghi lại đăng nhập và máy đang dùng.
 
 Lộ mã bí mật: chạy lại `Thiết lập`, chọn tạo mã mới, dán mã mới lên Supabase.
