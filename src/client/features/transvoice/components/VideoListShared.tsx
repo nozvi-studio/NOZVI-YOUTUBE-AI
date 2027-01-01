@@ -31,6 +31,7 @@ import {
   TABLE_HEAD_ROW,
   TABLE_TOOLBAR,
   TOOLBAR_CONTROL,
+  RENDER_TABLE_COLS,
   VIDEO_TABLE_COLS,
 } from "../../../components/ui/uiTokens.ts";
 
@@ -227,14 +228,19 @@ export function getUnifiedRenderStatusBadge(
   return { label: "Chưa có giọng đọc", className: BADGE_NEUTRAL };
 }
 
-export function VideoTableColGroup() {
+export function VideoTableColGroup({
+  withChoices = false,
+}: {
+  withChoices?: boolean;
+}) {
+  const cols = withChoices ? RENDER_TABLE_COLS : VIDEO_TABLE_COLS;
   return (
     <colgroup>
-      <col className={VIDEO_TABLE_COLS.video} />
-      <col className={VIDEO_TABLE_COLS.source} />
-      <col className={VIDEO_TABLE_COLS.steps} />
-      <col className={VIDEO_TABLE_COLS.status} />
-      <col className={VIDEO_TABLE_COLS.actions} />
+      <col className={cols.video} />
+      <col className={cols.source} />
+      <col className={cols.steps} />
+      <col className={cols.status} />
+      <col className={cols.actions} />
     </colgroup>
   );
 }

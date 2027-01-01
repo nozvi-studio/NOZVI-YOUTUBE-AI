@@ -109,6 +109,8 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 | Model nặng chạy ở sidecar riêng | Worker chính không cần PyTorch, sidecar lỗi vẫn có đường dự phòng | `feat-phase2-backend` |
 | Chọn bộ mã hóa bằng đo thực tế trên từng máy | Phần cứng có tên mạnh hơn chưa chắc nhanh hơn | `feat-bundled-ffmpeg-render-check` |
 | Che chữ gốc trước khi đổi tỉ lệ khung hình | Làm ngược lại sẽ che nhầm vào viền đen | `feat-phase2-backend` |
+| Hạ nhạc theo tiếng của file giọng, không theo giờ phụ đề. Mặc định tắt | Câu đọc xong sớm thì nhạc lên lại ngay, không phải tạo file điều khiển âm lượng cho phim vài nghìn câu. Đổi lại mức hạ chỉ gần đúng: đặt 30% thì còn 31-39% tùy giọng to hay nhỏ | `feat/music-ducking` |
+| Khi cắt khung, phụ đề đi theo phần khung che còn thấy. Khi thêm viền hoặc nền mờ thì giữ vị trí cũ | Cắt 16:9 thành 21:9 mất 12% ở đáy nên phụ đề lệch lên trên dải mờ. Khi thêm viền, khung che trên hình thu nhỏ có thể quá thấp cho chữ, còn viền vẫn đủ chỗ | `feat/aspect-ratios` |
 | Khung che theo vùng phụ đề OCR của từng video (vùng khoanh, rồi vùng tự dò), Cài đặt chỉ là dự phòng | Khung cố định 14% / 6% để lộ phụ đề nằm cao hơn, dù OCR đã biết vị trí | `fix/mask-follows-ocr-band` |
 | Vùng tự dò lưu trong cột JSON `ocr_config` (khóa `detectedBand`), không thêm cột | Không cần migration trên Supabase dùng chung. Khóa này không được tính là vùng người dùng chọn | `fix/mask-follows-ocr-band` |
 | Khung che theo vùng tự dò bỏ 4,5% trong 5% lề của bước dò | Lề 5% để OCR không cắt chữ. Dùng nguyên cho khung che thì dải mờ dày gấp khoảng 3 lần chữ | `fix/mask-follows-ocr-band` |

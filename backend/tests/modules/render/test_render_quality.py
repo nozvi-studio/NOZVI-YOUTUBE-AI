@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
+from typing import get_args
 from uuid import uuid4
 
 import numpy as np
@@ -13,7 +14,12 @@ import soundfile as sf
 
 from backend.app.core.config import settings
 from backend.app.core.ffmpeg_bin import resolve_ffmpeg_bin, resolve_ffprobe_bin
-from backend.app.schemas.render import RenderPreviewRequest, RenderSubtitleConfig, TaskRenderOverrides
+from backend.app.schemas.render import (
+    AspectPreset,
+    RenderPreviewRequest,
+    RenderSubtitleConfig,
+    TaskRenderOverrides,
+)
 from backend.app.modules.ocr import ocr_quality
 from backend.app.modules.render import audio_separator_3stem
 from backend.app.modules.render import video_inpaint
@@ -83,7 +89,7 @@ def test_task_overrides_win_over_job_config():
     merged = video_renderer.apply_task_render_overrides(job_cfg, {"aspectPreset": "9:16", "aspectFit": "crop", "junk": 1})
     assert merged["aspectPreset"] == "9:16" and merged["aspectFit"] == "crop" and merged["voiceGain"] == 1.2
     assert video_renderer.apply_task_render_overrides(job_cfg, None)["aspectPreset"] == "original"
-    assert video_renderer.normalize_task_render_overrides({"aspectPreset": "4:3", "aspectFit": "crop"}) == {"aspectFit": "crop"}
+    assert video_renderer.normalize_task_render_overrides({"aspectPreset": "2:1", "aspectFit": "crop"}) == {"aspectFit": "crop"}
     assert TaskRenderOverrides().to_storage() is None
     assert TaskRenderOverrides(aspect_preset="3:4").to_storage() == {"aspectPreset": "3:4"}
     req = RenderPreviewRequest.model_validate({"taskOverrides": {"aspectFit": "blur_bg"}})
@@ -175,6 +181,73 @@ def test_video_filter_aspect_fit_and_mask_run_in_ffmpeg(tmp_path: Path, fit: str
     assert _probe_size(out) == (1080, 1920)
 
 
+NEW_ASPECT_PRESETS = ["16:9", "4:3", "1:1", "4:5", "21:9"]
+
+
+def test_aspect_presets_match_the_api_and_keep_a_1080_short_side():
+    assert set(get_args(AspectPreset)) == set(render_config.ASPECT_PRESETS)
+    assert render_config.ASPECT_PRESET_DIMENSIONS == {
+        "16:9": (1920, 1080),
+        "9:16": (1080, 1920),
+        "4:3": (1440, 1080),
+        "3:4": (1080, 1440),
+        "1:1": (1080, 1080),
+        "4:5": (1080, 1350),
+        "21:9": (2520, 1080),
+    }
+
+
+@pytest.mark.parametrize("preset", NEW_ASPECT_PRESETS)
+def test_new_aspect_presets_survive_normalizing(preset: str):
+    assert render_config.normalize_subtitle_config({"aspectPreset": preset})["aspectPreset"] == preset
+    assert render_config.normalize_task_render_overrides({"aspectPreset": preset}) == {"aspectPreset": preset}
+
+
+@pytest.mark.parametrize("fit", ["pad", "crop", "blur_bg"])
+@pytest.mark.parametrize("preset", NEW_ASPECT_PRESETS)
+def test_new_aspect_presets_render_in_ffmpeg(tmp_path: Path, preset: str, fit: str):
+    src = tmp_path / "src.mp4"
+    _ffmpeg("-f", "lavfi", "-i", "testsrc=size=360x640:rate=10:duration=0.3", "-pix_fmt", "yuv420p", str(src))
+    cfg = video_renderer.normalize_subtitle_config({"enabled": True, "aspectPreset": preset, "aspectFit": fit})
+    ass = render_subtitles.write_ass_subtitle_file(
+        [(0, 300, "Xin chao")], tmp_path / "s.ass", video_width=360, video_height=640, subtitle_config=cfg
+    )
+    vf = render_filters.build_video_filter(
+        cfg, source_width=360, source_height=640, ass_filter=render_subtitles._ass_filter_for(ass, None)
+    )
+    out = tmp_path / "out.mp4"
+    _ffmpeg("-i", str(src), "-filter_complex", vf, "-map", "[vout]", "-c:v", "libx264", "-preset", "ultrafast", str(out))
+    assert _probe_size(out) == render_config.ASPECT_PRESET_DIMENSIONS[preset]
+
+
+@pytest.mark.parametrize(
+    ("source", "preset", "fit", "expected"),
+    [
+        ((1920, 1080), "21:9", "crop", (0.0, 10.6)),
+        ((1080, 1920), "3:4", "crop", (0.0, 10.0)),
+        # The mask is cut away completely: the subtitles keep their usual place.
+        ((1080, 1920), "16:9", "crop", (6.0, 14.0)),
+        ((1920, 1080), "9:16", "crop", (6.0, 14.0)),
+        ((1920, 1080), "16:9", "crop", (6.0, 14.0)),
+        ((1920, 1080), "1:1", "pad", (6.0, 14.0)),
+        ((1920, 1080), "1:1", "blur_bg", (6.0, 14.0)),
+        ((1920, 1080), "original", "crop", (6.0, 14.0)),
+    ],
+)
+def test_subtitle_band_follows_the_mask_when_the_frame_is_cropped(source, preset, fit, expected):
+    cfg = render_config.normalize_subtitle_config({"aspectPreset": preset, "aspectFit": fit})
+    assert render_config.subtitle_band_on_output(cfg, *source) == expected
+
+
+def test_cropped_frame_moves_the_burned_subtitles_onto_the_mask(tmp_path: Path):
+    cfg = render_config.normalize_subtitle_config({"aspectPreset": "21:9", "aspectFit": "crop"})
+    ass = render_subtitles.write_ass_subtitle_file(
+        [(0, 900, "Xin chao")], tmp_path / "s.ass", video_width=1920, video_height=1080, subtitle_config=cfg
+    )
+    style = next(ln for ln in ass.read_text(encoding="utf-8-sig").splitlines() if ln.startswith("Style:"))
+    assert style.split(",")[-2] == "21"
+
+
 def test_video_filter_original_aspect_keeps_legacy_shape():
     cfg = video_renderer.normalize_subtitle_config({"enabled": True, "maskMode": "none"})
     vf = render_filters.build_video_filter(cfg, source_width=1280, source_height=720, ass_filter="ass='x.ass'")
@@ -237,6 +310,80 @@ def test_residual_dialogue_mix_recovers_original_dialogue(tmp_path: Path):
     # Disabled dialogue keeps the legacy 2-input graph.
     legacy = render_filters.build_audio_filter(voice_volume=1.0, bg_volume=0.75, sfx_volume=None)
     assert "[0:a]" not in legacy and "amix=inputs=2" in legacy and "volume=0.75[bg]" in legacy
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"), [(None, None), ("x", None), (True, None), (0, 0.0), (0.3, 0.3), (-1, 0.0), (5, 1.0)]
+)
+def test_music_duck_gain_is_off_unless_a_number(raw, expected):
+    assert render_config.normalize_subtitle_config({"musicDuckGain": raw})["musicDuckGain"] == expected
+    assert render_config.normalize_subtitle_config(None)["musicDuckGain"] is None
+
+
+def _tone_level(path: Path, freq: float, start: float, end: float) -> float:
+    audio, sr = sf.read(str(path), dtype="float32", always_2d=True)
+    part = audio[int(start * sr) : int(end * sr), 0]
+    t = np.arange(len(part)) / sr
+    return float(2 * np.abs(np.mean(part * np.exp(-2j * np.pi * freq * t))))
+
+
+def _duck_mix(tmp_path: Path, *, voice_amp: float = 0.2, bg: float = 0.8, duck: float | None, **extra) -> Path:
+    """6 s film: music 1000 Hz, effects 2000 Hz, original dialogue 440 Hz, voice 3000 Hz at 1-2 s only."""
+    sr = 44100
+    music = _tone(tmp_path / "music.wav", 1000, 0.2, sec=6)
+    sfx = _tone(tmp_path / "sfx.wav", 2000, 0.1, sec=6)
+    talk = _tone(tmp_path / "talk.wav", 440, 0.1, sec=6)
+    orig = music + talk + (sfx if extra.get("sfx_volume") is not None else 0)
+    sf.write(str(tmp_path / "orig.wav"), np.stack([orig, orig], axis=1), sr, subtype="FLOAT")
+    voice = _tone(tmp_path / "voice.wav", 3000, voice_amp, sec=2)
+    voice[:sr] = 0
+    sf.write(str(tmp_path / "voice.wav"), voice, sr, subtype="FLOAT")
+    args = {"voice_volume": 1.0, "bg_volume": bg, "sfx_volume": None, **extra}
+    af = render_filters.build_audio_filter(**args, music_duck_gain=duck)
+    out = tmp_path / "mix.wav"
+    inputs = [x for name in ("orig", "voice", "music", "sfx") for x in ("-i", str(tmp_path / f"{name}.wav"))]
+    _ffmpeg(*inputs, "-filter_complex", af, "-map", "[aout]", "-c:a", "pcm_f32le", str(out))
+    return out
+
+
+@pytest.mark.parametrize("voice_amp", [0.1, 0.5])
+def test_music_gets_quieter_only_while_the_voice_speaks(tmp_path: Path, voice_amp: float):
+    # Measured against the same mix without ducking: the limiter scales both alike.
+    full = _tone_level(_duck_mix(tmp_path, voice_amp=voice_amp, duck=None), 1000, 4.0, 5.9)
+    out = _duck_mix(tmp_path, voice_amp=voice_amp, duck=0.24)
+    assert _tone_level(out, 1000, 0.2, 0.8) == pytest.approx(full, rel=0.02)
+    assert _tone_level(out, 1000, 1.3, 1.9) == pytest.approx(0.3 * full, rel=0.25)
+    # The voice file ends at 2 s: the music comes back and plays to the end of the film.
+    assert _tone_level(out, 1000, 4.0, 5.9) == pytest.approx(full, rel=0.02)
+
+
+def test_ducking_leaves_effects_and_original_dialogue_alone(tmp_path: Path):
+    extra = {"sfx_volume": 1.0, "dialogue_mode": "residual", "dialogue_gain": 1.0}
+    plain = _duck_mix(tmp_path, duck=None, **extra)
+    before = {freq: _tone_level(plain, freq, 1.3, 1.9) for freq in (440, 1000, 2000)}
+    out = _duck_mix(tmp_path, duck=0.24, **extra)
+    assert _tone_level(out, 1000, 1.3, 1.9) == pytest.approx(0.3 * before[1000], rel=0.25)
+    for freq in (440, 2000):
+        assert _tone_level(out, freq, 1.3, 1.9) == pytest.approx(before[freq], rel=0.02)
+
+
+def test_ducking_never_raises_the_music_and_is_absent_when_off():
+    plain = render_filters.build_audio_filter(voice_volume=1.0, bg_volume=0.3, sfx_volume=None)
+    assert "sidechaincompress" not in plain
+    for duck in (None, 0.3, 0.9):
+        assert render_filters.build_audio_filter(
+            voice_volume=1.0, bg_volume=0.3, sfx_volume=None, music_duck_gain=duck
+        ) == plain
+    assert "sidechaincompress" not in render_filters.build_audio_filter(
+        voice_volume=1.0, bg_volume=0.0, sfx_volume=None, music_duck_gain=0.0
+    )
+
+
+def test_render_command_ducks_the_music_when_asked(tmp_path: Path):
+    paths = [tmp_path / name for name in ("v.mp4", "dub.mp3", "inst.m4a", "o.mp4")]
+    for duck, expected in ((0.3, True), (None, False)):
+        cmd = render_ffmpeg.build_remux_command(*paths, subtitle_config={"enabled": False, "musicDuckGain": duck})
+        assert ("sidechaincompress" in cmd[cmd.index("-filter_complex") + 1]) is expected
 
 
 def test_remux_command_dialogue_stem_input_index(tmp_path: Path):

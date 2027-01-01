@@ -8,6 +8,10 @@ import type {
   SeparationMode,
   SubtitleMaskMode,
 } from "../../../types/render.ts";
+import {
+  ASPECT_OPTIONS,
+  formatAspectShort,
+} from "../../../utils/renderAspectOptions.ts";
 import { BADGE_AMBER, BADGE_EMERALD, TOOLBAR_CONTROL } from "../../../components/ui/uiTokens.ts";
 
 interface StatusDescriptor {
@@ -33,12 +37,6 @@ interface RenderConfigPanelProps {
   fontStatus: FontStatusDescriptor | null;
   videoSpeedOptions: number[];
   embedded?: boolean;
-}
-
-function formatAspectShort(preset: AspectPreset | undefined): string {
-  if (preset === "9:16") return "9:16";
-  if (preset === "3:4") return "3:4";
-  return "Gốc";
 }
 
 function formatMaskShort(mode: SubtitleMaskMode): string {
@@ -72,6 +70,14 @@ export function RenderConfigPanel({
       : lastActiveMaskMode;
   const is3Stem =
     (subtitleConfig.separationMode ?? "fast_2stem") === "cinematic_3stem";
+  const musicPct = Math.round((subtitleConfig.musicGain ?? 0.75) * 100);
+  const duckOn = typeof subtitleConfig.musicDuckGain === "number";
+  // The lowered level can never be above the normal music level.
+  const duckMaxPct = Math.min(100, musicPct);
+  const duckPct = Math.min(
+    duckMaxPct,
+    Math.round((subtitleConfig.musicDuckGain ?? 0.3) * 100)
+  );
   const aspectPreset = subtitleConfig.aspectPreset ?? "original";
   const speed = subtitleConfig.videoSpeed ?? 1.0;
 
@@ -183,7 +189,7 @@ export function RenderConfigPanel({
 
             <div
               className={`grid grid-cols-1 sm:grid-cols-2 ${
-                is3Stem ? "lg:grid-cols-4" : "lg:grid-cols-3"
+                is3Stem ? "lg:grid-cols-3" : "lg:grid-cols-4"
               } gap-4`}
             >
               {/* Slider 1: Music / BG */}
@@ -212,6 +218,47 @@ export function RenderConfigPanel({
                 />
                 <p className="text-[11px] text-secondary">
                   Nhạc nền, tiếng động của phim gốc
+                </p>
+              </div>
+
+              {/* Music level while a character speaks */}
+              <div className="p-3 rounded-xl bg-surface border border-subtle space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-1.5 font-semibold text-primary cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      aria-label="Tự hạ nhạc nền lúc nhân vật nói"
+                      checked={duckOn}
+                      onChange={(e) =>
+                        onUpdateConfig({
+                          musicDuckGain: e.target.checked ? 0.3 : null,
+                        })
+                      }
+                      className="w-3.5 h-3.5 rounded border-subtle accent-indigo-600"
+                    />
+                    <span>Nhạc nền lúc nhân vật nói</span>
+                  </label>
+                  <span className="font-mono font-bold text-primary tabular-nums">
+                    {duckOn ? `${duckPct}%` : "Tắt"}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Âm lượng nhạc nền lúc nhân vật nói"
+                  min={0}
+                  max={duckMaxPct}
+                  step={5}
+                  disabled={!duckOn || duckMaxPct === 0}
+                  value={duckPct}
+                  onChange={(e) =>
+                    onUpdateConfig({
+                      musicDuckGain: (Number(e.target.value) || 0) / 100,
+                    })
+                  }
+                  className="w-full accent-indigo-600 disabled:opacity-40"
+                />
+                <p className="text-[11px] text-secondary">
+                  Tự nhỏ đi khi có giọng lồng, hết tiếng thì lên lại
                 </p>
               </div>
 
@@ -350,9 +397,11 @@ export function RenderConfigPanel({
                   }
                   className={`${TOOLBAR_CONTROL} w-full`}
                 >
-                  <option value="original">Giữ nguyên gốc</option>
-                  <option value="9:16">Dọc 9:16 (1080x1920)</option>
-                  <option value="3:4">Khung 3:4 (1080x1440)</option>
+                  {ASPECT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
                 </select>
               </label>
 

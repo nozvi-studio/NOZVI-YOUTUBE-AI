@@ -7,7 +7,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 RenderJobState = Literal["queued", "separating", "mixing", "ready", "failed"]
 SubtitleMaskMode = Literal["blur", "box", "none", "inpaint"]
 InpaintFallbackMode = Literal["blur", "box"]
-AspectPreset = Literal["original", "9:16", "3:4"]
+AspectPreset = Literal["original", "16:9", "9:16", "4:3", "3:4", "1:1", "4:5", "21:9"]
 AspectFit = Literal["pad", "crop", "blur_bg"]
 SeparationMode = Literal["fast_2stem", "cinematic_3stem"]
 
@@ -115,6 +115,14 @@ class RenderSubtitleConfig(BaseModel):
         le=2.0,
         validation_alias=AliasChoices("musicGain", "music_gain"),
         serialization_alias="musicGain",
+    )
+    music_duck_gain: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Music level while the dubbed voice speaks; null keeps the music constant.",
+        validation_alias=AliasChoices("musicDuckGain", "music_duck_gain"),
+        serialization_alias="musicDuckGain",
     )
     sfx_gain: float = Field(
         default=0.85,

@@ -83,6 +83,7 @@ def build_remux_command(
         dialogue_input_index=dialogue_index,
         dialogue_gain=dialogue_gain,
         atempo=video_speed if has_speed else None,
+        music_duck_gain=cfg["musicDuckGain"],
     )
 
     if needs_video_reencode:

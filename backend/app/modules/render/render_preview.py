@@ -160,6 +160,7 @@ async def render_quick_preview(
                     dialogue_input_index=4 if three_stems is not None else 3,
                     dialogue_gain=dialogue_gain_linear(cfg.get("originalDialogueGainDb")),
                     atempo=atempo,
+                    music_duck_gain=cfg["musicDuckGain"],
                 )
                 filter_full = f"{video_filter};{audio_filter}"
                 audio_map = "[aout]"

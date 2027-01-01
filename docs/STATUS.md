@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2026-12-30**, sau khi merge `feat/shared-config-lock` vào `dev`.
+Cập nhật: **2027-01-01**, sau khi merge `feat/music-ducking` vào `dev`.
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -8,12 +8,12 @@ File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGE
 Pipeline 4 bước đã có đủ code, và theo `nozvi-pipeline.md` đã render ra video thật trên máy local (chưa chạy lại trong lần cập nhật này). Code vừa được chia lại theo module và chuyển sang repo này từ `NOZVI-AI-01` (nhánh `refactor/modular`).
 Công cụ nội bộ, chạy trên nhiều máy (chốt ngày 2026-12-24), phần giấy phép sẽ bàn sau. Mục tiêu và user story: [PRD.md](PRD.md).
 
-## Kết quả kiểm tra (2026-12-30, lần merge gần nhất)
+## Kết quả kiểm tra (2027-01-01, lần merge gần nhất)
 
 | Kiểm tra | Kết quả |
 | --- | --- |
-| Test backend | 825 đạt, 0 lỗi |
-| Test frontend | 136 đạt, 0 lỗi |
+| Test backend | 965 đạt, 0 lỗi |
+| Test frontend | 175 đạt, 0 lỗi |
 | TypeScript và Vite build | Đạt, cảnh báo một chunk trên 500 kB |
 | `lint-imports` | Đạt, 2 ngoại lệ đã biết |
 | E2E Playwright | 9 đạt, 0 lỗi |
@@ -31,6 +31,8 @@ Con số này là mốc so sánh: thay đổi mới không được làm giảm.
 | Bước 2, dịch: Claude, dự phòng OpenAI và Gemini, có glossary | `/translate` | Có |
 | Bước 3, giọng đọc: OmniVoice (mặc định), vina-tts, Gemini TTS. Nhà cung cấp chọn và lưu trên từng máy | `/tts` | Có. vina-tts chưa thử trên máy chạy app thật |
 | Bước 4, render: tách nhạc nền, che chữ gốc, ghi phụ đề | `/render` | Có |
+| Nhạc nền tự nhỏ đi khi có giọng lồng, mặc định tắt | `/settings`, mục Âm thanh | Có |
+| Tỷ lệ khung hình khi xuất: gốc, 16:9, 9:16, 4:3, 3:4, 1:1, 4:5, 21:9 | `/settings`, từng video ở `/render` | Có |
 | Dịch file SRT không cần video: một hoặc nhiều thị trường, tiến độ, so sánh, tải về | `/translate-srt` | Có. Đã dịch thật TT012410 (2523 câu) sang 3 thị trường ngày 2026-12-28 |
 | Phân quyền thị trường theo tài khoản, quản lý bằng Google Sheet | `scripts/market_access_sheet.gs`, `supabase/functions/market-access` | Có. Đã cài và thử trên Supabase thật (2026-12-30) |
 | Theo dõi đăng nhập theo máy và việc đang chạy, xem trong Google Sheet và trang Nhật ký | `modules/auth/activity.py`, `scripts/market_access_sheet.gs` | Có. Người dùng đã thử thật (2026-12-30) |
