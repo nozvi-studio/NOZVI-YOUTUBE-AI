@@ -8,6 +8,10 @@ import type {
   SeparationMode,
   SubtitleMaskMode,
 } from "../../../types/render.ts";
+import {
+  ASPECT_OPTIONS,
+  formatAspectShort,
+} from "../../../utils/renderAspectOptions.ts";
 import { BADGE_AMBER, BADGE_EMERALD, TOOLBAR_CONTROL } from "../../../components/ui/uiTokens.ts";
 
 interface StatusDescriptor {
@@ -33,12 +37,6 @@ interface RenderConfigPanelProps {
   fontStatus: FontStatusDescriptor | null;
   videoSpeedOptions: number[];
   embedded?: boolean;
-}
-
-function formatAspectShort(preset: AspectPreset | undefined): string {
-  if (preset === "9:16") return "9:16";
-  if (preset === "3:4") return "3:4";
-  return "Gốc";
 }
 
 function formatMaskShort(mode: SubtitleMaskMode): string {
@@ -350,9 +348,11 @@ export function RenderConfigPanel({
                   }
                   className={`${TOOLBAR_CONTROL} w-full`}
                 >
-                  <option value="original">Giữ nguyên gốc</option>
-                  <option value="9:16">Dọc 9:16 (1080x1920)</option>
-                  <option value="3:4">Khung 3:4 (1080x1440)</option>
+                  {ASPECT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
                 </select>
               </label>
 

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
+from typing import get_args
 from uuid import uuid4
 
 import numpy as np
@@ -13,7 +14,12 @@ import soundfile as sf
 
 from backend.app.core.config import settings
 from backend.app.core.ffmpeg_bin import resolve_ffmpeg_bin, resolve_ffprobe_bin
-from backend.app.schemas.render import RenderPreviewRequest, RenderSubtitleConfig, TaskRenderOverrides
+from backend.app.schemas.render import (
+    AspectPreset,
+    RenderPreviewRequest,
+    RenderSubtitleConfig,
+    TaskRenderOverrides,
+)
 from backend.app.modules.ocr import ocr_quality
 from backend.app.modules.render import audio_separator_3stem
 from backend.app.modules.render import video_inpaint
@@ -83,7 +89,7 @@ def test_task_overrides_win_over_job_config():
     merged = video_renderer.apply_task_render_overrides(job_cfg, {"aspectPreset": "9:16", "aspectFit": "crop", "junk": 1})
     assert merged["aspectPreset"] == "9:16" and merged["aspectFit"] == "crop" and merged["voiceGain"] == 1.2
     assert video_renderer.apply_task_render_overrides(job_cfg, None)["aspectPreset"] == "original"
-    assert video_renderer.normalize_task_render_overrides({"aspectPreset": "4:3", "aspectFit": "crop"}) == {"aspectFit": "crop"}
+    assert video_renderer.normalize_task_render_overrides({"aspectPreset": "2:1", "aspectFit": "crop"}) == {"aspectFit": "crop"}
     assert TaskRenderOverrides().to_storage() is None
     assert TaskRenderOverrides(aspect_preset="3:4").to_storage() == {"aspectPreset": "3:4"}
     req = RenderPreviewRequest.model_validate({"taskOverrides": {"aspectFit": "blur_bg"}})
@@ -173,6 +179,73 @@ def test_video_filter_aspect_fit_and_mask_run_in_ffmpeg(tmp_path: Path, fit: str
     out = tmp_path / f"out_{fit}_{mask_mode}.mp4"
     _ffmpeg("-i", str(src), "-filter_complex", vf, "-map", "[vout]", "-c:v", "libx264", "-preset", "ultrafast", str(out))
     assert _probe_size(out) == (1080, 1920)
+
+
+NEW_ASPECT_PRESETS = ["16:9", "4:3", "1:1", "4:5", "21:9"]
+
+
+def test_aspect_presets_match_the_api_and_keep_a_1080_short_side():
+    assert set(get_args(AspectPreset)) == set(render_config.ASPECT_PRESETS)
+    assert render_config.ASPECT_PRESET_DIMENSIONS == {
+        "16:9": (1920, 1080),
+        "9:16": (1080, 1920),
+        "4:3": (1440, 1080),
+        "3:4": (1080, 1440),
+        "1:1": (1080, 1080),
+        "4:5": (1080, 1350),
+        "21:9": (2520, 1080),
+    }
+
+
+@pytest.mark.parametrize("preset", NEW_ASPECT_PRESETS)
+def test_new_aspect_presets_survive_normalizing(preset: str):
+    assert render_config.normalize_subtitle_config({"aspectPreset": preset})["aspectPreset"] == preset
+    assert render_config.normalize_task_render_overrides({"aspectPreset": preset}) == {"aspectPreset": preset}
+
+
+@pytest.mark.parametrize("fit", ["pad", "crop", "blur_bg"])
+@pytest.mark.parametrize("preset", NEW_ASPECT_PRESETS)
+def test_new_aspect_presets_render_in_ffmpeg(tmp_path: Path, preset: str, fit: str):
+    src = tmp_path / "src.mp4"
+    _ffmpeg("-f", "lavfi", "-i", "testsrc=size=360x640:rate=10:duration=0.3", "-pix_fmt", "yuv420p", str(src))
+    cfg = video_renderer.normalize_subtitle_config({"enabled": True, "aspectPreset": preset, "aspectFit": fit})
+    ass = render_subtitles.write_ass_subtitle_file(
+        [(0, 300, "Xin chao")], tmp_path / "s.ass", video_width=360, video_height=640, subtitle_config=cfg
+    )
+    vf = render_filters.build_video_filter(
+        cfg, source_width=360, source_height=640, ass_filter=render_subtitles._ass_filter_for(ass, None)
+    )
+    out = tmp_path / "out.mp4"
+    _ffmpeg("-i", str(src), "-filter_complex", vf, "-map", "[vout]", "-c:v", "libx264", "-preset", "ultrafast", str(out))
+    assert _probe_size(out) == render_config.ASPECT_PRESET_DIMENSIONS[preset]
+
+
+@pytest.mark.parametrize(
+    ("source", "preset", "fit", "expected"),
+    [
+        ((1920, 1080), "21:9", "crop", (0.0, 10.6)),
+        ((1080, 1920), "3:4", "crop", (0.0, 10.0)),
+        # The mask is cut away completely: the subtitles keep their usual place.
+        ((1080, 1920), "16:9", "crop", (6.0, 14.0)),
+        ((1920, 1080), "9:16", "crop", (6.0, 14.0)),
+        ((1920, 1080), "16:9", "crop", (6.0, 14.0)),
+        ((1920, 1080), "1:1", "pad", (6.0, 14.0)),
+        ((1920, 1080), "1:1", "blur_bg", (6.0, 14.0)),
+        ((1920, 1080), "original", "crop", (6.0, 14.0)),
+    ],
+)
+def test_subtitle_band_follows_the_mask_when_the_frame_is_cropped(source, preset, fit, expected):
+    cfg = render_config.normalize_subtitle_config({"aspectPreset": preset, "aspectFit": fit})
+    assert render_config.subtitle_band_on_output(cfg, *source) == expected
+
+
+def test_cropped_frame_moves_the_burned_subtitles_onto_the_mask(tmp_path: Path):
+    cfg = render_config.normalize_subtitle_config({"aspectPreset": "21:9", "aspectFit": "crop"})
+    ass = render_subtitles.write_ass_subtitle_file(
+        [(0, 900, "Xin chao")], tmp_path / "s.ass", video_width=1920, video_height=1080, subtitle_config=cfg
+    )
+    style = next(ln for ln in ass.read_text(encoding="utf-8-sig").splitlines() if ln.startswith("Style:"))
+    assert style.split(",")[-2] == "21"
 
 
 def test_video_filter_original_aspect_keeps_legacy_shape():

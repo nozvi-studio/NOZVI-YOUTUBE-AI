@@ -6,6 +6,11 @@ import type {
   TaskRenderOverrides,
 } from "../../../../types/render.ts";
 import {
+  ASPECT_OPTIONS,
+  aspectFromValue,
+  formatAspectShort,
+} from "../../../../utils/renderAspectOptions.ts";
+import {
   buildMaskModeOptions,
   maskOverrideFromSelect,
 } from "../../../../utils/renderMaskOptions.ts";
@@ -109,13 +114,7 @@ export function RenderQueueOverrideControls({
         value={overrideAspect}
         disabled={isSavingOverride || hasAnyActive}
         onChange={(e) => {
-          const raw = e.target.value;
-          const nextAspect =
-            raw === "original" ||
-            raw === "9:16" ||
-            raw === "3:4"
-              ? raw
-              : null;
+          const nextAspect = aspectFromValue(e.target.value);
           void saveTaskOverrides(task, {
             ...(taskOverrides ?? {}),
             aspectPreset: nextAspect,
@@ -128,17 +127,13 @@ export function RenderQueueOverrideControls({
         className="px-1.5 py-0.5 rounded border border-subtle bg-canvas text-[11px] text-primary"
       >
         <option value="">
-          Theo chung (
-          {subtitleConfig.aspectPreset === "9:16"
-            ? "9:16"
-            : subtitleConfig.aspectPreset === "3:4"
-              ? "3:4"
-              : "Gốc"}
-          )
+          {`Theo chung (${formatAspectShort(subtitleConfig.aspectPreset)})`}
         </option>
-        <option value="original">Gốc</option>
-        <option value="9:16">9:16</option>
-        <option value="3:4">3:4</option>
+        {ASPECT_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {formatAspectShort(option.value)}
+          </option>
+        ))}
       </select>
 
       {overrideAspect &&

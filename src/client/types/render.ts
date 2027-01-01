@@ -7,7 +7,15 @@ export type RenderJobState =
 
 export type SubtitleMaskMode = "blur" | "box" | "none" | "inpaint";
 export type InpaintFallbackMode = "blur" | "box";
-export type AspectPreset = "original" | "9:16" | "3:4";
+export type AspectPreset =
+  | "original"
+  | "16:9"
+  | "9:16"
+  | "4:3"
+  | "3:4"
+  | "1:1"
+  | "4:5"
+  | "21:9";
 export type AspectFit = "pad" | "crop" | "blur_bg";
 export type SeparationMode = "fast_2stem" | "cinematic_3stem";
 

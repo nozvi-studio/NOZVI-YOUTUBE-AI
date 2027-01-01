@@ -7,7 +7,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 RenderJobState = Literal["queued", "separating", "mixing", "ready", "failed"]
 SubtitleMaskMode = Literal["blur", "box", "none", "inpaint"]
 InpaintFallbackMode = Literal["blur", "box"]
-AspectPreset = Literal["original", "9:16", "3:4"]
+AspectPreset = Literal["original", "16:9", "9:16", "4:3", "3:4", "1:1", "4:5", "21:9"]
 AspectFit = Literal["pad", "crop", "blur_bg"]
 SeparationMode = Literal["fast_2stem", "cinematic_3stem"]
 

@@ -3,6 +3,7 @@ import {
   type RenderSubtitleConfig,
   type SubtitleMaskMode,
 } from "../types/render.ts";
+import { aspectFromValue, formatAspectShort } from "./renderAspectOptions.ts";
 
 export const RENDER_SUBTITLE_STORAGE_KEY = "nozvi.render.subtitleConfig.v1";
 const PENDING_SETTINGS_SECTION_KEY = "nozvi.settings.pendingSection.v1";
@@ -74,11 +75,8 @@ export function loadSavedSubtitleConfig(): RenderSubtitleConfig {
             )
           : DEFAULT_RENDER_SUBTITLE_CONFIG.videoSpeed,
       aspectPreset:
-        parsed.aspectPreset === "original" ||
-        parsed.aspectPreset === "9:16" ||
-        parsed.aspectPreset === "3:4"
-          ? parsed.aspectPreset
-          : DEFAULT_RENDER_SUBTITLE_CONFIG.aspectPreset,
+        aspectFromValue(parsed.aspectPreset) ??
+        DEFAULT_RENDER_SUBTITLE_CONFIG.aspectPreset,
       aspectFit:
         parsed.aspectFit === "pad" ||
         parsed.aspectFit === "crop" ||
@@ -141,16 +139,10 @@ export function formatRenderConfigSummary(
   cfg: RenderSubtitleConfig
 ): string {
   const is3Stem = (cfg.separationMode ?? "fast_2stem") === "cinematic_3stem";
-  const aspect =
-    cfg.aspectPreset === "9:16"
-      ? "9:16"
-      : cfg.aspectPreset === "3:4"
-        ? "3:4"
-        : "Gốc";
   const speed = (cfg.videoSpeed ?? 1.0).toFixed(2);
   return [
     is3Stem ? "Âm thanh: 3 lớp" : "Âm thanh: 2 lớp",
-    `Khung: ${aspect}`,
+    `Khung: ${formatAspectShort(cfg.aspectPreset)}`,
     `Tốc độ: ${speed}x`,
     cfg.enabled
       ? `Phụ đề: Bật (${formatMaskShort(cfg.maskMode)})`

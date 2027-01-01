@@ -18,6 +18,16 @@ Mẫu:
 
 ---
 
+## feat/aspect-ratios
+- **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2027-01-01
+- **Mục tiêu:** chọn được nhiều tỷ lệ khung hình hơn khi xuất video.
+- **Đã xong:**
+  - Thêm 16:9, 4:3, 1:1, 4:5 và 21:9, bên cạnh 9:16 và 3:4 đã có. Chọn trong Cài đặt hoặc riêng từng video ở bước 4.
+  - Kiểu "Cắt bớt" đặt phụ đề vào đúng dải che còn thấy. Video 9:16 xuất ra 3:4 kiểu này cũng đổi vị trí chữ.
+- **Còn lại:** người dùng chạy thử với video thật, nhất là 21:9 trên máy có card NVIDIA. Cạnh ngắn cố định 1080, chưa chọn được kích thước khác.
+- **Phạm vi:** 11 file, cộng tài liệu. Bước render, Cài đặt, hàng đợi bước 4. API nhận thêm 5 giá trị, không có migration.
+- **Kiểm tra:** 148 test render và phần liên quan, 32 test hợp đồng API, 17 test frontend liên quan, build, `lint-imports` đạt. Dựng thử khung 21:9 và 3:4, chữ nằm trong dải mờ. Mã hóa 2520x1080 đạt bằng Intel Quick Sync và CPU; NVIDIA và AMD chưa thử được vì máy không có. Chưa chạy toàn bộ test và E2E (chờ lệnh merge).
+
 ## feat/vina-tts
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-31
 - **Mục tiêu:** lồng tiếng nhiều ngôn ngữ bằng vina-tts, chạy ngay trên máy, không cần card đồ họa và không mất phí.
