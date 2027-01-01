@@ -25,6 +25,7 @@ DEFAULT_SUBTITLE_CONFIG: dict[str, object] = {
     "separationMode": "fast_2stem",
     "voiceGain": 1.0,
     "musicGain": 0.75,
+    "musicDuckGain": None,
     "sfxGain": 0.85,
     "inpaintFallback": "blur",
     "originalDialogueGainDb": None,
@@ -114,6 +115,16 @@ def normalize_subtitle_config(raw: dict | None) -> dict[str, object]:
         music_gain = float(src.get("musicGain", src.get("music_gain", DEFAULT_BG_VOLUME)))
     except (TypeError, ValueError):
         music_gain = DEFAULT_BG_VOLUME
+    duck_raw = src.get("musicDuckGain", src.get("music_duck_gain"))
+    music_duck_gain: float | None
+    try:
+        music_duck_gain = (
+            None
+            if duck_raw is None or isinstance(duck_raw, bool)
+            else round(max(0.0, min(1.0, float(duck_raw))), 2)
+        )
+    except (TypeError, ValueError):
+        music_duck_gain = None
     try:
         sfx_gain = float(src.get("sfxGain", src.get("sfx_gain", 0.85)))
     except (TypeError, ValueError):
@@ -132,6 +143,7 @@ def normalize_subtitle_config(raw: dict | None) -> dict[str, object]:
         "separationMode": separation_mode,
         "voiceGain": round(max(0.0, min(2.0, voice_gain)), 2),
         "musicGain": round(max(0.0, min(2.0, music_gain)), 2),
+        "musicDuckGain": music_duck_gain,
         "sfxGain": round(max(0.0, min(2.0, sfx_gain)), 2),
         "inpaintFallback": inpaint_fallback,
         "originalDialogueGainDb": original_dialogue_gain_db,

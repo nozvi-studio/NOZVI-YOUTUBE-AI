@@ -116,6 +116,14 @@ class RenderSubtitleConfig(BaseModel):
         validation_alias=AliasChoices("musicGain", "music_gain"),
         serialization_alias="musicGain",
     )
+    music_duck_gain: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Music level while the dubbed voice speaks; null keeps the music constant.",
+        validation_alias=AliasChoices("musicDuckGain", "music_duck_gain"),
+        serialization_alias="musicDuckGain",
+    )
     sfx_gain: float = Field(
         default=0.85,
         ge=0.0,

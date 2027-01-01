@@ -31,6 +31,7 @@ Con số này là mốc so sánh: thay đổi mới không được làm giảm.
 | Bước 2, dịch: Claude, dự phòng OpenAI và Gemini, có glossary | `/translate` | Có |
 | Bước 3, giọng đọc: OmniVoice (mặc định), vina-tts, Gemini TTS. Nhà cung cấp chọn và lưu trên từng máy | `/tts` | Có. vina-tts chưa thử trên máy chạy app thật |
 | Bước 4, render: tách nhạc nền, che chữ gốc, ghi phụ đề | `/render` | Có |
+| Nhạc nền tự nhỏ đi khi có giọng lồng, mặc định tắt | `/settings`, mục Âm thanh | Nhánh `feat/music-ducking`, chờ merge |
 | Tỷ lệ khung hình khi xuất: gốc, 16:9, 9:16, 4:3, 3:4, 1:1, 4:5, 21:9 | `/settings`, từng video ở `/render` | Nhánh `feat/aspect-ratios`, chờ merge |
 | Dịch file SRT không cần video: một hoặc nhiều thị trường, tiến độ, so sánh, tải về | `/translate-srt` | Có. Đã dịch thật TT012410 (2523 câu) sang 3 thị trường ngày 2026-12-28 |
 | Phân quyền thị trường theo tài khoản, quản lý bằng Google Sheet | `scripts/market_access_sheet.gs`, `supabase/functions/market-access` | Có. Đã cài và thử trên Supabase thật (2026-12-30) |

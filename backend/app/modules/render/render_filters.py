@@ -10,6 +10,10 @@ from backend.app.modules.render.render_config import (
 
 _AUDIO_FMT = "aformat=sample_rates=44100:channel_layouts=stereo"
 _LIMITER = "alimiter=limit=0.95:attack=5:release=50"
+# Any audible voice pushes the compressed music close to silence, so `mix` (the share of the
+# compressed signal) alone sets how much music is left, whatever the voice level. The slow
+# release keeps the music down across the short gaps between two lines.
+_DUCK = "sidechaincompress=threshold=0.005:ratio=20:attack=40:release=500:knee=1"
 
 
 def _even(value: int) -> int:
@@ -123,6 +127,7 @@ def build_audio_filter(
     dialogue_input_index: int | None = None,
     dialogue_gain: float | None = None,
     atempo: float | None = None,
+    music_duck_gain: float | None = None,
 ) -> str:
     """Audio mix graph ending in [aout].
 
@@ -131,19 +136,36 @@ def build_audio_filter(
       - "input": a dialogue stem at `dialogue_input_index` (from the 3-stem sidecar),
       - "residual": original track [0:a] minus the instrumental (and SFX) stems,
       - None: not mixed.
+    `music_duck_gain`: level of input 2 while the dubbed voice speaks, on the `bg_volume` scale;
+    None, or a level that is not below `bg_volume`, leaves it constant.
     """
     three_stem = sfx_volume is not None
     bg_label = "[music]" if three_stem else "[bg]"
     use_dialogue = dialogue_gain is not None and dialogue_gain > 0 and dialogue_mode in ("input", "residual")
     residual = use_dialogue and dialogue_mode == "residual"
 
-    parts = [f"[1:a]{_AUDIO_FMT},volume={voice_volume:.2f}[voice]"]
+    ducks = music_duck_gain is not None and music_duck_gain < bg_volume
+    bg_out = "[bg_full]" if ducks else bg_label
+
+    if ducks:
+        # apad: without it the music would stop where the voice file ends.
+        parts = [
+            f"[1:a]{_AUDIO_FMT},asplit=2[voice_src][duck_src]",
+            f"[voice_src]volume={voice_volume:.2f}[voice]",
+            "[duck_src]apad[duck_key]",
+        ]
+    else:
+        parts = [f"[1:a]{_AUDIO_FMT},volume={voice_volume:.2f}[voice]"]
     mix = ["[voice]"]
     if residual:
         parts.append(f"[2:a]{_AUDIO_FMT},asplit=2[bg_src][bg_sub]")
-        parts.append(f"[bg_src]volume={bg_volume:.2f}{bg_label}")
+        parts.append(f"[bg_src]volume={bg_volume:.2f}{bg_out}")
     else:
-        parts.append(f"[2:a]{_AUDIO_FMT},volume={bg_volume:.2f}{bg_label}")
+        parts.append(f"[2:a]{_AUDIO_FMT},volume={bg_volume:.2f}{bg_out}")
+    if ducks:
+        assert music_duck_gain is not None
+        reduced = 1.0 - music_duck_gain / bg_volume
+        parts.append(f"[bg_full][duck_key]{_DUCK}:mix={reduced:.3f}{bg_label}")
     mix.append(bg_label)
     if three_stem:
         assert sfx_volume is not None

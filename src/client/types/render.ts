@@ -34,6 +34,7 @@ export interface RenderSubtitleConfig {
   separationMode?: SeparationMode;
   voiceGain?: number;
   musicGain?: number;
+  musicDuckGain?: number | null;
   sfxGain?: number;
   originalDialogueGainDb?: number | null;
   deepClean?: boolean;
@@ -54,6 +55,7 @@ export const DEFAULT_RENDER_SUBTITLE_CONFIG: RenderSubtitleConfig = {
   separationMode: "fast_2stem",
   voiceGain: 1.0,
   musicGain: 0.75,
+  musicDuckGain: null,
   sfxGain: 0.85,
   originalDialogueGainDb: null,
   deepClean: false,

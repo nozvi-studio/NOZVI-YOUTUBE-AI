@@ -98,6 +98,11 @@ export function loadSavedSubtitleConfig(): RenderSubtitleConfig {
         Number.isFinite(parsed.musicGain)
           ? Math.max(0, Math.min(2, parsed.musicGain))
           : DEFAULT_RENDER_SUBTITLE_CONFIG.musicGain,
+      musicDuckGain:
+        typeof parsed.musicDuckGain === "number" &&
+        Number.isFinite(parsed.musicDuckGain)
+          ? Math.max(0, Math.min(1, parsed.musicDuckGain))
+          : null,
       sfxGain:
         typeof parsed.sfxGain === "number" && Number.isFinite(parsed.sfxGain)
           ? Math.max(0, Math.min(2, parsed.sfxGain))

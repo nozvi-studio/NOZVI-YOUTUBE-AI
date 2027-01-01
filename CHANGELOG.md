@@ -18,6 +18,14 @@ Mẫu:
 
 ---
 
+## feat/music-ducking
+- **Trạng thái:** Chờ merge | **Từ:** feat/aspect-ratios | **Ngày:** 2027-01-01
+- **Mục tiêu:** nhạc nền tự nhỏ đi khi nhân vật nói để dễ nghe lời lồng.
+- **Đã xong:** ô bật tắt và thanh kéo "Nhạc nền lúc nhân vật nói" trong Cài đặt, mục Âm thanh. Áp dụng khi render và xem trước nhanh. Mặc định tắt, bật lần đầu là 30%. Ở bước 4, mỗi ô chọn riêng của video có tên đứng trước (Che chữ, Tách âm, Khung hình, Phần thừa). Nút "Xóa" ở cả 4 bước không còn bị cắt ở mép phải, kể cả cửa sổ rộng 1280.
+- **Còn lại:** người dùng nghe thử với phim thật.
+- **Phạm vi:** 16 file, cộng tài liệu. Trộn âm ở bước render, mục Âm thanh trong Cài đặt, độ rộng cột của danh sách video ở 4 bước. API thêm trường `musicDuckGain`, không có migration.
+- **Kiểm tra:** 134 test render, 32 test hợp đồng API, các test frontend liên quan, E2E duyệt giọng, build, `lint-imports` đạt. Xem bằng ảnh chụp với dữ liệu giả ở 1280 và 1440. Chưa chạy toàn bộ test và E2E (chờ lệnh merge).
+
 ## feat/aspect-ratios
 - **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2027-01-01
 - **Mục tiêu:** chọn được nhiều tỷ lệ khung hình hơn khi xuất video.

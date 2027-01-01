@@ -312,6 +312,80 @@ def test_residual_dialogue_mix_recovers_original_dialogue(tmp_path: Path):
     assert "[0:a]" not in legacy and "amix=inputs=2" in legacy and "volume=0.75[bg]" in legacy
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"), [(None, None), ("x", None), (True, None), (0, 0.0), (0.3, 0.3), (-1, 0.0), (5, 1.0)]
+)
+def test_music_duck_gain_is_off_unless_a_number(raw, expected):
+    assert render_config.normalize_subtitle_config({"musicDuckGain": raw})["musicDuckGain"] == expected
+    assert render_config.normalize_subtitle_config(None)["musicDuckGain"] is None
+
+
+def _tone_level(path: Path, freq: float, start: float, end: float) -> float:
+    audio, sr = sf.read(str(path), dtype="float32", always_2d=True)
+    part = audio[int(start * sr) : int(end * sr), 0]
+    t = np.arange(len(part)) / sr
+    return float(2 * np.abs(np.mean(part * np.exp(-2j * np.pi * freq * t))))
+
+
+def _duck_mix(tmp_path: Path, *, voice_amp: float = 0.2, bg: float = 0.8, duck: float | None, **extra) -> Path:
+    """6 s film: music 1000 Hz, effects 2000 Hz, original dialogue 440 Hz, voice 3000 Hz at 1-2 s only."""
+    sr = 44100
+    music = _tone(tmp_path / "music.wav", 1000, 0.2, sec=6)
+    sfx = _tone(tmp_path / "sfx.wav", 2000, 0.1, sec=6)
+    talk = _tone(tmp_path / "talk.wav", 440, 0.1, sec=6)
+    orig = music + talk + (sfx if extra.get("sfx_volume") is not None else 0)
+    sf.write(str(tmp_path / "orig.wav"), np.stack([orig, orig], axis=1), sr, subtype="FLOAT")
+    voice = _tone(tmp_path / "voice.wav", 3000, voice_amp, sec=2)
+    voice[:sr] = 0
+    sf.write(str(tmp_path / "voice.wav"), voice, sr, subtype="FLOAT")
+    args = {"voice_volume": 1.0, "bg_volume": bg, "sfx_volume": None, **extra}
+    af = render_filters.build_audio_filter(**args, music_duck_gain=duck)
+    out = tmp_path / "mix.wav"
+    inputs = [x for name in ("orig", "voice", "music", "sfx") for x in ("-i", str(tmp_path / f"{name}.wav"))]
+    _ffmpeg(*inputs, "-filter_complex", af, "-map", "[aout]", "-c:a", "pcm_f32le", str(out))
+    return out
+
+
+@pytest.mark.parametrize("voice_amp", [0.1, 0.5])
+def test_music_gets_quieter_only_while_the_voice_speaks(tmp_path: Path, voice_amp: float):
+    # Measured against the same mix without ducking: the limiter scales both alike.
+    full = _tone_level(_duck_mix(tmp_path, voice_amp=voice_amp, duck=None), 1000, 4.0, 5.9)
+    out = _duck_mix(tmp_path, voice_amp=voice_amp, duck=0.24)
+    assert _tone_level(out, 1000, 0.2, 0.8) == pytest.approx(full, rel=0.02)
+    assert _tone_level(out, 1000, 1.3, 1.9) == pytest.approx(0.3 * full, rel=0.25)
+    # The voice file ends at 2 s: the music comes back and plays to the end of the film.
+    assert _tone_level(out, 1000, 4.0, 5.9) == pytest.approx(full, rel=0.02)
+
+
+def test_ducking_leaves_effects_and_original_dialogue_alone(tmp_path: Path):
+    extra = {"sfx_volume": 1.0, "dialogue_mode": "residual", "dialogue_gain": 1.0}
+    plain = _duck_mix(tmp_path, duck=None, **extra)
+    before = {freq: _tone_level(plain, freq, 1.3, 1.9) for freq in (440, 1000, 2000)}
+    out = _duck_mix(tmp_path, duck=0.24, **extra)
+    assert _tone_level(out, 1000, 1.3, 1.9) == pytest.approx(0.3 * before[1000], rel=0.25)
+    for freq in (440, 2000):
+        assert _tone_level(out, freq, 1.3, 1.9) == pytest.approx(before[freq], rel=0.02)
+
+
+def test_ducking_never_raises_the_music_and_is_absent_when_off():
+    plain = render_filters.build_audio_filter(voice_volume=1.0, bg_volume=0.3, sfx_volume=None)
+    assert "sidechaincompress" not in plain
+    for duck in (None, 0.3, 0.9):
+        assert render_filters.build_audio_filter(
+            voice_volume=1.0, bg_volume=0.3, sfx_volume=None, music_duck_gain=duck
+        ) == plain
+    assert "sidechaincompress" not in render_filters.build_audio_filter(
+        voice_volume=1.0, bg_volume=0.0, sfx_volume=None, music_duck_gain=0.0
+    )
+
+
+def test_render_command_ducks_the_music_when_asked(tmp_path: Path):
+    paths = [tmp_path / name for name in ("v.mp4", "dub.mp3", "inst.m4a", "o.mp4")]
+    for duck, expected in ((0.3, True), (None, False)):
+        cmd = render_ffmpeg.build_remux_command(*paths, subtitle_config={"enabled": False, "musicDuckGain": duck})
+        assert ("sidechaincompress" in cmd[cmd.index("-filter_complex") + 1]) is expected
+
+
 def test_remux_command_dialogue_stem_input_index(tmp_path: Path):
     cfg = {"enabled": False, "originalDialogueGainDb": -12}
     cmd = render_ffmpeg.build_remux_command(
