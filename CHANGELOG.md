@@ -18,6 +18,22 @@ Mẫu:
 
 ---
 
+## feat/film-characters
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-30
+- **Mục tiêu:** tên nhân vật và cách xưng hô giống nhau trong cả video hoặc cả file SRT.
+- **Đã xong:**
+  - Trước khi dịch, AI đọc cả phụ đề và lập bảng nhân vật cho từng thị trường, rồi dịch theo bảng. Áp dụng cho video trong TransVoice và trang Dịch SRT, không cần chọn hay duyệt gì.
+  - Bảng là file `<tên>.<mã thị trường>.csv` nằm cạnh bản dịch. Sửa bằng Excel rồi bấm "Dịch lại" là áp dụng, không tốn thêm tiền đọc.
+  - Tách lại phụ đề thì lần dịch sau chỉ thêm tên mới, không sửa dòng đã có.
+  - Không đọc hoặc lưu được bảng thì vẫn dịch, và ghi vào Nhật ký.
+  - Đổi tên video khi một file của nó đang mở thì báo đóng file, không còn báo lỗi chung chung.
+  - Sửa lỗi: ô lọc thị trường ở 4 bước TransVoice và ô chọn thị trường trong cửa sổ Giọng đọc hiện cả thị trường chưa được cấp.
+  - Sửa lỗi có từ trước: một video dịch nhiều thị trường cùng lúc có thể mất trạng thái của một thị trường, vì hai lần ghi đè lên nhau.
+- **Đã bỏ trong nhánh:** bảng dùng chung theo bộ phim, có duyệt (commit `264c770`), theo yêu cầu người dùng ngày 2026-12-30.
+- **Còn lại:** thử với AI thật (tốn tiền API). Dán lại `market_access_sheet.gs` để trang Sự kiện hiện đúng tên của loại "Không đọc được nhân vật".
+- **Phạm vi:** bước 2 của video và trang Dịch SRT. Không có migration, không đổi API.
+- **Kiểm tra:** 289 test backend (`translation`, `pipeline`, `contracts`, `worker`), 11 test frontend, `lint-imports` và build đạt. Bản có bộ phim đã qua một lượt review độc lập, bản hiện tại chưa. Trước khi merge, chạy trên bản đã gộp với `dev` ngày 2027-01-01: 1004 test backend, 175 test frontend, `lint-imports`, build và 9 E2E đạt.
+
 ## feat/music-ducking
 - **Trạng thái:** Đã merge vào dev | **Từ:** feat/aspect-ratios | **Ngày:** 2027-01-01
 - **Mục tiêu:** nhạc nền tự nhỏ đi khi nhân vật nói để dễ nghe lời lồng.

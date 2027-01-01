@@ -19,6 +19,9 @@ class TranslationPausedError(RuntimeError):
     """Raised cooperatively when translation is paused by the user unticking the step."""
 
 
+# "waiting_names" was only written by a test version of 2026-12-30; the API no longer accepts it.
+_INTERRUPTED = ("queued", "translating", "waiting_names")
+
 _ACTIVE_TRANSLATION_KEYS: set[tuple[UUID, UUID]] = set()
 _PAUSED_TRANSLATION_KEYS: set[tuple[UUID, UUID]] = set()
 
@@ -84,6 +87,7 @@ async def _update_task_market_translation(
 ) -> DubTask | None:
     """Atomically update one market's translation entry on DubTask and emit SSE task_update."""
     async with local_db.LocalAsyncSessionLocal() as db:
+        await local_db.begin_write(db)
         stmt = local_db.with_for_update_safe(
             select(DubTask).where(DubTask.id == task_id),
             db,
@@ -128,8 +132,9 @@ async def _update_task_market_translation(
 async def recover_orphaned_translations() -> int:
     """Mark any stale queued/translating tasks as failed on backend startup so they never stay stuck."""
     async with local_db.LocalAsyncSessionLocal() as db:
+        await local_db.begin_write(db)
         stmt = select(DubTask).where(
-            DubTask.translate_status.in_(("queued", "translating"))
+            DubTask.translate_status.in_(_INTERRUPTED)
         )
         rows = list((await db.execute(stmt)).scalars().all())
         recovered = 0
@@ -139,7 +144,7 @@ async def recover_orphaned_translations() -> int:
                 continue
             mt = dict(task.market_translations or {})
             for mkey, entry in list(mt.items()):
-                if isinstance(entry, dict) and entry.get("status") in ("queued", "translating"):
+                if isinstance(entry, dict) and entry.get("status") in _INTERRUPTED:
                     mt[mkey] = {
                         **entry,
                         "status": "failed",

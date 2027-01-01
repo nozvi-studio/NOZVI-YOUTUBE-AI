@@ -108,6 +108,14 @@ npm run dev
 - Giao diện: `http://localhost:5173`
 - Swagger API Docs (`APP_ENV=development`): `http://127.0.0.1:8000/api/v1/docs`
 
+#### Bảng nhân vật khi dịch
+
+Trước khi dịch, app tự đọc nhân vật trong phụ đề và lập một bảng cho từng thị trường, dùng cho cả video và trang Dịch SRT. Bảng nằm cạnh bản dịch: `data/<video>/<video>.<mã thị trường>.csv` hoặc `data/_SRT/<tên>/<tên>.<mã thị trường>.csv`.
+
+- Tên sai: mở file bằng Excel, sửa, lưu kiểu CSV UTF-8, rồi bấm **Dịch lại**.
+- Xóa file thì lần dịch sau app lập lại bảng.
+- Mỗi video có bảng riêng. Muốn tập sau dùng tên của tập trước thì chép bảng sang thư mục của tập sau, đổi tên cho khớp, sau khi tách phụ đề và trước khi dịch.
+
 #### Phân biệt người nói và tạo bản đọc
 
 Worker tự phân biệt người nói bằng 3D-Speaker CAM++ sau khi cài `backend/requirements.txt`. Lần đầu cần mạng để tải mô hình vào `data/.models/3dspeaker`. Worker kiểm tra SHA-256 trước khi sử dụng. Có thể cài thêm `backend/requirements-diarization.txt` trong môi trường riêng, đặt `DIARIZATION_PYTHON` và cấu hình quyền truy cập [Community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) qua `HF_TOKEN` hoặc `DIARIZATION_MODEL`. Worker ưu tiên Community-1 khi có cấu hình và dùng CAM++ nếu Community-1 gặp lỗi.

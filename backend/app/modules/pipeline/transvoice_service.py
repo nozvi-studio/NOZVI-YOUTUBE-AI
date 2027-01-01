@@ -34,6 +34,7 @@ from backend.app.shared import market_access, media_processor, video_activity
 from backend.app.modules.pipeline import monitoring_service
 from backend.app.modules.speakers import speaker_review
 from backend.app.modules.pipeline import transvoice_logs
+from backend.app.modules.translation import characters_csv
 
 
 async def require_active_drive_connection(
@@ -632,6 +633,9 @@ async def update_task(
 ) -> DubTaskResponse:
     """Update task name (when non-active), pipeline_steps (auto-trigger/pause), and/or target_market_id."""
     user_id = profile.id
+    if payload.model_fields_set - {"file_name"}:
+        # Not for a rename: it may wait for the network, and leaves the translations alone.
+        await local_db.begin_write(db)
     task = await _find_owned_task(user_id, task_id, db)
     old_steps = list(task.pipeline_steps or ["srt"])
     old_markets = list(task.target_market_ids or (
@@ -673,7 +677,13 @@ async def update_task(
                     status_code=409,
                     detail="Đã tồn tại folder dữ liệu trùng tên video này. Vui lòng chọn tên khác.",
                 )
-            old_dir.rename(new_dir)
+            try:
+                old_dir.rename(new_dir)
+            except PermissionError as exc:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Không đổi được tên vì một file của video đang mở. Hãy đóng file rồi thử lại.",
+                ) from exc
             old_video_in_new = new_dir / f"{old_basename}{old_ext}"
             new_video_in_new = new_dir / f"{new_basename}{new_ext}"
             if old_video_in_new.is_file() and old_video_in_new != new_video_in_new:
@@ -682,6 +692,7 @@ async def update_task(
             new_srt_in_new = new_dir / f"{new_basename}.srt"
             if old_srt_in_new.is_file() and old_srt_in_new != new_srt_in_new:
                 old_srt_in_new.rename(new_srt_in_new)
+            characters_csv.rename_tables(new_dir, old_basename, new_basename)
 
         task.file_name = normalized_new_name
         task.target_output_folder_id = new_basename

@@ -334,6 +334,16 @@ def with_for_update_safe(stmt: Any, db: AsyncSession, *, skip_locked: bool = Fal
     return stmt.with_for_update(skip_locked=skip_locked)
 
 
+async def begin_write(db: AsyncSession) -> None:
+    """Take SQLite's only write lock now, before reading what is about to be changed.
+
+    SQLite has no row locks: two writers that read the same JSON column and then save it would
+    undo each other. Call it first in the session. No-op on PostgreSQL, see `with_for_update_safe`.
+    """
+    if is_sqlite_session(db):
+        await db.execute(text("BEGIN IMMEDIATE"))
+
+
 def build_upsert_stmt(
     db: AsyncSession,
     model: Any,

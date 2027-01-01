@@ -5,7 +5,8 @@ import {
 } from "../../../../services/httpClient.ts";
 import type { Market } from "../../../../types/market.ts";
 import type { DubTask } from "../../../../types/transvoice.ts";
-import { MARKET_NOT_GRANTED } from "../../../../utils/marketAccess.ts";
+import { MARKET_NOT_GRANTED, selectableMarkets } from "../../../../utils/marketAccess.ts";
+import { getTaskMarketIds } from "../../../../utils/transvoiceLabels.ts";
 import {
   getReviewStateBadge,
   pending,
@@ -139,7 +140,7 @@ export function NarrationHeader({
             className="px-2.5 py-1.5 rounded-lg bg-surface border border-subtle text-xs text-primary focus:border-accent focus:outline-none"
           >
             <option value="">Chọn thị trường...</option>
-            {activeMarkets.map((m) => (
+            {selectableMarkets(activeMarkets, [marketId, ...getTaskMarketIds(task)]).map((m) => (
               <option key={m.id} value={m.id}>
                 [{m.code}] {m.name}
               </option>

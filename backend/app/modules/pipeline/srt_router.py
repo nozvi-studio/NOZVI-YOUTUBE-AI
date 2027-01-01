@@ -94,6 +94,7 @@ async def translate_task_srt(
     db: AsyncSession = Depends(get_local_db),
 ) -> DubTaskResponse:
     """Start Step 2 SRT translation using Claude for a completed Step 1 task."""
+    await local_db.begin_write(db)
     stmt = select(DubTask).where(DubTask.id == task_id)
     if not local_db.is_sqlite_session(db) and current_profile.role != "admin":
         stmt = stmt.where(DubTask.user_id == current_profile.id)
@@ -186,6 +187,7 @@ async def cancel_task_translation(
     db: AsyncSession = Depends(get_local_db),
 ) -> DubTaskResponse:
     """Idempotently cancel/pause queued or running Step 2 translation for a video task."""
+    await local_db.begin_write(db)
     stmt = select(DubTask).where(DubTask.id == task_id)
     if not local_db.is_sqlite_session(db) and current_profile.role != "admin":
         stmt = stmt.where(DubTask.user_id == current_profile.id)

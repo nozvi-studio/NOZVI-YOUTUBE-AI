@@ -115,6 +115,8 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   srt_job_translate_failed: "Lỗi dịch file SRT",
   srt_job_stopped: "Dừng dịch file SRT",
   srt_job_deleted: "Xóa file SRT",
+  srt_job_characters_skipped: "Không đọc được nhân vật",
+  task_characters_skipped: "Không đọc được nhân vật",
   market_created: "Thêm thị trường",
   market_updated: "Sửa thị trường",
   market_enabled: "Kích hoạt thị trường",

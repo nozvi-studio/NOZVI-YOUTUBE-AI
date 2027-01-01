@@ -67,6 +67,9 @@ Các dòng trước 2026-12-17 được gộp từ ghi chú nhánh cũ. Cột "N
 
 | Quyết định | Lý do | Nguồn |
 | --- | --- | --- |
+| Mỗi video hoặc file SRT một bảng nhân vật, AI tự lập, không có bộ phim, không chờ duyệt | Người dùng chốt 2026-12-30, thay bản dùng chung theo bộ phim (commit `264c770`): không phải thao tác gì thêm. Đánh đổi: hai tập của cùng một phim có thể ra tên khác nhau | `feat/film-characters` |
+| File CSV cạnh bản dịch là bản chính của bảng nhân vật, đọc lại khi phụ đề gốc mới hơn file này | Sửa được bằng Excel mà không cần thêm giao diện. Dịch lại không tốn thêm tiền đọc. AI chỉ thêm dòng, không sửa dòng đã có. File hỏng thì báo lỗi, không ghi đè | `feat/film-characters` |
+| Trước khi đọc để sửa trạng thái dịch của một video thì giữ quyền ghi SQLite (`local_db.begin_write`) | Trạng thái mọi thị trường nằm chung một cột. Hai nơi cùng đọc rồi cùng ghi thì xóa mất của nhau. Đánh đổi: các lần ghi xếp hàng, mỗi lần vài mili giây | `feat/film-characters` |
 | Bỏ chú thích trong ngoặc, nốt nhạc và dấu kéo dài `ー` trước khi đọc | Không phải lời nói. Với giọng nhân bản, OmniVoice trả 0 byte cho các dòng này và cả video bị dừng | `fix/narration-empty-audio` |
 | Nhà cung cấp giọng đọc lưu trên từng máy, không theo thị trường | Người dùng muốn chọn một lần rồi giữ nguyên. Máy có card mạnh và máy không có card cần lựa chọn khác nhau. Đổi lại, hai máy có thể ra giọng khác nhau cho cùng video | `feat/vina-tts` |
 | Thêm vina-tts bằng giọng có sẵn; Philippines, Thái Lan, Việt Nam vẫn dùng OmniVoice | Model không có tiếng Philippines, Thái, và không nhân bản được giọng cho ngôn ngữ nước ngoài. Người dùng đã nghe 5 mẫu và đồng ý | `feat/vina-tts` |

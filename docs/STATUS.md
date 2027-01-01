@@ -1,6 +1,6 @@
 # Tình trạng dự án
 
-Cập nhật: **2027-01-01**, sau khi merge `feat/music-ducking` vào `dev`.
+Cập nhật: **2027-01-01**, sau khi merge `feat/film-characters` vào `dev`.
 File này chỉ ghi hiện tại. Lịch sử nằm ở [CHANGELOG.md](../CHANGELOG.md).
 
 ## Tóm tắt
@@ -12,7 +12,7 @@ Công cụ nội bộ, chạy trên nhiều máy (chốt ngày 2026-12-24), ph�
 
 | Kiểm tra | Kết quả |
 | --- | --- |
-| Test backend | 965 đạt, 0 lỗi |
+| Test backend | 1004 đạt, 0 lỗi |
 | Test frontend | 175 đạt, 0 lỗi |
 | TypeScript và Vite build | Đạt, cảnh báo một chunk trên 500 kB |
 | `lint-imports` | Đạt, 2 ngoại lệ đã biết |
@@ -29,6 +29,7 @@ Con số này là mốc so sánh: thay đổi mới không được làm giảm.
 | Nhập video: Drive, tải từ máy, quét `data/` | `/srt` | Có |
 | Bước 1, tạo SRT: OCR (mặc định), Faster-Whisper, Groq, kết hợp | `/srt` | Có |
 | Bước 2, dịch: Claude, dự phòng OpenAI và Gemini, có glossary | `/translate` | Có |
+| Bảng nhân vật: AI tự lập cho từng video hoặc file SRT, từng thị trường, trước khi dịch | `/translate`, `/translate-srt` | Có code, **chưa thử với AI thật** |
 | Bước 3, giọng đọc: OmniVoice (mặc định), vina-tts, Gemini TTS. Nhà cung cấp chọn và lưu trên từng máy | `/tts` | Có. vina-tts chưa thử trên máy chạy app thật |
 | Bước 4, render: tách nhạc nền, che chữ gốc, ghi phụ đề | `/render` | Có |
 | Nhạc nền tự nhỏ đi khi có giọng lồng, mặc định tắt | `/settings`, mục Âm thanh | Có |
@@ -76,6 +77,7 @@ Edge TTS và bước AI soát lỗi SRT đã bị gỡ bỏ.
 `SrtCompareModal.tsx` 1183, `transvoice_service.py` 975, `transVoiceApi.ts` 956, `SystemLogsWorkspace.tsx` 949, `BatchQueueTable.tsx` 928, `market_service.py` 915, `config.py` 906.
 
 **Giới hạn đã biết**
+- Bảng nhân vật: mỗi video và file SRT một bảng riêng, nên hai tập của cùng một phim có thể ra tên khác nhau. Chỉ xem và sửa được bằng file CSV cạnh bản dịch, app chưa có chỗ hiện bảng. Sửa bảng xong phải bấm "Dịch lại".
 - Theo dõi máy dựa vào mã trong `data/.worker-machine-id`: xóa `data/` thì hiện thành máy mới, chép nguyên `data/` thì hai máy bị tính là một. Mở app qua tên miền thì tính là máy đang chạy app.
 - "Đang mở app" trễ tối đa khoảng 10 phút, và app thu nhỏ hoặc nằm ở tab khác thì không tính. Hết phiên mà không bấm đăng xuất vẫn hiện "Đã đăng nhập, không mở app".
 - Phân quyền chỉ chặn lúc bắt đầu việc. Việc đã xếp hàng vẫn chạy hết sau khi thu quyền, và dữ liệu trên máy không bị ẩn.

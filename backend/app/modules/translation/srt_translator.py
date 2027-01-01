@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import shutil
 import time
+from types import SimpleNamespace
 from uuid import UUID
 
 from sqlalchemy import select
@@ -27,7 +28,7 @@ from backend.app.core.database import AsyncSessionLocal
 from backend.app.models.market import Market
 from backend.app.models.transvoice import DubTask
 from backend.app.modules.pipeline import batch_state
-from backend.app.modules.translation import glossary_service
+from backend.app.modules.translation import characters, glossary_service
 from backend.app.modules.pipeline import job_tracker
 from backend.app.modules.markets import market_service
 from backend.app.shared import media_processor
@@ -123,6 +124,7 @@ async def translate_text_for_market(
     provider_configs: list,
     data_dir: Path,
     speaker_roles: dict[int, str] | None = None,
+    characters_block: str = "",
     on_progress: Callable[[int], Awaitable[None]],
     should_pause: Callable[[], bool],
 ) -> MarketTranslation:
@@ -137,6 +139,8 @@ async def translate_text_for_market(
         chars_per_second=market.chars_per_second,
         lang_notes=market.lang_notes,
     )
+    if characters_block:
+        system_prompt = f"{system_prompt}\n{characters_block}"
     glossary_count = 0
     try:
         async with AsyncSessionLocal() as glossary_db:
@@ -314,6 +318,47 @@ async def run_task_translations_for_markets(
     )
 
 
+async def _record_names_usage(
+    usage: list, *, task_id: UUID, user_id: UUID, market: Market, video_name: str
+) -> None:
+    """Reading the characters costs money too, also when it failed halfway."""
+    if not usage:
+        return
+    try:
+        async with AsyncSessionLocal() as db:
+            await record_translation_usage(
+                db, SimpleNamespace(provider_usage=usage), user_id=user_id, market_id=market.id, job_id=task_id
+            )
+            await db.commit()
+    except Exception as exc:
+        logger.warning("Could not record the cost of reading characters for task %s: %s", task_id, exc)
+    await job_tracker.record_job_run_milestone(
+        task_id=task_id,
+        user_id=user_id,
+        video_name=video_name,
+        market_codes=[market.code],
+        current_stage="translate",
+        status="running",
+        delta_cost_usd=sum(entry.cost_usd for entry in usage),
+    )
+
+
+async def _log_characters_problem(problem: str, *, task_id: UUID, user_id: UUID, market: Market) -> None:
+    try:
+        async with AsyncSessionLocal() as db:
+            await safe_record_event_log(
+                db,
+                level="warning",
+                event_type="task_characters_skipped",
+                message=f"Chưa đọc hoặc lưu được bảng nhân vật ({market.code}), vẫn dịch tiếp: {problem}",
+                actor_id=user_id,
+                task_id=task_id,
+            )
+            await db.commit()
+    except Exception as exc:
+        logger.warning("Could not log the character table of task %s: %s", task_id, exc)
+
+
 async def _execute_task_translation(
     task_id: UUID,
     *,
@@ -436,6 +481,35 @@ async def _execute_task_translation(
 
         speaker_roles = load_speaker_roles_for_srt(data_dir, task_id, original_text)
         _PAUSED_TRANSLATION_KEYS.discard(run_key)
+        target_path = resolve_translated_srt_path(
+            data_dir,
+            task_file_name,
+            market.code,
+            folder_name=original_srt_path.parent.name,
+        )
+        names_chain = build_translation_chain(provider_configs)
+        try:
+            names = await characters.prepare_characters(
+                target_path.with_suffix(".csv"),
+                original_srt_path,
+                market=market,
+                cues=cues,
+                chain=names_chain,
+                speaker_roles=speaker_roles,
+                should_stop=lambda: run_key in _PAUSED_TRANSLATION_KEYS,
+            )
+        finally:
+            await _record_names_usage(
+                names_chain.usage_breakdown(),
+                task_id=task_id,
+                user_id=actor_user_id or task_user_id,
+                market=market,
+                video_name=task_file_name,
+            )
+        if names.problem is not None:
+            await _log_characters_problem(
+                names.problem, task_id=task_id, user_id=actor_user_id or task_user_id, market=market
+            )
         translation = await translate_text_for_market(
             original_text,
             cues,
@@ -445,6 +519,7 @@ async def _execute_task_translation(
             provider_configs=provider_configs,
             data_dir=data_dir,
             speaker_roles=speaker_roles,
+            characters_block=names.block,
             on_progress=_report_progress,
             should_pause=lambda: run_key in _PAUSED_TRANSLATION_KEYS,
         )
@@ -452,12 +527,6 @@ async def _execute_task_translation(
         glossary_count = translation.glossary_count
 
         translated_srt_text = render_srt_cues(result.cues)
-        target_path = resolve_translated_srt_path(
-            data_dir,
-            task_file_name,
-            market.code,
-            folder_name=original_srt_path.parent.name,
-        )
         target_path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = target_path.with_suffix(".srt.tmp")
         tmp_path.write_text(translated_srt_text, encoding="utf-8")

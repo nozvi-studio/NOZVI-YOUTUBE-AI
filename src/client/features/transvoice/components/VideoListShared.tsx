@@ -12,6 +12,7 @@ import {
   getTaskMarketIds,
   sanitizeLocalFolderName,
 } from "../../../utils/transvoiceLabels.ts";
+import { selectableMarkets } from "../../../utils/marketAccess.ts";
 import { MarketCheckboxGroup } from "./MarketCheckboxGroup.tsx";
 import {
   BADGE_ACCENT,
@@ -332,7 +333,7 @@ export function VideoListToolbar<T extends string>({
         >
           <option value="all">Tất cả thị trường</option>
           <option value="unassigned">Chưa gán thị trường</option>
-          {activeMarkets.map((market) => (
+          {selectableMarkets(activeMarkets, [marketFilter]).map((market) => (
             <option key={market.id} value={market.id}>
               [{market.code}] {market.name}
             </option>
