@@ -19,22 +19,22 @@ Mẫu:
 ---
 
 ## feat/music-ducking
-- **Trạng thái:** Chờ merge | **Từ:** feat/aspect-ratios | **Ngày:** 2027-01-01
+- **Trạng thái:** Đã merge vào dev | **Từ:** feat/aspect-ratios | **Ngày:** 2027-01-01
 - **Mục tiêu:** nhạc nền tự nhỏ đi khi nhân vật nói để dễ nghe lời lồng.
 - **Đã xong:** ô bật tắt và thanh kéo "Nhạc nền lúc nhân vật nói" trong Cài đặt, mục Âm thanh. Áp dụng khi render và xem trước nhanh. Mặc định tắt, bật lần đầu là 30%. Ở bước 4, mỗi ô chọn riêng của video có tên đứng trước (Che chữ, Tách âm, Khung hình, Phần thừa). Nút "Xóa" ở cả 4 bước không còn bị cắt ở mép phải, kể cả cửa sổ rộng 1280.
 - **Còn lại:** người dùng nghe thử với phim thật.
 - **Phạm vi:** 16 file, cộng tài liệu. Trộn âm ở bước render, mục Âm thanh trong Cài đặt, độ rộng cột của danh sách video ở 4 bước. API thêm trường `musicDuckGain`, không có migration.
-- **Kiểm tra:** 134 test render, 32 test hợp đồng API, các test frontend liên quan, E2E duyệt giọng, build, `lint-imports` đạt. Xem bằng ảnh chụp với dữ liệu giả ở 1280 và 1440. Chưa chạy toàn bộ test và E2E (chờ lệnh merge).
+- **Kiểm tra:** 134 test render, 32 test hợp đồng API, các test frontend liên quan, E2E duyệt giọng, build, `lint-imports` đạt. Xem bằng ảnh chụp với dữ liệu giả ở 1280 và 1440. Trước khi merge: 965 test backend, 175 test frontend, `lint-imports`, build và 9 E2E đạt.
 
 ## feat/aspect-ratios
-- **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2027-01-01
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2027-01-01
 - **Mục tiêu:** chọn được nhiều tỷ lệ khung hình hơn khi xuất video.
 - **Đã xong:**
   - Thêm 16:9, 4:3, 1:1, 4:5 và 21:9, bên cạnh 9:16 và 3:4 đã có. Chọn trong Cài đặt hoặc riêng từng video ở bước 4.
   - Kiểu "Cắt bớt" đặt phụ đề vào đúng dải che còn thấy. Video 9:16 xuất ra 3:4 kiểu này cũng đổi vị trí chữ.
 - **Còn lại:** người dùng chạy thử với video thật, nhất là 21:9 trên máy có card NVIDIA. Cạnh ngắn cố định 1080, chưa chọn được kích thước khác.
 - **Phạm vi:** 11 file, cộng tài liệu. Bước render, Cài đặt, hàng đợi bước 4. API nhận thêm 5 giá trị, không có migration.
-- **Kiểm tra:** 148 test render và phần liên quan, 32 test hợp đồng API, 17 test frontend liên quan, build, `lint-imports` đạt. Dựng thử khung 21:9 và 3:4, chữ nằm trong dải mờ. Mã hóa 2520x1080 đạt bằng Intel Quick Sync và CPU; NVIDIA và AMD chưa thử được vì máy không có. Chưa chạy toàn bộ test và E2E (chờ lệnh merge).
+- **Kiểm tra:** 148 test render và phần liên quan, 32 test hợp đồng API, 17 test frontend liên quan, build, `lint-imports` đạt. Dựng thử khung 21:9 và 3:4, chữ nằm trong dải mờ. Mã hóa 2520x1080 đạt bằng Intel Quick Sync và CPU; NVIDIA và AMD chưa thử được vì máy không có. Kết quả test toàn bộ: xem `feat/music-ducking`, merge cùng lúc.
 
 ## feat/vina-tts
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-31
