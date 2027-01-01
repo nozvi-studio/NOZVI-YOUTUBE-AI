@@ -88,7 +88,7 @@ def _columns(definitions: list[str]) -> dict[str, str]:
 
 def test_the_migrations_form_one_line():
     names = sorted(path.stem for path in VERSIONS_DIR.glob("*.py"))
-    assert names == ["1001_baseline", "1002_market_access", "1003_activity_log"]
+    assert names == ["1001_baseline", "1002_market_access", "1003_activity_log", "1004_sheet_events"]
     modules = [_load(name) for name in names]
     assert [module.revision for module in modules] == names
     assert [module.down_revision for module in modules] == [None, *names[:-1]]
@@ -159,8 +159,12 @@ def test_existing_members_keep_every_market(later_sql):
 
 def test_the_sheet_function_gets_only_the_columns_it_uses(later_sql):
     """Roles, emails and every other table stay out of reach of the function's key."""
-    grants = re.findall(r"GRANT (\w+) \(([^)]+)\) ON public\.(\w+) TO service_role", later_sql)
-    assert {(action, table): sorted(re.split(r",\s*", columns)) for action, columns, table in grants} == {
+    grants: dict[tuple[str, str], list[str]] = {}
+    for action, columns, table in re.findall(
+        r"GRANT (\w+) \(([^)]+)\) ON public\.(\w+) TO service_role", later_sql
+    ):
+        grants.setdefault((action, table), []).extend(re.split(r",\s*", columns))
+    assert {key: sorted(columns) for key, columns in grants.items()} == {
         ("SELECT", "profiles"): sorted(
             ["id", "email", "full_name", "role", "is_active", "allowed_market_ids", "created_at"]
         ),
@@ -170,12 +174,16 @@ def test_the_sheet_function_gets_only_the_columns_it_uses(later_sql):
         ("SELECT", "user_activity"): sorted(["user_id", "machine_id", "machine_name", "signed_in", "last_seen_at"]),
         # No cost and no error text.
         ("SELECT", "job_runs"): sorted(
-            ["user_id", "actor_email", "machine_name", "video_name", "market_codes", "current_stage", "status",
+            ["id", "user_id", "actor_email", "machine_name", "video_name", "market_codes", "current_stage", "status",
              "progress_pct", "started_at", "updated_at", "finished_at"]
         ),
-        ("SELECT", "transvoice_event_logs"): sorted(["event_type", "actor_id", "metadata", "created_at"]),
+        ("SELECT", "transvoice_event_logs"): sorted(
+            ["id", "task_id", "event_type", "actor_id", "message", "metadata", "created_at"]
+        ),
+        # New events only: none can be changed or deleted.
+        ("INSERT", "transvoice_event_logs"): sorted(["actor_id", "event_type", "message", "metadata"]),
     }
-    assert later_sql.count("GRANT") == 7
+    assert later_sql.count("GRANT") == 10
 
 
 def test_the_sheet_function_can_only_read_activity(later_sql):

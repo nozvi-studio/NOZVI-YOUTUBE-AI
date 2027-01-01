@@ -369,6 +369,12 @@ export async function installApiRouteHarness(page: Page) {
       translationModel: "e2e-model",
       updatedAt: "2026-11-22T09:00:00Z",
     },
+    "/api/v1/markets/tts-provider": {
+      provider: "omnivoice",
+      isSaved: false,
+      options: [{ id: "omnivoice", ready: true }],
+      vinaLanguages: {},
+    },
     "/api/v1/markets/usage/daily": { days: [] },
     "/api/v1/tts/states": { states: {} },
     "/api/v1/render/jobs": { jobs: {} },

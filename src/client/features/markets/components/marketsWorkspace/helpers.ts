@@ -19,6 +19,8 @@ export interface MarketFormState {
   langNotes: string;
   ttsVoiceMale: string;
   ttsVoiceFemale: string;
+  vinaVoiceMale: string;
+  vinaVoiceFemale: string;
   ttsSpeakingRate: string;
   climaxEnabled: boolean;
   climaxThreshold: string;
@@ -35,6 +37,8 @@ export const EMPTY_FORM: MarketFormState = {
   langNotes: "",
   ttsVoiceMale: "",
   ttsVoiceFemale: "",
+  vinaVoiceMale: "",
+  vinaVoiceFemale: "",
   ttsSpeakingRate: "1.0",
   climaxEnabled: false,
   climaxThreshold: "0.6",
@@ -54,6 +58,8 @@ export function marketToForm(market: Market): MarketFormState {
     langNotes: market.langNotes,
     ttsVoiceMale: market.ttsVoiceMale,
     ttsVoiceFemale: market.ttsVoiceFemale,
+    vinaVoiceMale: market.vinaVoiceMale,
+    vinaVoiceFemale: market.vinaVoiceFemale,
     ttsSpeakingRate: String(market.ttsSpeakingRate),
     climaxEnabled: Boolean(clx?.enabled),
     climaxThreshold: String(clx?.threshold ?? 0.6),
@@ -117,6 +123,12 @@ export function changedMarketFields(
     formToClimaxPayload(form),
     formToClimaxPayload(original)
   );
+  if (form.vinaVoiceMale !== original.vinaVoiceMale) {
+    changes.vinaVoiceMale = form.vinaVoiceMale;
+  }
+  if (form.vinaVoiceFemale !== original.vinaVoiceFemale) {
+    changes.vinaVoiceFemale = form.vinaVoiceFemale;
+  }
   if (Object.keys(climax).length > 0) changes.ttsClimaxConfig = climax;
   return changes;
 }

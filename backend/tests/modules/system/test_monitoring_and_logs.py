@@ -654,7 +654,10 @@ def test_srt_file_events_show_their_file_name_and_have_their_own_filter():
         assert "NOT LIKE 'srt_job_%'" in statements[-1]
         # Sign-ins are not part of a video's first step.
         assert "NOT LIKE 'auth_%'" in statements[-1]
+        assert "NOT LIKE 'market_%'" in statements[-1]
         client.get("/api/v1/transvoice/logs?step=auth")
         assert " LIKE 'auth_%'" in statements[-1] and "NOT LIKE 'auth_%'" not in statements[-1]
+        client.get("/api/v1/transvoice/logs?step=market")
+        assert " LIKE 'market_%'" in statements[-1] and "NOT LIKE 'market_%'" not in statements[-1]
     finally:
         app.dependency_overrides.clear()

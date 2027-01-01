@@ -1,3 +1,5 @@
+import type { TtsProviderChoice } from "../../../types/market.ts";
+import { describeProviders, providerForMarket } from "../../../utils/ttsProvider.ts";
 import { useMemo, useState } from "react";
 import type { Market } from "../../../types/market.ts";
 import {
@@ -115,7 +117,7 @@ interface TtsQueueTableProps {
   batches: DubBatch[];
   activeMarkets: Market[];
   selectedMarketId: string;
-  activeTtsProvider?: string;
+  ttsChoice: TtsProviderChoice | null;
   narrationStates: Record<string, NarrationStateSummary>;
   pendingTaskIds?: Record<string, boolean>;
   generatingTtsKeys?: Record<string, boolean>;
@@ -139,7 +141,7 @@ export function TtsQueueTable({
   batches,
   activeMarkets,
   selectedMarketId,
-  activeTtsProvider = "omnivoice",
+  ttsChoice,
   narrationStates,
   pendingTaskIds = {},
   generatingTtsKeys = {},
@@ -401,8 +403,9 @@ export function TtsQueueTable({
                   );
                   const hasProviderMismatch = Boolean(
                     primarySummary?.provider &&
-                      activeTtsProvider &&
-                      primarySummary.provider !== activeTtsProvider
+                      ttsChoice &&
+                      primarySummary.provider !==
+                        providerForMarket(ttsChoice, primaryMarketId)
                   );
 
                   const canOpenDetail =
@@ -635,6 +638,19 @@ export function TtsQueueTable({
                                 </p>
                               )}
                             </>
+                          )}
+                          {hasSrt && hasTranslation && ttsChoice && marketIds.length > 0 && (
+                            <p className="text-[11px] text-secondary">
+                              {describeProviders(
+                                ttsChoice,
+                                marketIds.map((mid) => ({
+                                  id: mid,
+                                  code: marketById.get(mid)?.code ?? "?",
+                                  state: narrationStates[`${task.id}:${mid}`]?.state,
+                                  provider: narrationStates[`${task.id}:${mid}`]?.provider,
+                                }))
+                              )}
+                            </p>
                           )}
                         </div>
                       </td>

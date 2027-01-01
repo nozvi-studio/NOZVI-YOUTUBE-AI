@@ -17,6 +17,28 @@ def _normalize_market_code(value: str) -> str:
     return clean
 
 
+class TtsProviderOption(BaseModel):
+    id: str
+    # False when the program behind it is not running on this machine.
+    ready: bool
+
+
+class TtsProviderChoiceResponse(BaseModel):
+    """The voice provider of this machine and what may be chosen instead."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    provider: str
+    is_saved: bool = Field(serialization_alias="isSaved")
+    options: list[TtsProviderOption]
+    # Market id -> language code vina-tts reads it in. OmniVoice takes over for the others.
+    vina_languages: dict[UUID, str] = Field(serialization_alias="vinaLanguages")
+
+
+class SaveTtsProviderRequest(BaseModel):
+    provider: str = Field(min_length=1, max_length=64)
+
+
 class MarketGlobalConfigResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -230,6 +252,18 @@ class UpdateMarketRequest(BaseModel):
         validation_alias=AliasChoices("ttsVoiceFemale", "tts_voice_female"),
         serialization_alias="ttsVoiceFemale",
     )
+    vina_voice_male: str | None = Field(
+        default=None,
+        max_length=8,
+        validation_alias=AliasChoices("vinaVoiceMale", "vina_voice_male"),
+        serialization_alias="vinaVoiceMale",
+    )
+    vina_voice_female: str | None = Field(
+        default=None,
+        max_length=8,
+        validation_alias=AliasChoices("vinaVoiceFemale", "vina_voice_female"),
+        serialization_alias="vinaVoiceFemale",
+    )
     tts_ref_text_male: str | None = Field(
         default=None,
         max_length=2000,
@@ -303,6 +337,16 @@ class MarketResponse(BaseModel):
     tts_voice_female: str = Field(
         serialization_alias="ttsVoiceFemale",
         validation_alias=AliasChoices("ttsVoiceFemale", "tts_voice_female"),
+    )
+    vina_voice_male: str = Field(
+        default="",
+        validation_alias=AliasChoices("vinaVoiceMale", "vina_voice_male"),
+        serialization_alias="vinaVoiceMale",
+    )
+    vina_voice_female: str = Field(
+        default="",
+        validation_alias=AliasChoices("vinaVoiceFemale", "vina_voice_female"),
+        serialization_alias="vinaVoiceFemale",
     )
     tts_ref_audio_male: str = Field(
         default="",

@@ -104,6 +104,7 @@ def test_unchosen_voices_have_empty_defaults(tmp_path, monkeypatch):
         "tts_voice_male": "", "tts_voice_female": "",
         "tts_ref_audio_male": "", "tts_ref_text_male": "",
         "tts_ref_audio_female": "", "tts_ref_text_female": "",
+        "vina_voice_male": "", "vina_voice_female": "",
     }
 
 

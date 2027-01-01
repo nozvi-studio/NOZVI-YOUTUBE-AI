@@ -52,6 +52,8 @@ $MinFreeGbUpdate = 5
 $MinFreeGbSep3 = 8
 # OmniVoice voice model (pinned in scripts\fetch_models.py), about 3.3 GB on disk.
 $MinFreeGbOmniModel = 4
+# vina-tts: a temporary Rust compiler while it is built, about 0.3 GB afterwards.
+$MinFreeGbVina = 3
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $RuntimeRoot = Join-Path $RepoRoot ".runtime"
@@ -128,7 +130,7 @@ if (-not $CpuOnly) {
     }
 }
 if (-not $hasNvidia) {
-    Write-Warn2 "Cai ban CPU: OCR chay bang CPU, khong cai OmniVoice (giong doc dung Gemini neu co khoa)."
+    Write-Warn2 "Cai ban CPU: OCR chay bang CPU, khong cai OmniVoice (giong doc dung vina-tts, hoac Gemini neu co khoa)."
 }
 
 # Which steps still have to download something.
@@ -155,6 +157,11 @@ $needFfmpeg = -not $hasFfmpeg
 $modelsKey = Get-InputHash @("scripts\fetch_models.py")
 $hasOmniModel = Test-Path -LiteralPath (Join-Path $RepoRoot "models\omnivoice\config.json")
 $needModels = $hasNvidia -and -not ($hasOmniModel -and ($state["models"] -eq $modelsKey))
+
+# vina-tts voice server: runs on the CPU, so every machine gets it.
+$vinaScript = Join-Path $PSScriptRoot "install-vina.ps1"
+& powershell -NoProfile -ExecutionPolicy Bypass -File $vinaScript -Check | Out-Null
+$needVina = $LASTEXITCODE -ne 0
 
 # Optional 3-stem audio separator: only with -Sep3 and a supported NVIDIA GPU.
 $sep3Key = Get-InputHash @("setup\bootstrap.ps1", "requirements-sep3.txt")
@@ -225,25 +232,48 @@ if ($needSep3) {
 if ($needNpm) { $hosts.Add("https://registry.npmjs.org/") }
 if ($needFfmpeg) { $hosts.Add("https://www.gyan.dev/ffmpeg/builds/") }
 if ($needModels) { $hosts.Add("https://huggingface.co/") }
+function Test-Site([string]$Url) {
+    try {
+        Invoke-WebRequest -Uri $Url -Method Head -UseBasicParsing -TimeoutSec 20 | Out-Null
+        return $true
+    } catch {
+        # Any HTTP answer (even 403/404) proves the site is reachable; only network errors count.
+        $resp = $null
+        if ($_.Exception.PSObject.Properties.Name -contains "Response") { $resp = $_.Exception.Response }
+        return ($null -ne $resp)
+    }
+}
 if ($hosts.Count -gt 0) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $unreachable = @()
     foreach ($url in $hosts) {
-        try {
-            Invoke-WebRequest -Uri $url -Method Head -UseBasicParsing -TimeoutSec 20 | Out-Null
-        } catch {
-            # Any HTTP answer (even 403/404) proves the site is reachable; only network errors count.
-            $resp = $null
-            if ($_.Exception.PSObject.Properties.Name -contains "Response") { $resp = $_.Exception.Response }
-            if ($null -eq $resp) { $unreachable += $url }
-        }
+        if (-not (Test-Site $url)) { $unreachable += $url }
     }
     if ($unreachable.Count -gt 0) {
         Stop-Setup ("Khong ket noi duoc: " + ($unreachable -join ", ") + ". Kiem tra mang, proxy hoac tuong lua roi chay lai.")
     }
     Write-Ok ("Mang on: ket noi duoc " + $hosts.Count + " trang can tai.")
-} else {
+} elseif (-not $needVina) {
     Write-Ok "Moi phan da cai, khong can tai them."
+}
+
+# The app works without vina-tts: what it lacks is only a warning, never a reason to stop.
+$vinaProblem = ""
+if ($needVina) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $repoDrive = $RepoRoot.Substring(0, 1)
+    $tempDrive = [System.IO.Path]::GetTempPath().Substring(0, 1)
+    foreach ($name in (@($repoDrive, $tempDrive) | Select-Object -Unique)) {
+        $needGb = $MinFreeGbVina
+        if ($name -eq $repoDrive) { $needGb += $requiredGb }
+        $volume = Get-PSDrive -Name $name -ErrorAction SilentlyContinue
+        if ($null -ne $volume -and ($volume.Free / 1GB) -lt $needGb) { $vinaProblem = "o " + $name + ": can trong it nhat " + $needGb + " GB" }
+    }
+    if (-not $vinaProblem) {
+        foreach ($url in @("https://static.rust-lang.org/", "https://github.com/", "https://index.crates.io/config.json")) {
+            if (-not (Test-Site $url)) { $vinaProblem = "khong ket noi duoc " + $url; break }
+        }
+    }
 }
 
 # ---------------------------------------------------------------------------
@@ -332,6 +362,20 @@ if ($hasNvidia) {
         $state["models"] = $modelsKey
         Save-State
     }
+}
+
+# ---------------------------------------------------------------------------
+# 2b-2. vina-tts voice server ($needVina is computed in the pre-install checks)
+# ---------------------------------------------------------------------------
+if (-not $needVina) {
+    Write-Ok "vina-tts da co, bo qua."
+} elseif ($vinaProblem) {
+    Write-Warn2 ("Chua cai duoc vina-tts: " + $vinaProblem + ". App van chay. Mo lai setup-nozvi.bat de thu lai.")
+} else {
+    Write-Step "Cai vina-tts (dung chuong trinh tren may nay va tai khoang 215 MB)"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $vinaScript | Out-Host
+    # The app works without it, so a failure here must not stop the rest of the setup.
+    if ($LASTEXITCODE -ne 0) { Write-Warn2 "Chua cai duoc vina-tts. App van chay. Mo lai setup-nozvi.bat de thu lai." }
 }
 
 # ---------------------------------------------------------------------------

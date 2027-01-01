@@ -7,7 +7,15 @@ export type RenderJobState =
 
 export type SubtitleMaskMode = "blur" | "box" | "none" | "inpaint";
 export type InpaintFallbackMode = "blur" | "box";
-export type AspectPreset = "original" | "9:16" | "3:4";
+export type AspectPreset =
+  | "original"
+  | "16:9"
+  | "9:16"
+  | "4:3"
+  | "3:4"
+  | "1:1"
+  | "4:5"
+  | "21:9";
 export type AspectFit = "pad" | "crop" | "blur_bg";
 export type SeparationMode = "fast_2stem" | "cinematic_3stem";
 
@@ -26,6 +34,7 @@ export interface RenderSubtitleConfig {
   separationMode?: SeparationMode;
   voiceGain?: number;
   musicGain?: number;
+  musicDuckGain?: number | null;
   sfxGain?: number;
   originalDialogueGainDb?: number | null;
   deepClean?: boolean;
@@ -46,6 +55,7 @@ export const DEFAULT_RENDER_SUBTITLE_CONFIG: RenderSubtitleConfig = {
   separationMode: "fast_2stem",
   voiceGain: 1.0,
   musicGain: 0.75,
+  musicDuckGain: null,
   sfxGain: 0.85,
   originalDialogueGainDb: null,
   deepClean: false,

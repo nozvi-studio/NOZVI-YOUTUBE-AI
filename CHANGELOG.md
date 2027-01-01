@@ -19,7 +19,7 @@ Mẫu:
 ---
 
 ## feat/film-characters
-- **Trạng thái:** Chờ merge | **Từ:** dev | **Ngày:** 2026-12-30
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-30
 - **Mục tiêu:** tên nhân vật và cách xưng hô giống nhau trong cả video hoặc cả file SRT.
 - **Đã xong:**
   - Trước khi dịch, AI đọc cả phụ đề và lập bảng nhân vật cho từng thị trường, rồi dịch theo bảng. Áp dụng cho video trong TransVoice và trang Dịch SRT, không cần chọn hay duyệt gì.
@@ -30,9 +30,42 @@ Mẫu:
   - Sửa lỗi: ô lọc thị trường ở 4 bước TransVoice và ô chọn thị trường trong cửa sổ Giọng đọc hiện cả thị trường chưa được cấp.
   - Sửa lỗi có từ trước: một video dịch nhiều thị trường cùng lúc có thể mất trạng thái của một thị trường, vì hai lần ghi đè lên nhau.
 - **Đã bỏ trong nhánh:** bảng dùng chung theo bộ phim, có duyệt (commit `264c770`), theo yêu cầu người dùng ngày 2026-12-30.
-- **Còn lại:** thử với AI thật (tốn tiền API).
+- **Còn lại:** thử với AI thật (tốn tiền API). Dán lại `market_access_sheet.gs` để trang Sự kiện hiện đúng tên của loại "Không đọc được nhân vật".
 - **Phạm vi:** bước 2 của video và trang Dịch SRT. Không có migration, không đổi API.
-- **Kiểm tra:** 289 test backend (`translation`, `pipeline`, `contracts`, `worker`), 11 test frontend, `lint-imports` và build đạt. Bản có bộ phim đã qua một lượt review độc lập, bản hiện tại chưa. Chưa chạy E2E và test toàn bộ.
+- **Kiểm tra:** 289 test backend (`translation`, `pipeline`, `contracts`, `worker`), 11 test frontend, `lint-imports` và build đạt. Bản có bộ phim đã qua một lượt review độc lập, bản hiện tại chưa. Trước khi merge, chạy trên bản đã gộp với `dev` ngày 2027-01-01: 1004 test backend, 175 test frontend, `lint-imports`, build và 9 E2E đạt.
+
+## feat/music-ducking
+- **Trạng thái:** Đã merge vào dev | **Từ:** feat/aspect-ratios | **Ngày:** 2027-01-01
+- **Mục tiêu:** nhạc nền tự nhỏ đi khi nhân vật nói để dễ nghe lời lồng.
+- **Đã xong:** ô bật tắt và thanh kéo "Nhạc nền lúc nhân vật nói" trong Cài đặt, mục Âm thanh. Áp dụng khi render và xem trước nhanh. Mặc định tắt, bật lần đầu là 30%. Ở bước 4, mỗi ô chọn riêng của video có tên đứng trước (Che chữ, Tách âm, Khung hình, Phần thừa). Nút "Xóa" ở cả 4 bước không còn bị cắt ở mép phải, kể cả cửa sổ rộng 1280.
+- **Còn lại:** người dùng nghe thử với phim thật.
+- **Phạm vi:** 16 file, cộng tài liệu. Trộn âm ở bước render, mục Âm thanh trong Cài đặt, độ rộng cột của danh sách video ở 4 bước. API thêm trường `musicDuckGain`, không có migration.
+- **Kiểm tra:** 134 test render, 32 test hợp đồng API, các test frontend liên quan, E2E duyệt giọng, build, `lint-imports` đạt. Xem bằng ảnh chụp với dữ liệu giả ở 1280 và 1440. Trước khi merge: 965 test backend, 175 test frontend, `lint-imports`, build và 9 E2E đạt.
+
+## feat/aspect-ratios
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2027-01-01
+- **Mục tiêu:** chọn được nhiều tỷ lệ khung hình hơn khi xuất video.
+- **Đã xong:**
+  - Thêm 16:9, 4:3, 1:1, 4:5 và 21:9, bên cạnh 9:16 và 3:4 đã có. Chọn trong Cài đặt hoặc riêng từng video ở bước 4.
+  - Kiểu "Cắt bớt" đặt phụ đề vào đúng dải che còn thấy. Video 9:16 xuất ra 3:4 kiểu này cũng đổi vị trí chữ.
+- **Còn lại:** người dùng chạy thử với video thật, nhất là 21:9 trên máy có card NVIDIA. Cạnh ngắn cố định 1080, chưa chọn được kích thước khác.
+- **Phạm vi:** 11 file, cộng tài liệu. Bước render, Cài đặt, hàng đợi bước 4. API nhận thêm 5 giá trị, không có migration.
+- **Kiểm tra:** 148 test render và phần liên quan, 32 test hợp đồng API, 17 test frontend liên quan, build, `lint-imports` đạt. Dựng thử khung 21:9 và 3:4, chữ nằm trong dải mờ. Mã hóa 2520x1080 đạt bằng Intel Quick Sync và CPU; NVIDIA và AMD chưa thử được vì máy không có. Kết quả test toàn bộ: xem `feat/music-ducking`, merge cùng lúc.
+
+## feat/vina-tts
+- **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-31
+- **Mục tiêu:** lồng tiếng nhiều ngôn ngữ bằng vina-tts, chạy ngay trên máy, không cần card đồ họa và không mất phí.
+- **Đã xong:**
+  - Chọn nhà cung cấp giọng đọc ở bước 3 hoặc trong Cài đặt, bấm Lưu thì máy đó giữ lựa chọn. Máy khác không bị đổi theo.
+  - vina-tts đọc 10 ngôn ngữ: Anh, Hàn, Nhật, Indonesia, Tây Ban Nha, Pháp, Ả Rập, Hindi, Nga, Thổ Nhĩ Kỳ. Philippines, Thái Lan và Việt Nam tự dùng OmniVoice.
+  - Trang Thị trường có danh sách 5 giọng nữ và 5 giọng nam để chọn và nghe thử.
+  - `setup-nozvi.bat` tự cài phần còn thiếu, `start-nozvi.bat` tự mở vina-tts cùng app.
+  - Trang Nhật ký ghi ai thêm, bật, tắt, xóa hoặc sửa mã, tên, ngôn ngữ, ghi chú dịch của thị trường, có bộ lọc "Thị trường".
+  - Google Sheet có trang "Sự kiện" giống Nhật ký của app. Bật tắt thị trường trong Sheet cũng được ghi vào Nhật ký của app. Chi phí không được đưa sang Sheet.
+  - Bỏ ô "Kích hoạt" bị trùng với nút "Tạm tắt" khi sửa thị trường. Ô này chỉ còn khi thêm mới.
+- **Còn lại:** chạy trọn `setup-nozvi.bat` và làm thử một video trên máy chạy app thật. Dán lại `index.ts` và `market_access_sheet.gs`, thử trang Sự kiện trên Sheet thật (database chung đã nâng cấp lên `1004_sheet_events` ngày 2026-12-31). Cập nhật code trên các máy.
+- **Phạm vi:** 38 file code và cài đặt (9 file mới). Có migration `1004_sheet_events`: chỉ thêm quyền cho hàm của Google Sheet, không đổi bảng hay dữ liệu. Ảnh hưởng bước Giọng đọc, Thị trường, Cài đặt, cài đặt máy và khởi động app. Cách tạo giọng bằng OmniVoice và Gemini giữ nguyên.
+- **Kiểm tra:** 311 test backend (`narration`, `tts`, `markets`, `contracts`, `shared`), 12 test frontend liên quan (159 test frontend đạt trước khi sửa lỗi review), `lint-imports` và build đạt. Đã tạo giọng thật từ SRT tiếng Hàn 5 câu bằng server mở theo lệnh của `start-nozvi.bat`. Đã xem bước 3, Cài đặt và Thị trường trên trình duyệt với API giả lập. Review độc lập: 5 lỗi quan trọng, 7 lỗi nhỏ. Đã sửa 5 lỗi quan trọng (cài vina-tts lỗi làm dừng cả bộ cài, đọc nhầm ngôn ngữ có tên gần giống, máy vẫn dùng Gemini sau khi cả nhóm đã tắt, nhiều video cùng lúc làm server quá tải, vina-tts lọt vào cấu hình chung) và 6 lỗi nhỏ; 1 lỗi nhỏ ghi trong STATUS. Phần nhật ký thị trường làm sau review: thêm 3 test, sửa 1 test, 122 test backend của `markets`, `contracts`, nhật ký và phân quyền đạt, build đạt. Phần sự kiện trong Google Sheet: thêm 9 test, 67 test của Sheet, hàm Supabase và câu chữ giao diện, 51 test backend (`contracts`, phiên bản database) đạt; chưa chạy trên Sheet và Supabase thật. Khi merge: 923 test backend, 169 test frontend, `lint-imports`, build và 9 test E2E đạt. Lượt E2E đầu có 1 test lỗi (`phase3MockBoundary`, hết 5 giây chờ trang tải lại sau khi kết nối Drive); chạy lại riêng 5 lần và chạy lại cả bộ đều đạt, chưa rõ nguyên nhân.
 
 ## feat/shared-config-lock
 - **Trạng thái:** Đã merge vào dev | **Từ:** dev | **Ngày:** 2026-12-30

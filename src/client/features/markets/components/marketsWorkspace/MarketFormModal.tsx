@@ -1,5 +1,8 @@
 import type React from "react";
 import { useAuth } from "../../../../contexts/AuthContext.tsx";
+import { providerForMarket, VINA_TTS } from "../../../../utils/ttsProvider.ts";
+import { useTtsProviderChoice } from "../../../../utils/useTtsProviderChoice.ts";
+import { VinaVoicePicker } from "../VinaVoicePicker.tsx";
 import { VoiceSampleEditor } from "../VoiceSampleEditor.tsx";
 import { MarketClimaxFields } from "./MarketClimaxFields.tsx";
 import { rebaseMarketForm } from "./helpers.ts";
@@ -52,7 +55,18 @@ export function MarketFormFields({
 }: MarketFormFieldsProps) {
   const { profile } = useAuth();
   const isAdmin = profile?.role === "admin";
-  const effectiveTtsProvider = globalConfig?.ttsProvider || draftTtsProvider;
+  const { choice: ttsChoice } = useTtsProviderChoice();
+  const sharedTtsProvider = globalConfig?.ttsProvider || draftTtsProvider;
+  const effectiveTtsProvider = !ttsChoice
+    ? sharedTtsProvider
+    : editingMarket
+      ? providerForMarket(ttsChoice, editingMarket.id)
+      : ttsChoice.provider;
+  const vinaLanguage =
+    editingMarket &&
+    ttsChoice?.options.some((item) => item.id === VINA_TTS && item.ready)
+      ? ttsChoice.vinaLanguages[editingMarket.id]
+      : undefined;
   const parsedRate = Number(formState.ttsSpeakingRate);
   const safeRate = Number.isFinite(parsedRate)
     ? Math.max(0.5, Math.min(2.0, parsedRate))
@@ -201,7 +215,7 @@ export function MarketFormFields({
         </div>
 
         {/* Speaking Rate + optional Voice Names (non-OmniVoice) */}
-        {effectiveTtsProvider !== "omnivoice" && (
+        {effectiveTtsProvider !== "omnivoice" && effectiveTtsProvider !== VINA_TTS && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
               <label
@@ -293,14 +307,30 @@ export function MarketFormFields({
           {editingMarket && (
             <div className="p-3.5 rounded-xl bg-surface border border-subtle">
               <MarketClimaxFields
-                globalConfig={globalConfig}
-                draftTtsProvider={draftTtsProvider}
+                ttsProvider={effectiveTtsProvider}
                 formState={formState}
                 setFormState={setFormState}
               />
             </div>
           )}
         </div>
+
+        {vinaLanguage && (
+          <VinaVoicePicker
+            idPrefix={idPrefix}
+            language={vinaLanguage}
+            voices={{
+              male: formState.vinaVoiceMale,
+              female: formState.vinaVoiceFemale,
+            }}
+            onChange={(gender, voiceId) =>
+              setFormState((prev) => ({
+                ...prev,
+                [gender === "male" ? "vinaVoiceMale" : "vinaVoiceFemale"]: voiceId,
+              }))
+            }
+          />
+        )}
 
         {/* OmniVoice Reference Voice Samples */}
         {effectiveTtsProvider === "omnivoice" && (
@@ -331,7 +361,8 @@ export function MarketFormFields({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          {isAdmin && (
+          {/* An existing market is switched by the button in its action row. */}
+          {isAdmin && !editingMarket && (
             <label className="inline-flex items-center gap-2 cursor-pointer select-none">
               <input
                 type="checkbox"

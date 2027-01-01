@@ -1,4 +1,5 @@
 import { TTS_PROVIDER_OPTIONS } from "../../../../utils/translationPrompt.ts";
+import { VINA_TTS } from "../../../../utils/ttsProvider.ts";
 import { GeminiTtsConnectionFields } from "./GeminiTtsConnectionFields.tsx";
 import { OmnivoiceConnectionFields } from "./OmnivoiceConnectionFields.tsx";
 import { TranslationProviderChain } from "./TranslationProviderChain.tsx";
@@ -70,7 +71,7 @@ export function SharedConfigSection({
                 }}
                 className="w-full px-3 py-2 rounded-xl bg-canvas border border-subtle text-xs sm:text-sm text-primary focus:outline-none focus:ring-2 focus:ring-accent"
               >
-                {TTS_PROVIDER_OPTIONS.map((opt) => (
+                {TTS_PROVIDER_OPTIONS.filter((opt) => opt.value !== VINA_TTS).map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>

@@ -19,12 +19,14 @@ function supabase({ fail } = {}) {
       { user_id: "u-lan", machine_id: "m1", machine_name: "MAY-LAN", signed_in: true, last_seen_at: "2026-12-30T07:00:00Z" },
     ],
     job_runs: [
-      { user_id: "u-lan", actor_email: null, machine_name: "MAY-LAN", video_name: "phim.mp4", market_codes: ["KR"], current_stage: "render", status: "running", progress_pct: 40, started_at: "2026-12-30T06:00:00Z", updated_at: "2026-12-30T07:00:00Z", finished_at: null },
+      { id: "j1", user_id: "u-lan", actor_email: null, machine_name: "MAY-LAN", video_name: "phim.mp4", market_codes: ["KR"], current_stage: "render", status: "running", progress_pct: 40, started_at: "2026-12-30T06:00:00Z", updated_at: "2026-12-30T07:00:00Z", finished_at: null },
       { user_id: null, actor_email: "cu@x.vn", machine_name: null, video_name: "cu.mp4", market_codes: null, current_stage: "completed", status: "completed", progress_pct: 100, started_at: "2026-12-29T06:00:00Z", updated_at: "2026-12-29T07:00:00Z", finished_at: "2026-12-29T07:00:00Z" },
     ],
     transvoice_event_logs: [
-      { event_type: "auth_login", actor_id: "u-lan", metadata: { machineId: "m1", machineName: "MAY-LAN" }, created_at: "2026-12-30T06:00:00Z" },
-      { event_type: "auth_logout", actor_id: null, metadata: null, created_at: "2026-12-29T06:00:00Z" },
+      { event_type: "auth_login", message: "Đăng nhập trên máy MAY-LAN.", actor_id: "u-lan", metadata: { machineId: "m1", machineName: "MAY-LAN" }, created_at: "2026-12-30T06:00:00Z" },
+      { event_type: "auth_logout", message: "Đăng xuất.", actor_id: null, metadata: null, created_at: "2026-12-29T06:00:00Z" },
+      { event_type: "task_translate_completed", actor_id: null, task_id: "j1", metadata: { costUsd: 0.0123 }, message: "Đã dịch xong 20 câu thoại sang Tiếng Hàn (KR, chi phí $0.0123).", created_at: "2026-12-29T05:00:00Z" },
+      { event_type: "srt_job_added", actor_id: "u-lan", task_id: "x", metadata: { fileName: "phim.srt" }, message: "Thêm file phim.srt.", created_at: "2026-12-29T04:00:00Z" },
     ],
   };
   const calls = [];
@@ -41,7 +43,14 @@ function supabase({ fail } = {}) {
     }
     if (url.pathname.startsWith("/auth/v1/admin/users/")) return Response.json({});
     const table = { profiles, markets, ...activity }[url.pathname.split("/").at(-1)];
-    if (method === "GET") return Response.json(table);
+    if (method === "GET") {
+      const types = url.searchParams.get("event_type")?.match(/^in\.\((.*)\)$/)?.[1].split(",");
+      return Response.json(types ? table.filter((row) => types.includes(row.event_type)) : table);
+    }
+    if (method === "POST") {
+      table.push(body);
+      return new Response(null, { status: 201 });
+    }
     const rows = table.filter((row) =>
       [...url.searchParams].every(([name, value]) => name === "select" || `eq.${row[name]}` === value)
     );
@@ -115,14 +124,14 @@ test("the key travels only where Supabase accepts it", async () => {
 
 test("only columns the database lets the function use are named", async () => {
   const db = supabase();
-  const migration = ["1002_market_access", "1003_activity_log"]
+  const migration = ["1002_market_access", "1003_activity_log", "1004_sheet_events"]
     .map((name) => readFileSync(new URL(`../../backend/alembic/versions/${name}.py`, import.meta.url), "utf8"))
     .join("\n")
     // Python joins neighbouring strings.
     .replace(/"\s*\n\s*"/g, "");
   const allowed = {};
   for (const [, action, columns, table] of migration.matchAll(/GRANT (\w+) \(([^)]+)\) ON public\.(\w+)/g)) {
-    allowed[`${action} ${table}`] = columns.split(/,\s*/);
+    (allowed[`${action} ${table}`] ??= []).push(...columns.split(/,\s*/));
   }
   await handle(post({ action: "list" }), env, db.fetchFn);
   await handle(post({ action: "activity" }), env, db.fetchFn);
@@ -130,11 +139,16 @@ test("only columns the database lets the function use are named", async () => {
     accounts: [{ email: "lan@x.vn", fullName: "L", isActive: false }],
     grants: [{ email: "lan@x.vn", columns: ["kr"], granted: [] }],
     markets: [{ id: "kr", isActive: false }],
+    by: "boss@x.vn",
   });
   const calls = db.calls.filter((c) => c.path.startsWith("/rest/"));
   assert.ok(calls.some((c) => c.method === "PATCH"));
   for (const { method, path, query, body } of calls) {
     const table = path.split("/").at(-1);
+    if (method === "POST") {
+      for (const column of Object.keys(body)) assert.ok(allowed[`INSERT ${table}`].includes(column), column);
+      continue;
+    }
     // Without `select`, PostgREST returns every column, and the database refuses that.
     const { select, order = "", limit, ...filters } = query;
     const sorted = order.split(",").filter(Boolean).map((column) => column.split(".")[0]);
@@ -165,6 +179,54 @@ test("activity says who is on which machine, what runs and who signed in, and on
   assert.deepEqual([query("job_runs").order, query("job_runs").limit], ["started_at.desc", "200"]);
   assert.equal(query("transvoice_event_logs").event_type, "in.(auth_login,auth_logout)");
   assert.deepEqual([query("transvoice_event_logs").order, query("transvoice_event_logs").limit], ["created_at.desc", "200"]);
+});
+
+test("events read like the app's log, with the video but without any cost", async () => {
+  const db = supabase();
+  const { events } = await (await handle(post({ action: "activity" }), env, db.fetchFn)).json();
+  assert.equal(events.length, 4);
+  assert.deepEqual(events[2], {
+    at: "2026-12-29T05:00:00Z", email: "lan@x.vn", type: "task_translate_completed",
+    message: "Đã dịch xong 20 câu thoại sang Tiếng Hàn (KR).", videoName: "phim.mp4",
+  });
+  assert.equal(events[3].videoName, "phim.srt");
+  assert.doesNotMatch(JSON.stringify(events), /0\.0123|chi phí/);
+  const { query } = db.calls.find((c) => c.query.select?.includes("message"));
+  assert.deepEqual([query.order, query.limit], ["created_at.desc", "200"]);
+});
+
+test("before the database upgrade only the events are missing", async () => {
+  const db = supabase();
+  const fetchFn = async (input, init) =>
+    String(input).includes("message") ? Response.json({}, { status: 403 }) : db.fetchFn(input, init);
+  const response = await handle(post({ action: "activity" }), env, fetchFn);
+  const body = await response.json();
+  assert.deepEqual([response.status, body.events, body.logins.length, body.jobs.length], [200, null, 2, 2]);
+});
+
+test("a market switched in the sheet is an event with its author", async () => {
+  const db = supabase();
+  await apply(db, { markets: [{ id: "kr", isActive: false }, { id: "jp", isActive: true }], by: "Boss@x.vn" });
+  const added = db.calls.filter((c) => c.method === "POST").map((c) => c.body);
+  // JP was on already, so nothing happened to it.
+  assert.deepEqual(added, [{
+    actor_id: "u-admin", event_type: "market_disabled",
+    message: "Tạm tắt thị trường [KR] kr từ Google Sheet.", metadata: { marketCode: "KR" },
+  }]);
+});
+
+test("someone without an account in the app is named in the event itself", async () => {
+  const db = supabase();
+  await apply(db, { markets: [{ id: "kr", isActive: false }], by: "ke.toan@x.vn" });
+  const [added] = db.calls.filter((c) => c.method === "POST").map((c) => c.body);
+  assert.deepEqual([added.actor_id, added.message], [null, "Tạm tắt thị trường [KR] kr từ Google Sheet. Người bấm: ke.toan@x.vn."]);
+});
+
+test("a market is switched even when the event cannot be written", async () => {
+  const db = supabase({ fail: ({ method, path }) => (method === "POST" && path.endsWith("/transvoice_event_logs") ? { status: 403 } : null) });
+  const { markets } = await apply(db, { markets: [{ id: "kr", isActive: false }] });
+  assert.deepEqual([markets[0].ok, markets[0].message], [true, "Đã tắt. Chưa ghi được vào Nhật ký của app."]);
+  assert.equal(db.markets[0].is_active, false);
 });
 
 test("a database without the activity tables is reported, not half shown", async () => {

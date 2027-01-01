@@ -214,7 +214,7 @@ export function RenderQueueTable({
 
         <div className="overflow-x-auto">
           <table className={VIDEO_TABLE_CLASS}>
-            <VideoTableColGroup />
+            <VideoTableColGroup withChoices />
             <VideoTableHeader />
             <tbody className="divide-y divide-subtle text-xs">
               {pagedTasks.length === 0 ? (

@@ -11,6 +11,7 @@ from backend.app.core.security import get_current_profile
 from backend.app.main import app
 from backend.app.models.market import ApiUsageLog, Market, MarketGlobalConfig
 from backend.app.models.profile import Profile
+from backend.app.models.transvoice import TransvoiceEventLog
 from backend.app.modules.translation.translation_prompt import (
     DEFAULT_TRANSLATION_PROMPT_TEMPLATE,
     build_budget_table,
@@ -55,9 +56,13 @@ class _InMemoryMarketSession:
         self.markets: list[Market] = []
         self.configs: list[MarketGlobalConfig] = []
         self.usage_logs: list[ApiUsageLog] = []
+        self.events: list[TransvoiceEventLog] = []
 
     def add(self, obj) -> None:
         now = datetime.now(timezone.utc)
+        if isinstance(obj, TransvoiceEventLog):
+            self.events.append(obj)
+            return
         if isinstance(obj, MarketGlobalConfig):
             if obj.updated_at is None:
                 obj.updated_at = now
@@ -524,6 +529,49 @@ def test_shared_fields_still_reach_every_machine(market_api, monkeypatch, tmp_pa
     monkeypatch.setattr(settings, "MEDIA_DATA_DIR", str(tmp_path / "other-machine"))
     listed = client.get("/api/v1/markets").json()[0]
     assert (listed["name"], listed["langNotes"]) == ("Seoul", "Kính ngữ")
+
+
+def _events(market_api) -> list[tuple[str, str]]:
+    return [(e.event_type, e.message) for e in market_api.db.events]
+
+
+def test_every_change_the_team_shares_is_logged_with_its_author(market_api):
+    admin = _make_profile(role="admin")
+    client = market_api(admin)
+    url = f"/api/v1/markets/{client.post('/api/v1/markets', json=_korean()).json()['id']}"
+    client.patch(url, json={"isActive": False})
+    client.patch(url, json={"isActive": True})
+    client.patch(url, json={"name": "Seoul", "langNotes": "Kính ngữ"})
+    client.delete(url)
+    assert _events(market_api) == [
+        ("market_created", "Thêm thị trường [KR] Hàn Quốc."),
+        ("market_disabled", "Tạm tắt thị trường [KR] Hàn Quốc."),
+        ("market_enabled", "Kích hoạt thị trường [KR] Hàn Quốc."),
+        ("market_updated", "Sửa thị trường [KR] Seoul: tên (Hàn Quốc thành Seoul), ghi chú dịch."),
+        ("market_deleted", "Xóa thị trường [KR] Seoul."),
+    ]
+    assert {e.actor_id for e in market_api.db.events} == {admin.id}
+
+
+def test_only_real_shared_changes_are_logged(market_api):
+    client = market_api(_make_profile(role="admin"))
+    url = f"/api/v1/markets/{client.post('/api/v1/markets', json=_korean()).json()['id']}"
+    market_api.db.events.clear()
+    client.patch(url, json={"isActive": True, "name": "Hàn Quốc"})
+    client.patch(url, json={"ttsSpeakingRate": 1.3})
+    assert _events(market_api) == []
+
+
+def test_a_log_that_cannot_be_written_does_not_stop_the_change(market_api, monkeypatch):
+    client = market_api(_make_profile(role="admin"))
+    url = f"/api/v1/markets/{client.post('/api/v1/markets', json=_korean()).json()['id']}"
+
+    async def broken():
+        raise RuntimeError("no connection")
+
+    monkeypatch.setattr(market_api.db, "flush", broken)
+    answer = client.patch(url, json={"isActive": False})
+    assert (answer.status_code, answer.json()["isActive"]) == (200, False)
 
 
 def test_cleared_voice_stays_cleared(market_api):

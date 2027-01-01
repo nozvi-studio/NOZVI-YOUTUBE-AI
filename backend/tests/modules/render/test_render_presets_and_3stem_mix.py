@@ -21,6 +21,7 @@ from backend.app.modules.render import audio_separator_3stem
 from backend.app.modules.render import render_fonts
 from backend.app.modules.render import render_ffmpeg
 from backend.app.modules.render import render_subtitles
+from backend.app.modules.render import render_preview
 from backend.app.modules.render import video_renderer
 
 
@@ -182,6 +183,30 @@ def test_quick_preview_png_and_mp4_e2e(tmp_path: Path, monkeypatch):
         )
         assert mp4_mime == "video/mp4"
         assert len(mp4_bytes) > 2048
+
+        # With a dubbed voice and a music stem, the preview lowers the music like the render.
+        monkeypatch.setattr(render_preview, "resolve_dubbed_audio_path", lambda *_: src_mp4)
+        monkeypatch.setattr(render_preview.vocal_separator, "has_cached_instrumental", lambda *_: True)
+        monkeypatch.setattr(render_preview.vocal_separator, "resolve_instrumental_path", lambda *_: src_mp4)
+        graphs: list[str] = []
+        build = render_preview.build_audio_filter
+
+        def _spy(**kwargs):
+            graphs.append(build(**kwargs))
+            return graphs[-1]
+
+        monkeypatch.setattr(render_preview, "build_audio_filter", _spy)
+        ducked, _ = await video_renderer.render_quick_preview(
+            task,
+            market,
+            None,
+            start_sec=0.0,
+            duration_sec=3.0,
+            output_format="mp4",
+            subtitle_config={"enabled": True, "maskMode": "blur", "musicDuckGain": 0.3},
+        )
+        assert len(ducked) > 2048
+        assert len(graphs) == 1 and "sidechaincompress" in graphs[0]
 
     asyncio.run(_run())
 

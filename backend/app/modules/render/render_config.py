@@ -25,16 +25,24 @@ DEFAULT_SUBTITLE_CONFIG: dict[str, object] = {
     "separationMode": "fast_2stem",
     "voiceGain": 1.0,
     "musicGain": 0.75,
+    "musicDuckGain": None,
     "sfxGain": 0.85,
     "inpaintFallback": "blur",
     "originalDialogueGainDb": None,
     "deepClean": False,
 }
 
+# Output frames, short side always 1080. `AspectPreset` in schemas/render.py lists the same keys.
 ASPECT_PRESET_DIMENSIONS: dict[str, tuple[int, int]] = {
+    "16:9": (1920, 1080),
     "9:16": (1080, 1920),
+    "4:3": (1440, 1080),
     "3:4": (1080, 1440),
+    "1:1": (1080, 1080),
+    "4:5": (1080, 1350),
+    "21:9": (2520, 1080),
 }
+ASPECT_PRESETS: tuple[str, ...] = ("original", *ASPECT_PRESET_DIMENSIONS)
 
 
 def resolve_output_dimensions(
@@ -96,7 +104,7 @@ def normalize_subtitle_config(raw: dict | None) -> dict[str, object]:
     except (TypeError, ValueError):
         video_speed = 1.0
     aspect_raw = str(src.get("aspectPreset", src.get("aspect_preset", "original")) or "original").strip()
-    aspect_preset = aspect_raw if aspect_raw in ("original", "9:16", "3:4") else "original"
+    aspect_preset = aspect_raw if aspect_raw in ASPECT_PRESETS else "original"
     sep_raw = str(src.get("separationMode", src.get("separation_mode", "fast_2stem")) or "fast_2stem").strip().lower()
     separation_mode = sep_raw if sep_raw in ("fast_2stem", "cinematic_3stem") else "fast_2stem"
     try:
@@ -107,6 +115,16 @@ def normalize_subtitle_config(raw: dict | None) -> dict[str, object]:
         music_gain = float(src.get("musicGain", src.get("music_gain", DEFAULT_BG_VOLUME)))
     except (TypeError, ValueError):
         music_gain = DEFAULT_BG_VOLUME
+    duck_raw = src.get("musicDuckGain", src.get("music_duck_gain"))
+    music_duck_gain: float | None
+    try:
+        music_duck_gain = (
+            None
+            if duck_raw is None or isinstance(duck_raw, bool)
+            else round(max(0.0, min(1.0, float(duck_raw))), 2)
+        )
+    except (TypeError, ValueError):
+        music_duck_gain = None
     try:
         sfx_gain = float(src.get("sfxGain", src.get("sfx_gain", 0.85)))
     except (TypeError, ValueError):
@@ -125,6 +143,7 @@ def normalize_subtitle_config(raw: dict | None) -> dict[str, object]:
         "separationMode": separation_mode,
         "voiceGain": round(max(0.0, min(2.0, voice_gain)), 2),
         "musicGain": round(max(0.0, min(2.0, music_gain)), 2),
+        "musicDuckGain": music_duck_gain,
         "sfxGain": round(max(0.0, min(2.0, sfx_gain)), 2),
         "inpaintFallback": inpaint_fallback,
         "originalDialogueGainDb": original_dialogue_gain_db,
@@ -149,7 +168,7 @@ def normalize_task_render_overrides(raw: dict | None) -> dict[str, str]:
     src = raw if isinstance(raw, dict) else {}
     out: dict[str, str] = {}
     aspect = src.get("aspectPreset", src.get("aspect_preset"))
-    if isinstance(aspect, str) and aspect.strip() in ("original", "9:16", "3:4"):
+    if isinstance(aspect, str) and aspect.strip() in ASPECT_PRESETS:
         out["aspectPreset"] = aspect.strip()
     fit = src.get("aspectFit", src.get("aspect_fit"))
     if isinstance(fit, str) and fit.strip().lower() in ASPECT_FIT_MODES:
@@ -196,6 +215,32 @@ def apply_subtitle_band(cfg: dict[str, object], band: Band | None) -> dict[str, 
     return normalize_subtitle_config(
         {**cfg, "maskHeightPct": round(height, 1), "marginBottomPct": round(100.0 - bottom, 1)}
     )
+
+
+def subtitle_band_on_output(
+    cfg: dict[str, object],
+    source_width: int,
+    source_height: int,
+) -> tuple[float, float]:
+    """(marginBottomPct, maskHeightPct) of the hardsub mask as seen in the output frame.
+
+    The mask is drawn on the source frame, so cropping the top and bottom moves it. Padded
+    frames keep the source values: their subtitles may sit in the added border.
+    """
+    margin = float(cfg["marginBottomPct"])
+    height = float(cfg["maskHeightPct"])
+    dimensions = ASPECT_PRESET_DIMENSIONS.get(str(cfg["aspectPreset"]))
+    if dimensions is None or cfg["aspectFit"] != "crop":
+        return margin, height
+    src_w, src_h = max(1, int(source_width)), max(1, int(source_height))
+    out_w, out_h = dimensions
+    kept = out_h / (src_h * max(out_w / src_w, out_h / src_h))
+    cut = (1.0 - kept) / 2.0 * 100.0
+    bottom = max(0.0, (margin - cut) / kept)
+    top = min(100.0, (margin + height - cut) / kept)
+    if top - bottom < MIN_MASK_HEIGHT_PCT:
+        return margin, height  # the mask was cut away, nothing to align with
+    return round(bottom, 1), round(top - bottom, 1)
 
 
 def resolve_render_config(

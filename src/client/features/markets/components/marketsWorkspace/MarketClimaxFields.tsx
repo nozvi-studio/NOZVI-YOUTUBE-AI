@@ -2,16 +2,14 @@ import type { MarketsWorkspaceViewModel } from "./types.ts";
 
 type MarketClimaxFieldsProps = Pick<
   MarketsWorkspaceViewModel,
-  "globalConfig" | "draftTtsProvider" | "formState" | "setFormState"
->;
+  "formState" | "setFormState"
+> & { ttsProvider: string };
 
 export function MarketClimaxFields({
-  globalConfig,
-  draftTtsProvider,
+  ttsProvider,
   formState,
   setFormState,
 }: MarketClimaxFieldsProps) {
-  const effectiveProvider = globalConfig?.ttsProvider || draftTtsProvider;
   const parsedThreshold = Number(formState.climaxThreshold);
   const safeThreshold = Number.isFinite(parsedThreshold)
     ? Math.max(0.3, Math.min(0.95, parsedThreshold))
@@ -99,7 +97,7 @@ export function MarketClimaxFields({
         </label>
       </div>
 
-      {effectiveProvider === "gemini_tts" && (
+      {ttsProvider === "gemini_tts" && (
         <label className="block space-y-1 text-xs">
           <span className="block font-semibold text-secondary">
             Chỉ dẫn cảm xúc Gemini TTS (tối đa 300 ký tự)

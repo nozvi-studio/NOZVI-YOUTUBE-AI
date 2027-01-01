@@ -13,6 +13,7 @@ from backend.app.modules.translation import srt_translator
 from backend.app.modules.render.render_config import (
     normalize_subtitle_config,
     resolve_output_dimensions,
+    subtitle_band_on_output,
 )
 from backend.app.modules.render.render_paths import _data_dir
 
@@ -130,8 +131,7 @@ def write_ass_subtitle_file(
     h = max(240, int(h))
     font_size = int(cfg["fontSize"]) or max(22, int(round(h * 0.042)))
     margin_lr = max(24, int(round(w * 0.05)))
-    margin_bottom_pct = float(cfg["marginBottomPct"])
-    mask_height_pct = float(cfg["maskHeightPct"])
+    margin_bottom_pct, mask_height_pct = subtitle_band_on_output(cfg, video_width, video_height)
     # Place text comfortably inside the lower-middle of the blurred/masked subtitle band
     margin_v = max(12, int(round(h * (margin_bottom_pct + mask_height_pct * 0.18) / 100.0)))
     outline_px = round(max(1.8, font_size * 0.065), 1)
